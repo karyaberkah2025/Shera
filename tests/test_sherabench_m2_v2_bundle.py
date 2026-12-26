@@ -1,0 +1,101 @@
+"""Adversarial schema tests for SheraBench M2 v2 evidence bundles.
+
+Fixtures exercise validation mechanics only; they are not empirical model or
+baseline evidence and must never be reported as an M2 measurement.
+"""
+import copy
+import unittest
+
+from bench.sheraBench import score_v2
+
+DIGEST = score_v2.task_set_sha256()
+TASK_IDS = ["M2-001", "M2-002", "M2-003", "M2-004"]
+
+
+def valid_bundle():
+    submissions = []
+    for index in range(3):
+        submissions.append({
+            "submission_id": f"submission-{index}",
+            "provider": f"provider-{index}",
+            "model": f"model-{index}",
+            "model_version": "1.0",
+            "collected_at": "2026-12-26T10:00:00Z",
+            "prompt_sha256": "a" * 64,
+            "raw_response_uri": f"https://evidence.example/submission-{index}.json",
+            "task_set_sha256": DIGEST,
+            "answers": [{"id": task_id, "source": "fixture source"} for task_id in TASK_IDS],
+        })
+    baseline_results = [{"id": task_id, "correct": index == 0}
+                        for index, task_id in enumerate(TASK_IDS)]
+    return {
+        "protocol_version": score_v2.PROTOCOL_VERSION,
+        "task_set_sha256": DIGEST,
+        "submissions": submissions,
+        "baseline": {
+            "system": "baseline-system",
+            "version": "1.0",
+            "method": "same-task-set measured evaluation",
+            "evaluated_by": "independent evaluator",
+            "evaluated_at": "2026-12-26T10:00:00+00:00",
+            "evidence_uri": "https://evidence.example/baseline.json",
+            "protocol_version": score_v2.PROTOCOL_VERSION,
+            "task_set_sha256": DIGEST,
+            "task_results": baseline_results,
+            "correct": 1,
+            "total": 4,
+        },
+    }
+
+
+class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
+    def assert_invalid(self, bundle, message):
+        with self.assertRaisesRegex(ValueError, message):
+            score_v2.validate_bundle(bundle)
+
+    def test_complete_bundle_schema_is_accepted(self):
+        submissions, baseline = score_v2.validate_bundle(valid_bundle())
+        self.assertEqual(len(submissions), 3)
+        self.assertEqual(baseline["total"], 4)
+
+    def test_non_object_root_is_rejected_with_value_error(self):
+        self.assert_invalid([], "bundle must be an object")
+
+    def test_duplicate_submission_id_is_rejected(self):
+        bundle = valid_bundle()
+        bundle["submissions"][1]["submission_id"] = bundle["submissions"][0]["submission_id"]
+        self.assert_invalid(bundle, "duplicate submission_id")
+
+    def test_timezone_naive_collection_timestamp_is_rejected(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["collected_at"] = "2026-12-26T10:00:00"
+        self.assert_invalid(bundle, "explicit UTC offset")
+
+    def test_incomplete_submission_task_coverage_is_rejected_before_scoring(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["answers"].pop()
+        self.assert_invalid(bundle, "cover each task exactly once")
+
+    def test_duplicate_submission_task_answer_is_rejected(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["answers"][-1]["id"] = TASK_IDS[0]
+        self.assert_invalid(bundle, "duplicate task answer IDs")
+
+    def test_duplicate_baseline_task_result_is_rejected(self):
+        bundle = valid_bundle()
+        bundle["baseline"]["task_results"][-1]["id"] = TASK_IDS[0]
+        self.assert_invalid(bundle, "cover each task exactly once")
+
+    def test_timezone_naive_baseline_timestamp_is_rejected(self):
+        bundle = valid_bundle()
+        bundle["baseline"]["evaluated_at"] = "2026-12-26T10:00:00"
+        self.assert_invalid(bundle, "explicit UTC offset")
+
+    def test_baseline_aggregate_tampering_is_rejected(self):
+        bundle = valid_bundle()
+        bundle["baseline"]["correct"] = 4
+        self.assert_invalid(bundle, "aggregate counts do not match")
+
+
+if __name__ == "__main__":
+    unittest.main()
