@@ -51,6 +51,63 @@ act f [] give Int {
 """)
         self.assertTrue(any("assignment n expected Int, got Text" in e for e in check(p).errors))
 
+    def test_bond_parameter_must_be_consumed(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act leak [h ~ Handle] give Int {
+    give 0
+}
+""")
+        self.assertTrue(check(p).errors)
+
+    def test_bond_transfer_to_act_consumes_source(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int { give 0 }
+act owner [h ~ Handle] give Int {
+    close[h]
+    give 0
+}
+""")
+        self.assertEqual(check(p).errors, [])
+
+    def test_bond_use_after_move_is_rejected(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int { give 0 }
+act owner [h ~ Handle] give Int {
+    close[h]
+    h.path
+    give 0
+}
+""")
+        self.assertTrue(any("used after move" in e for e in check(p).errors))
+
+    def test_bond_double_transfer_is_rejected(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int { give 0 }
+act owner [h ~ Handle] give Int {
+    close[h]
+    close[h]
+    give 0
+}
+""")
+        self.assertTrue(any("transferred more than once" in e for e in check(p).errors))
+
+    def test_bond_must_be_consumed_on_every_match_path(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int { give 0 }
+act owner [h ~ Handle, flag ~ Bool] give Int {
+    flow flag {
+        true -> { close[h] }
+        false -> { give 0 }
+    }
+    give 0
+}
+""")
+        self.assertTrue(check(p).errors)
     def test_type_mismatch_rejected(self):
         p=parse('realm x\nact f [x ~ Int] give Bool { give x }')
         self.assertTrue(any('give expected Bool' in e for e in check(p).errors))
