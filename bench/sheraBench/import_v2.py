@@ -9,7 +9,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 from . import collect_v2, score_v2
 
@@ -48,6 +50,8 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
         "files": [],
     }
     seen_providers = set()
+    seen_submission_ids = set()
+    seen_model_identities = set()
     for item in submissions_in:
         if not isinstance(item, dict):
             raise ValueError("each submission must be an object")
@@ -58,6 +62,26 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
         if provider in seen_providers:
             raise ValueError(f"duplicate provider submission: {provider}")
         seen_providers.add(provider)
+
+        for field in ("submission_id", "model", "model_version", "collected_at", "raw_response_uri"):
+            if not isinstance(item.get(field), str) or not item[field].strip():
+                raise ValueError(f"{provider} submission missing {field}")
+        if item["submission_id"] in seen_submission_ids:
+            raise ValueError("duplicate submission_id")
+        seen_submission_ids.add(item["submission_id"])
+        identity = (provider, item["model"].casefold(), item["model_version"].casefold())
+        if identity in seen_model_identities:
+            raise ValueError("duplicate provider/model/version identity")
+        seen_model_identities.add(identity)
+        try:
+            collected_at = datetime.fromisoformat(item["collected_at"].replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError(f"{provider} collected_at must be ISO-8601") from None
+        if collected_at.tzinfo is None or collected_at.utcoffset() is None:
+            raise ValueError(f"{provider} collected_at must include an explicit UTC offset")
+        parsed_uri = urlparse(item["raw_response_uri"])
+        if parsed_uri.scheme not in ("http", "https") or not parsed_uri.netloc:
+            raise ValueError(f"{provider} raw_response_uri must be an http(s) archive URL")
 
         answers_in = item.get("answers")
         if not isinstance(answers_in, list) or len(answers_in) != len(prompts):
