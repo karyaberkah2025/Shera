@@ -23,7 +23,7 @@ def valid_bundle():
         "baseline":{
             "system":"Dafny-like baseline","version":"1.0",
             "method":"same four tasks, same correctness rubric, independently executed",
-            "correct":2,"total":4,"evaluated_by":"independent evaluator",
+            "correct":2,"total":4,"task_results":[{"id":"M2-001","correct":True},{"id":"M2-002","correct":True},{"id":"M2-003","correct":False},{"id":"M2-004","correct":False}],"evaluated_by":"independent evaluator",
             "evaluated_at":"2026-12-26T11:00:00Z",
             "evidence_uri":"https://evidence.example/baseline.json",
             "protocol_version":PROTOCOL_VERSION,"task_set_sha256":digest
@@ -61,6 +61,21 @@ class G4EvidenceProtocolTests(unittest.TestCase):
     def test_rejects_non_http_evidence_uri(self):
         bundle=valid_bundle(); bundle["submissions"][0]["raw_response_uri"]="local-file.json"
         with self.assertRaisesRegex(ValueError,"http"):
+            validate_bundle(bundle)
+
+    def test_rejects_baseline_without_task_level_results(self):
+        bundle=valid_bundle(); bundle["baseline"].pop("task_results")
+        with self.assertRaisesRegex(ValueError,"task_results"):
+            validate_bundle(bundle)
+
+    def test_rejects_invalid_prompt_digest(self):
+        bundle=valid_bundle(); bundle["submissions"][0]["prompt_sha256"]="not-a-hash"
+        with self.assertRaisesRegex(ValueError,"SHA-256"):
+            validate_bundle(bundle)
+
+    def test_rejects_invalid_collection_timestamp(self):
+        bundle=valid_bundle(); bundle["submissions"][0]["collected_at"]="yesterday"
+        with self.assertRaisesRegex(ValueError,"ISO-8601"):
             validate_bundle(bundle)
 
     def test_score_bundle_compares_aggregate_to_measured_baseline(self):
