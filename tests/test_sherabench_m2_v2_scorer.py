@@ -88,7 +88,7 @@ class SheraBenchM2V2ScorerTests(unittest.TestCase):
         result = score_v2.score_submission({
             "answers": [{"id": "M2-001", "source": MAX2_PLUS_ONE}]
         }, require_complete=False)
-        row = next(item for item in result["rows"] if item["id"] == "M2-004")
+        row = result["rows"][0]
         self.assertEqual(row["parse"], "PASS")
         self.assertEqual(row["typecheck"], "PASS")
         self.assertEqual(row["missing"], [])
@@ -120,7 +120,7 @@ class SheraBenchM2V2ScorerTests(unittest.TestCase):
         result = score_v2.score_submission({
             "answers": [{"id": "M2-004", "source": CLAMP_CONSTANT_ZERO}]
         }, require_complete=False)
-        row = result["rows"][0]
+        row = next(item for item in result["rows"] if item["id"] == "M2-004")
         self.assertEqual(row["parse"], "PASS")
         self.assertEqual(row["typecheck"], "PASS")
         self.assertEqual(row["missing"], [])
