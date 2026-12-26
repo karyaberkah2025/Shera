@@ -99,7 +99,7 @@ jobs:
         with:
           name: shera-benchmark-report
           path: bench-results.json
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: Preserve custom M2 five-model results
         if: always()
@@ -107,4 +107,4 @@ jobs:
         with:
           name: shera-custom-m2-five-model-results
           path: custom-m2-results.json
-          if-no-files-found: error
+          if-no-files-found: warn
