@@ -57,6 +57,11 @@ class ActDecl:
     line: int = 0
 
 @dataclass
+class BondDecl:
+    name: str
+    fields: list[Field]
+
+@dataclass
 class FormDecl:
     name: str
     fields: list[Field]
@@ -77,6 +82,7 @@ class Program:
     realm: str
     brings: list[str]
     forms: list[FormDecl] = field(default_factory=list)
+    bonds: list[BondDecl] = field(default_factory=list)
     shapes: list[ShapeDecl] = field(default_factory=list)
     seals: list[SealDecl] = field(default_factory=list)
     acts: list[ActDecl] = field(default_factory=list)
