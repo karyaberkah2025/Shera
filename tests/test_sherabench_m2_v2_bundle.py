@@ -6,7 +6,8 @@ baseline evidence and must never be reported as an M2 measurement.
 import copy
 import unittest
 
-from bench.sheraBench import score as v1_score\nfrom bench.sheraBench import score_v2
+from bench.sheraBench import score as v1_score
+from bench.sheraBench import score_v2
 
 DIGEST = score_v2.task_set_sha256()
 TASK_IDS = ["M2-001", "M2-002", "M2-003", "M2-004"]
