@@ -30,24 +30,35 @@ act price [x ~ Int] give Int { give x }
         p=parse('realm x\nact f [a ~ Int, b ~ Int] give Int { give flow a > b then a else b }')
         self.assertEqual(p.acts[0].body[0].expr.kind,'ite')
     def test_assignment_and_bond_parse_under_v011(self):
-        src='''realm x
+        src = """realm x
 bond Handle { path ~ Text, }
 act f [] give Int {
     hold count = 1
     count = count + 1
     give count
 }
-'''
-        p=parse(src)
-        self.assertEqual(p.bonds[0].name,'Handle')
-        self.assertEqual(p.acts[0].body[1].kind,'assign')
+"""
+        p = parse(src)
+        self.assertEqual(p.bonds[0].name, "Handle")
+        self.assertEqual(p.acts[0].body[1].kind, "assign")
+
     def test_bounds_comparison_operators(self):
-        src='realm x\\nact f [n ~ Int] give Int\\n proof bounds { steps <= n, alloc = 0 }\\n{ give n }'
-        p=parse(src)
-        self.assertEqual([b.op for b in p.acts[0].proof_bounds],['<=','='])
+        src = """realm x
+act f [n ~ Int] give Int
+proof bounds { steps <= n, alloc = 0 }
+{ give n }
+"""
+        p = parse(src)
+        self.assertEqual([b.op for b in p.acts[0].proof_bounds], ["<=", "="])
+
     def test_flow_condition_identifier_before_block_is_not_form_literal(self):
-        src='realm x\\nact f [i ~ Int, n ~ Int] give Int { flow i < n { give i } give 0 }'
-        p=parse(src)
-        self.assertEqual(p.acts[0].body[0].kind,'loop')
+        src = """realm x
+act f [i ~ Int, n ~ Int] give Int {
+    flow i < n { give i }
+    give 0
+}
+"""
+        p = parse(src)
+        self.assertEqual(p.acts[0].body[0].kind, "loop")
 
 if __name__=='__main__': unittest.main()
