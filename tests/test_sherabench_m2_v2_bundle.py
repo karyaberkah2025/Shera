@@ -4,6 +4,7 @@ Fixtures exercise validation mechanics only; they are not empirical model or
 baseline evidence and must never be reported as an M2 measurement.
 """
 import copy
+import hashlib
 import unittest
 
 from bench.sheraBench import score as v1_score
@@ -25,7 +26,11 @@ def valid_bundle():
             "prompt_sha256": "a" * 64,
             "raw_response_uri": f"https://evidence.example/submission-{index}.json",
             "task_set_sha256": DIGEST,
-            "answers": [{"id": task_id, "source": "fixture source"} for task_id in TASK_IDS],
+            "answers": [
+                {"id": task_id, "source": "fixture source",
+                 "prompt_sha256": hashlib.sha256(task_id.encode("utf-8")).hexdigest()}
+                for task_id in TASK_IDS
+            ],
         })
     baseline_results = [{"id": task_id, "correct": index == 0}
                         for index, task_id in enumerate(TASK_IDS)]
@@ -58,6 +63,11 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
         submissions, baseline = score_v2.validate_bundle(valid_bundle())
         self.assertEqual(len(submissions), 3)
         self.assertEqual(baseline["total"], 4)
+
+    def test_each_task_requires_its_rendered_prompt_digest(self):
+        bundle = valid_bundle()
+        del bundle["submissions"][0]["answers"][0]["prompt_sha256"]
+        self.assert_invalid(bundle, "each v2 answer requires")
 
     def test_empty_source_records_failure_without_dropping_task(self):
         bundle = valid_bundle()
