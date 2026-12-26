@@ -48,3 +48,12 @@
 **Status keseluruhan gate: BLOCKED pada G1; G4 juga INCOMPLETE.** Konflik Bab 6 dengan deklarasi bond, assignment, dan `steps <=` mencegah G1 dinyatakan hijau. M2 juga belum dijalankan karena tidak ada submission LLM independen dan baseline Dafny-like. M1/M3/M4/M5 tetap ditampilkan sebagai hasil diagnostik, bukan alasan untuk melewati G1. `shera bench` tidak mengarang hasilnya. Exit code CLI `bench` tetap 0 sesuai tabel Bab 20; pipeline CI secara terpisah menahan gate sampai `gate_status` menjadi `PASS`.
 
 Tidak ada angka kinerja atau klaim keunggulan umum yang dipublikasikan di README. `UNKNOWN` tetap berbeda dari `PROVEN`.
+
+## Bukti GitHub Actions — 26 Desember 2026
+
+- **Source bootstrap:** commit `b271633b5c33ca8a378c5da377c9efeeece4f610` pada `main` memuat 108 file perubahan (3.366 insertions, 65 deletions). Run #3 `51921619046` memverifikasi 25/25 chunk dan mengekstrak 114 entri arsip.
+- **Validasi Runner:** instalasi Z3/Shera, unit tests, kompilasi Python, parse/check seluruh contoh, positive/negative DSA golden cases, interpreter, SGR JSON, mutation, build Tier 1, dan audit policy berjalan sukses. Langkah release-gate berikutnya memeriksa metrik aktual lalu menghentikan job dengan status gagal yang disengaja karena G1 masih `BLOCKED` dan G4 `INCOMPLETE`. Ini bukan klaim bahwa gate rilis lulus.
+- **Benchmark Runner:** M1/M3/M4/M5 berstatus PASS hanya pada fixture yang dijelaskan di atas; M2 tetap `NOT_RUN`. Kesimpulan benchmark `BLOCKED` sesuai kontrak.
+- **Bootstrap satu-kali:** run #4 `51921785500` sempat terpicu lagi ketika workflow bootstrap masih terpasang setelah arsip sumber sudah diekstrak dan dihapus. Run tersebut gagal karena manifest bootstrap sudah tidak ada; workflow satu-kali kemudian dihapus pada commit `0106e5d24dd5fedb00a2638af09c34742427bc3b`. Workflow permanen `.github/workflows/ci.yml` menggantikannya dan hanya berjalan pada `main`.
+
+Kesimpulan yang boleh diambil: source tree kini terpasang dan pemeriksaan implementasi yang dijalankan Runner lulus; **release Shera v0.1 tetap BLOCKED**, bukan GREEN, sampai konflik grammar Bab 6 diselesaikan melalui revisi spesifikasi eksplisit dan bukti G4 tersedia.
