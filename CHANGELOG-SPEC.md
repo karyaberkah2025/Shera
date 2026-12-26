@@ -52,7 +52,7 @@
 
 ## 2026-12-26 — G3 incremental verification & trust integrity
 
-- Proof-cache identity now includes a deterministic SHA3-256 fingerprint of the complete parsed program AST, excluding source locations. Realm, `bring` references, declarations, seals, and all acts therefore participate in invalidation.
+- Proof-cache identity now includes a deterministic SHA3-256 fingerprint of program context: realm, `bring` references, declarations, seals, and alpha-normalized act semantics. Source locations and alpha-renamed act/parameter/local identifiers do not change the fingerprint.
 - This is deliberately conservative whole-program invalidation. Imported dependency file contents are not fingerprinted because the current parser/CLI does not resolve external modules; only their declared references are captured.
 - Trust ledger schema v2 adds a SHA3-256 integrity checksum over its semantic payload. Audit fails closed for unsupported/legacy schemas, missing metadata, checksum mismatches, and malformed ledger structures.
 - The checksum detects edits that are not accompanied by a recomputed digest; it is not a signature, MAC, or authenticity proof. A separate trust anchor is still required against a writer able to recompute the digest.
