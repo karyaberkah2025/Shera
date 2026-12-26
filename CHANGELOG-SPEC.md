@@ -1,6 +1,6 @@
 # Changelog — Shera Specification
 
-No specification version change has been made. `SHERA-SPEC-v0.1.0` remains the canonical contract; the EBNF in `grammar/shera.ebnf` is copied from Bab 6.
+`SHERA-SPEC-v0.1.1` is the canonical contract; v0.1.0 is retained as historical record. `grammar/shera.ebnf` is copied exactly from Bab 6 of v0.1.1.
 
 ## 2026-12-26 — implementation audit (no scope change)
 
