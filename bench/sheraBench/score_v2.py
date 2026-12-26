@@ -20,7 +20,7 @@ def score_submission(submission, require_complete=True):
     return engine.score_submission(submission, require_complete=require_complete, tasks=TASKS)
 
 def validate_bundle(bundle):
-    return engine.validate_bundle(bundle, tasks=TASKS, protocol_version=PROTOCOL_VERSION)
+    return engine.validate_bundle(bundle, tasks=TASKS, protocol_version=PROTOCOL_VERSION, require_complete_answers=True)
 
 def score_bundle(bundle):
     return engine.score_bundle(bundle, tasks=TASKS, protocol_version=PROTOCOL_VERSION)
