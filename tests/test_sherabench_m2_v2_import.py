@@ -114,7 +114,7 @@ class M2V2EvidenceImporterTests(unittest.TestCase):
         del manifest["baseline"]
         manifest["submissions"][0]["raw_response_uri"] = "file:///tmp/raw.zip"
         with tempfile.TemporaryDirectory() as temp:
-            with self.assertRaisesRegex(ValueError, "http(s) archive URL"):
+            with self.assertRaisesRegex(ValueError, "archive URL"):
                 import_v2.build_evidence(manifest, Path(temp) / "raw")
 
     def test_local_collection_can_be_staged_before_archive_upload(self):
