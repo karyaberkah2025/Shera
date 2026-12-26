@@ -111,7 +111,7 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 
 ## G3 — Incremental Verification & Trust Integrity (implementasi branch)
 
-- `program_context_hash` menghitung SHA3-256 atas seluruh AST program yang diparse, termasuk realm, daftar `bring`, deklarasi, seal, dan seluruh act. Source-location (`line`/`column`) dikecualikan agar pemindahan baris tidak membatalkan cache.
+- `program_context_hash` menghitung SHA3-256 atas konteks semantik program: realm, daftar `bring`, deklarasi, seal, serta seluruh act yang dinormalisasi secara alpha. Source-location dan nama deklarasi act/parameter/local tidak mengubah fingerprint jika semantik act tetap sama.
 - Proof-cache key mengikat fingerprint konteks program bersama essence act, tier, versi solver, spec, dan semantik G2. Perubahan realm atau deklarasi program membatalkan reuse verdict sebelumnya; strategi ini sengaja konservatif dan dapat menginvalidasi act yang sebenarnya tidak terpengaruh.
 - Fingerprint mencakup referensi `bring`, tetapi parser/CLI saat ini belum memuat dan mengikat isi file dependency eksternal. Tidak ada klaim bahwa perubahan isi modul eksternal sudah terdeteksi.
 - Ledger schema v2 menyimpan SHA3-256 checksum atas project, spec version, dan entries. Production/development audit menolak ledger lama tanpa metadata, checksum mismatch, serta struktur root/entries yang malformed.
