@@ -32,8 +32,11 @@ class SheraBenchM2V2Tests(unittest.TestCase):
         self.assertEqual({task["tier"] for task in new_tasks}, {2})
         scorer = (BENCH / "score_v2.py").read_text(encoding="utf-8")
         self.assertIn('PROTOCOL_VERSION = "sherabench-m2-v2"', scorer)
-        self.assertIn("engine.PROTOCOL_VERSION = PROTOCOL_VERSION", scorer)
-        self.assertIn("engine.PROTOCOL_VERSION = previous_protocol", scorer)
+        self.assertIn("protocol_version=PROTOCOL_VERSION", scorer)
+        self.assertIn("tasks=TASKS", scorer)
+        self.assertNotIn("engine.PROTOCOL_VERSION =", scorer)
+        self.assertNotIn("engine.TASKS =", scorer)
+        self.assertNotIn("_ENGINE_LOCK", scorer)
         self.assertIn('with_name("tasks-v2.json")', scorer)
 
 if __name__ == "__main__":
