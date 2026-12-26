@@ -64,8 +64,10 @@ class Ledger:
             return {"verdict":"FAIL","policy":policy,"failures":["ledger tidak ditemukan"],"entry_count":0}
         except (json.JSONDecodeError, OSError) as exc:
             return {"verdict":"FAIL","policy":policy,"failures":[f"ledger tidak dapat dibaca: {exc}"],"entry_count":0}
+        if not isinstance(payload,dict):
+            return {"verdict":"FAIL","policy":policy,"failures":["ledger root harus berupa object"],"entry_count":0}
         failures=[]
-        integrity=payload.get("integrity") if isinstance(payload,dict) else None
+        integrity=payload.get("integrity")
         if payload.get("schema_version") != self.SCHEMA_VERSION:
             failures.append("ledger schema tidak didukung atau belum memiliki integrity metadata")
         if not isinstance(integrity,dict) or integrity.get("algorithm")!="sha3-256":
@@ -76,6 +78,9 @@ class Ledger:
         if not isinstance(entries,list):
             failures.append("ledger entries harus berupa array")
             entries=[]
+        elif any(not isinstance(entry,dict) for entry in entries):
+            failures.append("setiap ledger entry harus berupa object")
+            entries=[entry for entry in entries if isinstance(entry,dict)]
         if policy=="production":
             for e in entries:
                 kind=e.get("kind")
