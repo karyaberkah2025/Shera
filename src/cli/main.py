@@ -44,8 +44,21 @@ def check_or_exit(program):
 
 def verify_with_cache(program,tier=2,cache=None):
     cache=cache or ProofCache(); reports=[]; hits=0
+    # Validate before consulting cached verdicts. Invalid source must never
+    # reuse a historical PROVEN result. Validate once to keep large projects linear.
+    if tier>=2:
+        validation=check(program)
+        if validation.errors:
+            return ([{"verdict":"UNKNOWN","act":a.name,"realm":program.realm,"tier":tier,
+                      "explanation":"type-check failed before DSA: "+"; ".join(validation.errors),
+                      "solver":"checker-gate"} for a in program.acts],0)
     for act in program.acts:
-        h=essence_hash(act,{s.name:s for s in program.seals}); key=cache.key(h,tier,solver_version(),"0.1.1",{})
+        h=essence_hash(act,{s.name:s for s in program.seals})
+        key=cache.key(h,tier,solver_version(),"0.1.1",{"dsa_semantics":"g2-integrity-1"})
+        if tier>=2 and act.foreign:
+            from src.dsa.solver import verify_act
+            report=verify_act(program,act,tier,h,_validated=True).to_dict()
+            cache.put(key,report); reports.append(report); continue
         cached=cache.get(key)
         if cached:
             hits+=1
@@ -55,7 +68,7 @@ def verify_with_cache(program,tier=2,cache=None):
             report={"verdict":"NOT_RUN","act":act.name,"realm":program.realm,"tier":1,"explanation":"Tier 1 uses runtime guards; static verification is intentionally not run","essence":h,"solver":"runtime-guard"}
         else:
             from src.dsa.solver import verify_act
-            report=verify_act(program,act,tier,h).to_dict()
+            report=verify_act(program,act,tier,h,_validated=True).to_dict()
         cache.put(key,report); reports.append(report)
     return reports,hits
 

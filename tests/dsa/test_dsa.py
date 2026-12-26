@@ -3,7 +3,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from src.parser.parser import parse
-from src.dsa.solver import verify_program
+from src.dsa.solver import verify_program, verify_act
 
 class DSATests(unittest.TestCase):
     def verify(self,name): return verify_program(parse((ROOT/'tests/golden'/name).read_text()),2)[0]
@@ -44,6 +44,90 @@ act f [x ~ Int] give Int
     give x + 1
 }""")
         self.assertEqual(verify_program(p,2)[0].verdict,'UNKNOWN')
+
+    def test_dsa_requires_typechecker_before_proven(self):
+        p=parse("""realm invalid.types
+act bad [x ~ Bool] give Bool
+    pact
+        ask x == 1
+        vow result == x
+{
+    give x
+}""")
+        report=verify_program(p,2)[0]
+        self.assertEqual(report.verdict,"UNKNOWN")
+        self.assertIn("type-check failed before DSA",report.explanation)
+        direct=verify_act(p,p.acts[0],2)
+        self.assertEqual(direct.verdict,"UNKNOWN")
+        self.assertEqual(direct.solver,"checker-gate")
+
+    def test_foreign_act_is_never_proven_from_its_declaration_body(self):
+        p=parse("""realm external.boundary
+act native_echo [x ~ Int] give Int
+    pact
+        vow result == x
+    foreign "native.echo"
+{
+    give x
+}""")
+        report=verify_program(p,2)[0]
+        self.assertEqual(report.verdict,"UNKNOWN")
+        self.assertEqual(report.solver,"foreign-boundary")
+        self.assertIn("external",report.explanation)
+
+    def test_foreign_act_cannot_reuse_cached_proven_verdict(self):
+        from src.cli.main import verify_with_cache
+        p=parse("""realm external.cache
+act native_echo [x ~ Int] give Int
+    pact
+        vow result == x
+    foreign "native.echo"
+{
+    give x
+}""")
+        from src.cache.proof_cache import ProofCache
+        class PoisonCache:
+            @staticmethod
+            def key(*args): return ProofCache.key(*args)
+            def get(self,key): raise AssertionError("foreign acts must bypass cached verdicts")
+            def put(self,key,value): self.saved=value
+        cache=PoisonCache()
+        reports,hits=verify_with_cache(p,2,cache)
+        self.assertEqual(hits,0)
+        self.assertEqual(reports[0]["verdict"],"UNKNOWN")
+        self.assertEqual(cache.saved["solver"],"foreign-boundary")
+
+    def test_invalid_program_cannot_reuse_cached_proven_verdict(self):
+        from src.cli.main import verify_with_cache
+        p=parse("""realm invalid.cache
+act bad [x ~ Bool] give Bool
+    pact
+        ask x == 1
+        vow result == x
+{
+    give x
+}""")
+        class PoisonCache:
+            def get(self,key): return {"verdict":"PROVEN","act":"bad","realm":"invalid.cache","tier":2}
+            def put(self,key,value): raise AssertionError("invalid program must not write proof cache")
+        reports,hits=verify_with_cache(p,2,PoisonCache())
+        self.assertEqual(hits,0)
+        self.assertEqual(reports[0]["verdict"],"UNKNOWN")
+        self.assertIn("type-check failed before DSA",reports[0]["explanation"])
+
+    def test_parameter_seal_collision_cannot_be_proven(self):
+        p=parse("""realm invalid.shadow
+seal LIMIT ~ Int = 10
+act bad [LIMIT ~ Int] give Int
+    pact
+        ask LIMIT == 10
+        vow result == LIMIT
+{
+    give LIMIT
+}""")
+        report=verify_program(p,2)[0]
+        self.assertEqual(report.verdict,"UNKNOWN")
+        self.assertIn("cannot shadow a seal",report.explanation)
 
     def test_unsupported_proof_bounds_never_claim_proven(self):
         p=parse('''realm x\nact bounded [x ~ Int] give Int\n    proof bounds { alloc = 0 }\n    pact\n        vow result == x\n{\n    give x\n}''')

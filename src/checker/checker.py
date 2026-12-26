@@ -36,17 +36,28 @@ class Checker:
         for a in self.p.acts:
             if a.name in self.acts: self.error(f"duplicate act {a.name}")
             self.acts[a.name]=a
-        for s in self.p.seals: self.seals[s.name]=str(s.type)
+        for s in self.p.seals:
+            if s.name in self.seals:
+                self.error(f"duplicate seal declaration {s.name}")
+            self.seals[s.name]=str(s.type)
         for s in self.p.seals:
             inferred=self.infer(s.value,{})
             if inferred and not compatible(inferred,str(s.type)): self.error(f"seal {s.name}: expected {s.type}, got {inferred}")
         for a in self.p.acts: self.check_act(a)
         return CheckResult(self.errors,self.warnings)
     def check_act(self,a):
-        env={x.name:str(x.type) for x in a.params}
-        for n,t in self.seals.items(): env[n]=t
+        env={}
+        parameter_names=set()
         for x in a.params:
-            if x.name in env and sum(1 for p in a.params if p.name==x.name)>1: self.error(f"{a.name}: duplicate parameter {x.name}")
+            if x.name in parameter_names:
+                self.error(f"{a.name}: duplicate parameter {x.name}")
+            if x.name in self.seals:
+                self.error(f"{a.name}: parameter {x.name} cannot shadow a seal")
+            parameter_names.add(x.name)
+            env[x.name]=str(x.type)
+        # Do not overwrite a parameter binding after reporting a collision.
+        for n,t in self.seals.items():
+            if n not in env: env[n]=t
         pact_env=dict(env); pact_env["result"]=str(a.return_type)
         for q in a.asks+a.vows:
             t=self.infer(q,pact_env,allow_result=q in a.vows,allow_old=q in a.vows)

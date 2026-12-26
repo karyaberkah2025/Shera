@@ -38,3 +38,13 @@
 - Mengganti blocker G1 statis yang merujuk kontradiksi v0.1.0 dengan acceptance checks terhadap kontrak v0.1.1: bond transfer valid, bond leak ditolak checker, assignment valid, dan bounds comparison valid.
 - Memperbarui cache key dan build manifest ke spec version `0.1.1`.
 - Runner #29 meluluskan 56 unit tests dan keseluruhan CI validation. G1 PASS; G4/M2 tetap INCOMPLETE, sehingga release keseluruhan tetap BLOCKED.
+
+
+## 2026-12-26 — G2 DSA semantic integrity
+
+- DSA public entry points now require successful type checking before attempting SMT verification. Whole-program and cached verification validate once; invalid source returns `UNKNOWN` and is rejected before cache lookup.
+- Foreign acts are external trust boundaries: DSA returns `UNKNOWN` rather than proving the declaration body, and cached verdicts are bypassed for foreign acts.
+- Proof-cache keys now include `dsa_semantics=g2-integrity-1` to invalidate verdicts produced under the previous verifier semantics.
+- Checker rejects parameter/seal name collisions and duplicate seal declarations. SMT translation does not let a seal constant override a parameter binding.
+- Added adversarial DSA fixtures and an exact-verdict G2 gate in `shera bench` and CI.
+- Runner #36: 63 unit tests passed; G2 PASS; M4 planted-bug corpus 4/4 (100%). G4/M2 remains INCOMPLETE; release remains BLOCKED.

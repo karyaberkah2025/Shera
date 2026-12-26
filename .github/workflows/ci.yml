@@ -76,10 +76,11 @@ jobs:
               assert report["metrics"][metric]["gate"] == "PASS", metric
           assert report["metrics"]["M2"]["status"] == "NOT_RUN"
           assert report["gates"]["G1"]["status"] == "PASS"
+          assert report["gates"]["G2"]["status"] == "PASS", report["gates"]["G2"]["blockers"]
           assert report["gates"]["G4"]["status"] == "INCOMPLETE"
           assert report["gate_status"] == "BLOCKED"
           print("Measured: M1/M3/M4/M5 PASS on stated fixtures; M2 NOT_RUN.")
-          print("G1 acceptance PASS; release remains BLOCKED because G4/M2 lacks independent LLM and baseline evidence.")
+          print("G1/G2 acceptance PASS; release remains BLOCKED because G4/M2 lacks independent LLM and baseline evidence.")
           for blocker in report["gates"]["G1"]["blockers"]:
               print(f"G1 blocker: {blocker}")
           print("CI validation completed; release remains blocked until the listed product gates are closed.")

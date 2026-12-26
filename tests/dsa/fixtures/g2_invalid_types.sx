@@ -1,0 +1,8 @@
+realm g2.invalid_types
+act bad [x ~ Bool] give Bool
+    pact
+        ask x == 1
+        vow result == x
+{
+    give x
+}
