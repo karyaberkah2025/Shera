@@ -22,11 +22,11 @@
 |---|---|---|
 | Lexer + parser | **IMPLEMENTED v0.1.1** | EBNF Bab 6, bond declaration, assignment, bounds operators, flow block disambiguation; GitHub Actions #25 lulus. |
 | Type checker | **IMPLEMENTED v0.1.1 SUBSET** | Primitive, list, form, bond field typing, assignment compatibility, mutable hold, immutable params/seals, linear bond transfer/leak/use-after-move checks; GitHub Actions #25 lulus. Shape/effect coverage remains incomplete. |
-| DSA | **DESAIN / IMPLEMENTASI AWAL** | Bridge native Z3 C API; integer tak terbatas dan signed bit-vector Int8/16/32/64 untuk fragmen ekspresi yang didukung. `/` dan `%` hanya diterima sebagai aman bila `ask` membuktikan divisor nonzero; fragment di luar dukungan menghasilkan `UNKNOWN`. Tidak ada fallback CVC5 atau verifier internal saat ini. |
+| DSA | **IMPLEMENTED v0.1.1 SUBSET** | Native Z3 C API for Int and signed Int8/16/32/64; direct-return expression fragment only. Type checker is mandatory before DSA; unsupported bodies, invalid types, proof bounds and Tier 3 certificates return `UNKNOWN`. Division/modulo require nonzero-divisor proof. Foreign implementations are never `PROVEN` from declaration bodies. No CVC5 fallback or independent certificate checker. |
 | Tier lowering | **DESAIN / IMPLEMENTASI AWAL** | Metadata tier, guard manifest dan label artefak; belum ada biner native atau proof-carrying binary. |
 | Interpreter | **IMPLEMENTED SUBSET** | Tree walker, pact runtime guards, IntN wrapping, list/form, assignment persistence and loop-local scope; not all flow/shape/effect and host IO/Net forms execute. |
 | Essence hash | **TERBUKTI, batas struktural** | SHA3-256; alpha-renaming dan operator komutatif yang ditentukan. Seal value masuk ke hash. Bukan ekuivalensi semantik. |
-| Proof cache | **TERBUKTI PADA FIXTURE** | Kunci essence/tier/solver/spec/options; pengujian M3 mengedit source `.sx` 200 act dan memakai kembali entri cache. Workload tetap fixture terkontrol. |
+| Proof cache | **TERBUKTI PADA FIXTURE** | Kunci essence/tier/solver/spec/options + `dsa_semantics`; invalid source tidak boleh memakai cache, foreign verdicts bypass cache. M3 tetap workload fixture terkontrol. |
 | Mutation | **TERBUKTI PADA GOLDEN SUITE** | Single-point operator/constant/branch mutation; skor non-mutatable act tidak diperlakukan sebagai skor 100%. Klasifikasi ekuivalensi terbatas pada fragmen DSA. |
 | Trust ledger | **TERBUKTI PADA KORPUS TERPARSING** | `assumed`, `foreign`, `budget`, `weak_pact`, `unknown`, `unverified` dan production policy diuji; bukan bukti formal bahwa semua sumber eksternal mungkin ter-cover. |
 | SGR | **DESAIN / IMPLEMENTASI AWAL** | JSON turunan untuk act, tanpa LSP dan tanpa round-trip AI tervalidasi. |
@@ -96,3 +96,14 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 - G1 acceptance: **PASS** berdasarkan pemeriksaan executable `bond_transfer.sx`, `bond_leak.sx` (harus ditolak checker), `g1_assignment.sx`, dan `g1_steps_bound.sx` terhadap kontrak v0.1.1.
 - G4/M2: **INCOMPLETE / NOT_RUN** karena belum ada submission LLM independen dan baseline Dafny-like. Overall release status tetap **BLOCKED**; CI SUCCESS bukan release approval.
 - Pull request #1 tetap terbuka, belum di-merge. `main` tidak diubah oleh pekerjaan branch ini.
+
+
+## Bukti G2 DSA Semantic Integrity — 26 Desember 2026
+
+- Branch: `feat/v0.1.1-g2-dsa-integrity`; tested commit: `41a5c13c91b614e6d4d2571a742253e313ffa9fa`.
+- GitHub Actions #36 / run `51961292132`: **SUCCESS**. Unit suite: **63 tests passed**; compileall, examples parse/check, positive/negative DSA golden cases, interpreter/SGR/mutation/ledger/build, benchmark, and release-readiness assertions all passed.
+- G2 acceptance: **PASS**. Exact verdict fixtures cover `PROVEN` (`max_ok`), `BREACH` (`max_bug`), and `UNKNOWN` (unsupported fragment, ill-typed pact, foreign implementation, parameter/seal collision, duplicate seal). M4 planted-bug corpus: **4/4 caught (100%)**.
+- Fail-closed changes: type-check before DSA; type-check before proof-cache lookup; invalid programs cannot reuse cached `PROVEN`; foreign acts return `UNKNOWN` and bypass cached verdicts; cache key includes `dsa_semantics=g2-integrity-1`.
+- Namespace fixes: parameters cannot shadow seals; duplicate seal declarations are rejected; SMT identifier resolution prefers a parameter binding over a same-named constant (and the checker rejects that collision).
+- Runner #32–#35 exposed integration defects in fixture placement, reserved realm identifiers, and the proof-cache test sentinel / acceptance fixture path. Those were corrected before #36. No failed run is represented as a pass.
+- G1 remains PASS. G4/M2 remains INCOMPLETE because independent LLM submissions and a comparable Dafny-like baseline have not been collected. Overall release remains BLOCKED.
