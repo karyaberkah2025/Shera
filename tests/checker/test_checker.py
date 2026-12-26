@@ -14,16 +14,16 @@ class CheckerTests(unittest.TestCase):
                 result=check(parse(f.read_text()))
                 self.assertEqual(result.errors,[])
     def test_assignment_to_hold_is_allowed(self):
-        p=parse('realm x\\nact f [] give Int { hold n = 1\\n n = n + 1\\n give n }')
+        p=parse('realm x\nact f [] give Int { hold n = 1\n n = n + 1\n give n }')
         self.assertEqual(check(p).errors,[])
     def test_assignment_to_parameter_is_rejected(self):
-        p=parse('realm x\\nact f [n ~ Int] give Int { n = n + 1\\n give n }')
+        p=parse('realm x\nact f [n ~ Int] give Int { n = n + 1\n give n }')
         self.assertTrue(any('immutable binding n' in e for e in check(p).errors))
     def test_assignment_to_unknown_name_is_rejected(self):
-        p=parse('realm x\\nact f [] give Int { missing = 1\\n give 0 }')
+        p=parse('realm x\nact f [] give Int { missing = 1\n give 0 }')
         self.assertTrue(any('unknown variable missing' in e for e in check(p).errors))
     def test_assignment_type_mismatch_is_rejected(self):
-        p=parse('realm x\\nact f [] give Int { hold n = 1\\n n = "wrong"\\n give n }')
+        p=parse('realm x\nact f [] give Int { hold n = 1\n n = "wrong"\n give n }')
         self.assertTrue(any('assignment n expected Int, got Text' in e for e in check(p).errors))
 
     def test_type_mismatch_rejected(self):

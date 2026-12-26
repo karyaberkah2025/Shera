@@ -7,7 +7,7 @@ from src.parser.parser import parse, ParseError
 
 class LexerParserTests(unittest.TestCase):
     def test_comments_strings_and_operators(self):
-        tokens=Lexer('realm x -- comment\n--[[ block ]]\nact f [] give Text { give "a\\n\\\"b" }').tokenize()
+        tokens=Lexer('realm x -- comment\n--[[ block ]]\nact f [] give Text { give "a\n\\\"b" }').tokenize()
         self.assertTrue(any(t.kind=='TEXT' and t.value=='a\n"b' for t in tokens))
     def test_parse_minimal_program(self):
         p=parse((ROOT/'examples/hello.sx').read_text())
@@ -42,11 +42,11 @@ act f [] give Int {
         self.assertEqual(p.bonds[0].name,'Handle')
         self.assertEqual(p.acts[0].body[1].kind,'assign')
     def test_bounds_comparison_operators(self):
-        src='realm x\\nact f [n ~ Int] give Int\\n proof bounds { steps <= n, alloc = 0 }\\n{ give n }'
+        src='realm x\nact f [n ~ Int] give Int\n proof bounds { steps <= n, alloc = 0 }\n{ give n }'
         p=parse(src)
         self.assertEqual([b.op for b in p.acts[0].proof_bounds],['<=','='])
     def test_flow_condition_identifier_before_block_is_not_form_literal(self):
-        src='realm x\\nact f [i ~ Int, n ~ Int] give Int { flow i < n { give i } give 0 }'
+        src='realm x\nact f [i ~ Int, n ~ Int] give Int { flow i < n { give i } give 0 }'
         p=parse(src)
         self.assertEqual(p.acts[0].body[0].kind,'loop')
 
