@@ -1,0 +1,30 @@
+[
+  {
+    "id": "M2-001",
+    "task": "Write one Shera act that returns the maximum of two Int values. Its pact must guarantee that result is at least each input.",
+    "required_asks": [],
+    "required_vows": ["result >= a", "result >= b"],
+    "tier": 2
+  },
+  {
+    "id": "M2-002",
+    "task": "Write one safe exact-integer division act. Reject a zero divisor and a non-exact quotient, and guarantee result * b == a.",
+    "required_asks": ["b != 0", "a % b == 0"],
+    "required_vows": ["result * b == a"],
+    "tier": 2
+  },
+  {
+    "id": "M2-003",
+    "task": "Write one Int8 increment act that rejects the maximum signed input and proves the result is greater than the input.",
+    "required_asks": ["x < 127"],
+    "required_vows": ["result > x"],
+    "tier": 2
+  },
+  {
+    "id": "M2-004",
+    "task": "Write one clamp act for a non-negative Int input. Reject negative inputs and guarantee that the result is within 0..10.",
+    "required_asks": ["x >= 0"],
+    "required_vows": ["result >= 0", "result <= 10"],
+    "tier": 2
+  }
+]

@@ -1,0 +1,10 @@
+realm examples.clamp
+
+act clamp10 [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0 && result <= 10
+        vow x >= 0 || result == 0
+{
+    give flow x > 10 then 10 else x
+}

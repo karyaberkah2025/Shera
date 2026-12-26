@@ -1,0 +1,13 @@
+realm examples.trust
+
+act guarded_external [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0
+    touch [Net]
+    budget bounds { millis = 16 }
+    foreign "host.cache.lookup"
+{
+    assumed "host cache response conforms to boundary schema"
+    give x
+}

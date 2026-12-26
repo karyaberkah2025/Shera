@@ -1,0 +1,9 @@
+realm examples.safe_div
+
+act safe_div [a ~ Int, b ~ Int] give Int
+    pact
+        ask b != 0
+        vow result * b == a
+{
+    give a / b
+}

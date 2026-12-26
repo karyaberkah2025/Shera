@@ -1,0 +1,7 @@
+realm money.audit
+
+act unsafe_money [x ~ Int] give Int
+{
+    assumed "external money invariant"
+    give x
+}

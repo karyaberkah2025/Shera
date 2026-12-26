@@ -1,0 +1,6 @@
+realm std.result
+
+shape Outcome {
+    Ok[value ~ Int],
+    Err[message ~ Text],
+}

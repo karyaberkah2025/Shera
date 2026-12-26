@@ -1,0 +1,10 @@
+realm golden.div
+
+act safe_div [a ~ Int, b ~ Int] give Int
+    pact
+        ask b != 0
+        ask a % b == 0
+        vow result * b == a
+{
+    give a / b
+}

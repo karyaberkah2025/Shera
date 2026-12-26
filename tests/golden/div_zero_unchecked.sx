@@ -1,0 +1,8 @@
+realm golden.div
+
+act unsafe_div [a ~ Int, b ~ Int] give Int
+    pact
+        vow result * b == a
+{
+    give a / b
+}

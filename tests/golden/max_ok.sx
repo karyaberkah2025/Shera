@@ -1,0 +1,8 @@
+realm golden.max
+
+act max [left ~ Int, right ~ Int] give Int
+    pact
+        vow result >= left && result >= right
+{
+    give flow left > right then left else right
+}

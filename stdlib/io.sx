@@ -1,0 +1,4 @@
+realm std.io
+
+-- The v0.1 interpreter does not provide host IO execution.
+-- IO capability boundaries are represented by touch and foreign metadata.

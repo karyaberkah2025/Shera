@@ -1,0 +1,19 @@
+# Changelog — Shera Specification
+
+No specification version change has been made. `SHERA-SPEC-v0.1.0` remains the canonical contract; the EBNF in `grammar/shera.ebnf` is copied from Bab 6.
+
+## 2026-12-26 — implementation audit (no scope change)
+
+- Recorded a grammar/specification mismatch without silently extending the EBNF: Bab 8.3 shows a top-level `bond FileHandle { ... }` declaration, but Bab 6 `top_decl` does not include a bond declaration. The required `bond_leak.sx` fixture therefore gets a parser error; mechanical affine/linear checking cannot be implemented without a spec correction.
+- Recorded a second grammar/specification mismatch: Bab 11 and Bab 28 use assignment statements (`i = i + 1`, `total = total + ...`), but Bab 6 `stmt` / expression grammar has no assignment production. The Bab 28 example cannot pass the current parser as written.
+- Recorded that “public act” is described in Bab 9, but the grammar has no explicit visibility/export declaration. The implementation does not invent one.
+- Recorded a third grammar mismatch: Bab 13 and Bab 28 use `steps <= ...` in `proof bounds`, while Bab 6 `bound` accepts only `ident = expr`; no alternate comparison production was added.
+- `bring std.result` is used in the examples although `result` is tokenized as a keyword/special pact name rather than a plain identifier. The parser accepts `result` contextually only as an import-path segment to keep the documented standard-library import parseable; other grammar productions remain unchanged.
+- These are compatibility blockers for the affected examples/semantics, not approved changes to the specification. Resolving them requires an explicit specification revision and updated golden tests under Bab 26.
+- M1 scoring was corrected so an act with zero generated mutants has no score (`null`) and cannot inflate the aggregate.
+- M3 now edits and reparses actual `.sx` source fixtures, then runs all 200 acts through the real tier-aware proof cache; it is still a controlled benchmark fixture rather than production workload evidence.
+- M5 independently inventories trust events by kind across parseable example, stdlib, golden, and ledger fixture sources. Unparseable `bond_leak.sx` is listed as excluded rather than silently ignored.
+- DSA now checks that every `/` and `%` divisor is nonzero under division-free `ask` clauses before relying on SMT arithmetic; an unchecked divisor returns `BREACH` with a zero-divisor counter-example. The regression is included in the M4 planted-bug harness.
+- DSA returns `UNKNOWN` for bodies containing statements outside its single-direct-`give` encoding; it no longer skips preceding `hold` statements and risks certifying a body it did not model.
+- The checker requires a wildcard arm before a match with block-returning arms can establish total return coverage; a partial match no longer satisfies the one-return-on-all-paths rule.
+- Packaged `bench*` modules so the installed `shera bench` console entry point can import the SheraBench scorer outside an in-tree Python invocation.

@@ -1,0 +1,5 @@
+realm examples.hello
+
+act main [] give Text {
+    give "Hello, Shera!"
+}

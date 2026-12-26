@@ -1,0 +1,61 @@
+program        ::= realm_decl bring_decl* top_decl* ;
+realm_decl     ::= "realm" dotted_name ;
+bring_decl     ::= "bring" dotted_name [ "." "{" ident ("," ident)* "}" ] ;
+dotted_name    ::= ident ("." ident)* ;
+
+top_decl       ::= form_decl | shape_decl | seal_decl | act_decl ;
+form_decl      ::= "form" ident "{" [ field ("," field)* [","] ] "}" ;
+field          ::= ident "~" type ;
+shape_decl     ::= "shape" ident "{" [ variant ("," variant)* [","] ] "}" ;
+variant        ::= ident [ "[" field ("," field)* "]" ] ;
+seal_decl      ::= "seal" ident "~" type "=" expr ;
+
+act_decl       ::= "act" ident "[" [ params ] "]" "give" type act_meta* block ;
+params         ::= param ("," param)* ;
+param          ::= ident "~" type ;
+act_meta       ::= pact_block | touch_clause | proof_bounds | budget_bounds | foreign_mark ;
+pact_block     ::= "pact" contract_line+ ;
+contract_line  ::= ("ask" | "vow") expr ;
+touch_clause   ::= "touch" "[" [ effect ("," effect)* ] "]" ;
+effect         ::= ident [ "<" type ">" ] ;
+proof_bounds   ::= "proof" "bounds" "{" bound ("," bound)* "}" ;
+budget_bounds ::= "budget" "bounds" "{" bound ("," bound)* "}" ;
+bound          ::= ident "=" expr ;
+foreign_mark   ::= "foreign" text_literal ;
+assumed_stmt   ::= "assumed" text_literal ;
+
+block          ::= "{" stmt* "}" ;
+stmt           ::= hold_stmt | give_stmt | flow_stmt | proof_stmt | assumed_stmt | expr_stmt ;
+hold_stmt      ::= "hold" ident [ "~" type ] "=" expr ;
+give_stmt      ::= "give" expr ;
+expr_stmt      ::= expr ;
+proof_stmt     ::= "proof" "{" ("assert" expr)* "}" ;
+
+flow_stmt      ::= loop_flow | iter_flow | match_flow ;
+loop_flow      ::= "flow" expr block ;
+iter_flow      ::= "flow" expr "|" ident "|" block ;
+match_flow     ::= "flow" expr match_arm+ ;
+match_arm      ::= "|" pattern "->" (expr | block) ;
+pattern        ::= "_" | literal | ident | ident "[" pattern ("," pattern)* "]" ;
+
+expr           ::= implies_expr ;
+implies_expr   ::= or_expr [ "implies" implies_expr ] ;
+or_expr        ::= and_expr ("||" and_expr)* ;
+and_expr       ::= cmp_expr ("&&" cmp_expr)* ;
+cmp_expr       ::= add_expr [ cmp_op add_expr ] ;
+cmp_op         ::= "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+add_expr       ::= mul_expr (("+" | "-") mul_expr)* ;
+mul_expr       ::= unary (("*" | "/" | "%") unary)* ;
+unary          ::= ("-" | "!") unary | postfix ;
+postfix        ::= primary ( "." ident | "[" [ args ] "]" )* ;
+args           ::= expr ("," expr)* ;
+primary        ::= number | text_literal | "true" | "false" | "result" | "old" "(" ident ")"
+                 | ident | flow_expr | list_lit | form_lit | "(" expr ")" ;
+flow_expr      ::= "flow" expr "then" expr "else" expr ;
+list_lit       ::= "[" [ expr ("," expr)* ] "]" ;
+form_lit       ::= ident "{" [ field_init ("," field_init)* [","] ] "}" ;
+field_init     ::= ident "=" expr ;
+
+type           ::= "Bool" | "Int" | "Int8" | "Int16" | "Int32" | "Int64" | "Text"
+                 | "List" "<" type ">" | "Option" "<" type ">"
+                 | "Result" "<" type "," type ">" | ident ;

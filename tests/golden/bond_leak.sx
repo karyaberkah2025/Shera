@@ -1,0 +1,11 @@
+-- BLOCKED: prose in Bab 8.3 defines this declaration, but Bab 6 top_decl has no bond_decl.
+realm golden.bond
+
+bond FileHandle {
+    path ~ Text,
+    descriptor ~ Int,
+}
+
+act leak [handle ~ FileHandle] give Int {
+    give 0
+}

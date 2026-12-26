@@ -1,0 +1,42 @@
+import sys, unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
+from src.parser.parser import parse
+from src.dsa.solver import verify_program
+
+class DSATests(unittest.TestCase):
+    def verify(self,name): return verify_program(parse((ROOT/'tests/golden'/name).read_text()),2)[0]
+    def test_max_ok_proven(self): self.assertEqual(self.verify('max_ok.sx').verdict,'PROVEN')
+    def test_max_bug_breach(self): self.assertEqual(self.verify('max_bug.sx').verdict,'BREACH')
+    def test_int8_overflow_counterexample(self):
+        r=self.verify('inc_overflow.sx')
+        self.assertEqual(r.verdict,'BREACH')
+        self.assertEqual(r.counter_example.get('x'),127)
+        self.assertEqual(r.counter_example.get('result'),-128)
+    def test_int8_safe_increment_proven(self): self.assertEqual(self.verify('inc_safe.sx').verdict,'PROVEN')
+    def test_safe_div_breach(self): self.assertEqual(self.verify('safe_div.sx').verdict,'BREACH')
+    def test_division_without_nonzero_precondition_breaches(self): self.assertEqual(self.verify('div_zero_unchecked.sx').verdict,'BREACH')
+    def test_safe_div_fixed_proven(self): self.assertEqual(self.verify('safe_div_fixed.sx').verdict,'PROVEN')
+    def test_unsupported_fragment_is_unknown(self): self.assertEqual(self.verify('unknown_case.sx').verdict,'UNKNOWN')
+
+    def test_tier_three_never_claims_proven_without_certificate(self):
+        p=parse((ROOT/'tests/golden/max_ok.sx').read_text())
+        self.assertEqual(verify_program(p,3)[0].verdict,'UNKNOWN')
+
+    def test_dsa_does_not_ignore_preceding_hold_statement(self):
+        p=parse("""realm x
+act f [x ~ Int] give Int
+    pact
+        vow result == x + 1
+{
+    hold y = x + 1
+    give x + 1
+}""")
+        self.assertEqual(verify_program(p,2)[0].verdict,'UNKNOWN')
+
+    def test_unsupported_proof_bounds_never_claim_proven(self):
+        p=parse('''realm x\nact bounded [x ~ Int] give Int\n    proof bounds { alloc = 0 }\n    pact\n        vow result == x\n{\n    give x\n}''')
+        self.assertEqual(verify_program(p,2)[0].verdict,'UNKNOWN')
+
+if __name__=='__main__': unittest.main()

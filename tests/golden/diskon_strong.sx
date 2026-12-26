@@ -1,0 +1,12 @@
+realm golden.mutation
+
+seal AMBANG ~ Int = 1000
+seal POTONGAN ~ Int = 100
+act diskon [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0 && result <= x
+        vow x <= AMBANG || result == x - POTONGAN
+{
+    give flow x > AMBANG then x - POTONGAN else x
+}

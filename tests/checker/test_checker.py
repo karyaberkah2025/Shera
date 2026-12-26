@@ -1,0 +1,44 @@
+import sys, unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
+from src.parser.parser import parse
+from src.checker.checker import check
+
+class CheckerTests(unittest.TestCase):
+    def test_all_valid_source_fixtures_typecheck(self):
+        files=list((ROOT/'examples').glob('*.sx'))+list((ROOT/'stdlib').glob('*.sx'))
+        files += [p for p in (ROOT/'tests/golden').glob('*.sx') if p.name!='bond_leak.sx']
+        for f in files:
+            with self.subTest(file=str(f)):
+                result=check(parse(f.read_text()))
+                self.assertEqual(result.errors,[])
+    def test_type_mismatch_rejected(self):
+        p=parse('realm x\nact f [x ~ Int] give Bool { give x }')
+        self.assertTrue(any('give expected Bool' in e for e in check(p).errors))
+    def test_weak_pact_warning(self):
+        p=parse('realm x\nact f [] give Int\n pact\n  vow true\n{ give 1 }')
+        self.assertIn('WEAK_PACT: f',check(p).warnings)
+
+    def test_text_concat_length_and_comparison(self):
+        p=parse('''realm x\nact f [name ~ Text] give Text\n{\n    hold greeting = \"hello \" + name\n    proof { assert greeting.len >= 0 }\n    give greeting\n}''')
+        self.assertEqual(check(p).errors,[])
+
+    def test_match_expression_arms_do_not_count_as_act_return(self):
+        p=parse('''realm x\nshape Choice { A, B, }\nact f [x ~ Int] give Int\n{\n    flow x\n      | 0 -> 1\n      | _ -> 2\n}''')
+        self.assertTrue(any('does not give a value' in e for e in check(p).errors))
+
+    def test_non_exhaustive_match_does_not_prove_total_return(self):
+        p=parse("""realm x
+shape Outcome { Paid, Rejected[reason ~ Text] }
+act status [outcome ~ Outcome] give Int
+{
+    flow outcome
+    | Paid -> {
+        give 1
+    }
+}""")
+        r=check(p)
+        self.assertTrue(any("does not give a value" in e for e in r.errors))
+
+if __name__=='__main__': unittest.main()
