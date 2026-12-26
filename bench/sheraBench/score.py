@@ -80,6 +80,11 @@ def score_submission(submission):
     total=len(rows); correct=sum(x["correct"] for x in rows)
     return {"correct":correct,"total":total,"rate":correct/total if total else 0.0,"rows":rows}
 
+def score(submission):
+    """Backward-compatible single-submission scorer; never establishes M2/G4."""
+    result=score_submission(submission)
+    return {**result,"baseline_rate":None,"above_baseline":None}
+
 def validate_bundle(bundle):
     if bundle.get("protocol_version")!=PROTOCOL_VERSION:
         raise ValueError("unsupported or missing protocol_version")
