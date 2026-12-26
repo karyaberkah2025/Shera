@@ -60,6 +60,7 @@ class Checker:
             lhs=env.get(b.name)
             if b.op != "=" and lhs and lhs not in ("Int","Int8","Int16","Int32","Int64"):
                 self.error(f"{a.name}: bound {b.name} must be integer")
+        self.check_bond_ownership(a)
     def returns(self,body):
         for s in body:
             if s.kind=="give": return True
@@ -111,6 +112,95 @@ class Checker:
                 for q in s.body:
                     t=self.infer(q.expr,local)
                     if t and t!="Bool": self.error(f"{act}: proof assertion must be Bool")
+    def check_bond_ownership(self, act):
+        bond_types = set(self.bonds)
+        local_types = {p.name: str(p.type) for p in act.params}
+        live = {p.name for p in act.params if str(p.type) in bond_types}
+        self._bond_analyze_block(act.body, [live], local_types, act.name)
+        # Every path reaching the end must have consumed all owned resources.
+        outcomes = self._bond_analyze_block(act.body, [set(p.name for p in act.params if str(p.type) in bond_types)], local_types, act.name, report=False)
+        for state in outcomes:
+            if state:
+                self.error(f"{act.name}: bond(s) not consumed on every exit path: {', '.join(sorted(state))}")
+
+    def _bond_analyze_block(self, body, states, types, act, report=True):
+        paths = [set(s) for s in states]
+        bond_types = set(self.bonds)
+        for stmt in body:
+            next_paths = []
+            for live in paths:
+                if stmt.kind == "hold":
+                    typ = str(stmt.type) if stmt.type else self.infer(stmt.expr, types)
+                    if typ in bond_types:
+                        if stmt.expr and stmt.expr.kind == "call":
+                            self._bond_consume_call(stmt.expr, live, types, act)
+                            types[stmt.name] = typ
+                            live.add(stmt.name)
+                        else:
+                            if stmt.expr and stmt.expr.kind == "ident" and stmt.expr.value in bond_types:
+                                self.error(f"{act}: bond alias/copy is forbidden: {stmt.expr.value}")
+                            else:
+                                self.error(f"{act}: bond {stmt.name} must be initialized by an act returning {typ}")
+                    else:
+                        self._bond_check_reads(stmt.expr, live, types, act)
+                        types[stmt.name] = typ or "Unknown"
+                elif stmt.kind == "give":
+                    ret = str(self.acts[act].return_type)
+                    if ret in bond_types:
+                        if stmt.expr and stmt.expr.kind == "ident" and types.get(stmt.expr.value) == ret:
+                            name = stmt.expr.value
+                            if name not in live: self.error(f"{act}: bond {name} returned after move")
+                            else: live.remove(name)
+                        elif stmt.expr and stmt.expr.kind == "call":
+                            actual = self._bond_consume_call(stmt.expr, live, types, act)
+                            if actual != ret: self.error(f"{act}: returned bond type {actual}, expected {ret}")
+                        else: self.error(f"{act}: give requires moving an owned bond of type {ret}")
+                    else:
+                        self._bond_check_reads(stmt.expr, live, types, act)
+                    if live: self.error(f"{act}: live bond(s) at exit: {', '.join(sorted(live))}")
+                elif stmt.kind == "assign":
+                    if types.get(stmt.name) in bond_types:
+                        self.error(f"{act}: assignment to bond {stmt.name} is forbidden; use explicit act transfer")
+                    else: self._bond_check_reads(stmt.expr, live, types, act)
+                elif stmt.kind in ("loop", "iter"):
+                    before = set(live)
+                    nested = self._bond_analyze_block(stmt.body, [set(live)], dict(types), act, report=False)
+                    if any(x != before for x in nested): self.error(f"{act}: bond ownership cannot change inside potentially-zero-iteration flow")
+                    self._bond_check_reads(stmt.expr, live, types, act)
+                elif stmt.kind == "match":
+                    self._bond_check_reads(stmt.expr, live, types, act)
+                    exhaustive = any(pat == "_" for pat, _ in stmt.arms)
+                    for _, arm in stmt.arms:
+                        if isinstance(arm, list): next_paths.extend(self._bond_analyze_block(arm, [set(live)], dict(types), act, report))
+                        elif isinstance(arm, Expr): self._bond_check_reads(arm, live, types, act); next_paths.append(set(live))
+                    if not exhaustive: next_paths.append(set(live))
+                else:
+                    self._bond_check_reads(stmt.expr, live, types, act)
+                if stmt.kind != "match": next_paths.append(live)
+            paths = next_paths
+        return paths
+
+    def _bond_consume_call(self, expr, live, types, act):
+        if not expr.children or expr.children[0].kind != "ident" or expr.children[0].value not in self.acts:
+            self._bond_check_reads(expr, live, types, act); return "Unknown"
+        callee = self.acts[expr.children[0].value]
+        args = expr.children[1:]
+        for arg, param in zip(args, callee.params):
+            if str(param.type) in self.bonds:
+                if arg.kind != "ident" or types.get(arg.value) not in self.bonds:
+                    self.error(f"{act}: bond argument {param.name} must be a direct owned binding")
+                elif arg.value not in live:
+                    self.error(f"{act}: bond {arg.value} transferred more than once or after move")
+                else: live.remove(arg.value)
+            else: self._bond_check_reads(arg, live, types, act)
+        return str(callee.return_type)
+
+    def _bond_check_reads(self, expr, live, types, act):
+        if expr is None: return
+        if expr.kind == "ident" and types.get(expr.value) in self.bonds:
+            if expr.value not in live: self.error(f"{act}: bond {expr.value} used after move")
+            return
+        for child in expr.children: self._bond_check_reads(child, live, types, act)
     def infer(self,e,env,allow_result=False,allow_old=False):
         if e is None: return None
         k=e.kind
