@@ -57,6 +57,9 @@ class Checker:
         for b in a.proof_bounds+a.budget_bounds:
             t=self.infer(b.expr,env)
             if t and t not in ("Int","Int8","Int16","Int32","Int64"): self.error(f"{a.name}: bound {b.name} must be integer")
+            lhs=env.get(b.name)
+            if b.op != "=" and lhs and lhs not in ("Int","Int8","Int16","Int32","Int64"):
+                self.error(f"{a.name}: bound {b.name} must be integer")
     def returns(self,body):
         for s in body:
             if s.kind=="give": return True

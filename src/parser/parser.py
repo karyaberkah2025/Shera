@@ -117,7 +117,12 @@ class Parser:
     def parse_bounds(self):
         out=[]
         while not self.at("}"):
-            n=self.name(); self.expect("="); out.append(Bound(n,self.expr()))
+            n=self.name()
+            op=self.t().value
+            if op not in ("=", "<=", ">=", "<", ">"):
+                raise ParseError(f"expected bounds comparison operator, got {self.t().value or self.t().kind} at {self.t().line}:{self.t().column}")
+            self.take()
+            out.append(Bound(n,self.expr(),op))
             if not self.accept(","): break
         return out
     def parse_block_body(self):
