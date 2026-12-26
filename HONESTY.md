@@ -107,3 +107,23 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 - Namespace fixes: parameters cannot shadow seals; duplicate seal declarations are rejected; SMT identifier resolution prefers a parameter binding over a same-named constant (and the checker rejects that collision).
 - Runner #32–#35 exposed integration defects in fixture placement, reserved realm identifiers, and the proof-cache test sentinel / acceptance fixture path. Those were corrected before #36. No failed run is represented as a pass.
 - G1 remains PASS. G4/M2 remains INCOMPLETE because independent LLM submissions and a comparable Dafny-like baseline have not been collected. Overall release remains BLOCKED.
+
+
+## G3 — Incremental Verification & Trust Integrity (implementasi branch)
+
+- `program_context_hash` menghitung SHA3-256 atas konteks semantik program: realm, daftar `bring`, deklarasi, seal, serta seluruh act yang dinormalisasi secara alpha. Source-location dan nama deklarasi act/parameter/local tidak mengubah fingerprint jika semantik act tetap sama.
+- Proof-cache key mengikat fingerprint konteks act bersama essence act, tier, versi solver, spec, dan semantik G2. Perubahan realm atau deklarasi program membatalkan reuse verdict sebelumnya; strategi ini sengaja konservatif dan dapat menginvalidasi act yang sebenarnya tidak terpengaruh.
+- Fingerprint mencakup referensi `bring`, tetapi parser/CLI saat ini belum memuat dan mengikat isi file dependency eksternal. Tidak ada klaim bahwa perubahan isi modul eksternal sudah terdeteksi.
+- Ledger schema v2 menyimpan SHA3-256 checksum atas project, spec version, dan entries. Production/development audit menolak ledger lama tanpa metadata, checksum mismatch, serta struktur root/entries yang malformed.
+- **Batas trust:** checksum bukan tanda tangan digital atau autentikasi. Pihak yang dapat mengubah ledger sekaligus menghitung ulang checksum masih dapat memalsukan ledger. Authenticity memerlukan trust anchor/signature atau MAC yang dikelola terpisah; fitur itu belum diimplementasikan.
+- Regression tests G3 ditambahkan untuk perubahan realm/seal/import, stabilitas terhadap source-location, cache key lintas realm, ledger tampering, legacy ledger, dan malformed ledger.
+- Status acceptance G3 menunggu hasil GitHub Actions pada branch ini. G1/G2 PASS tidak berubah menjadi klaim release-ready; G4/M2 tetap INCOMPLETE dan release tetap BLOCKED.
+
+
+### Bukti Runner G3 — GitHub Actions #52
+
+- Tested head: `c541ef12ff3b2430e6cb70eff7bf09462fd405ea`; run `51962647660` — **SUCCESS**.
+- Full unit suite: **75 tests passed**. Dedicated G3 acceptance suite: **12 tests passed**. Python compileall, examples parse/check, positive/negative DSA, interpreter/SGR/mutation/ledger/build, benchmark, truthful release-readiness checks, and artifact upload all succeeded.
+- M3 incremental cache evidence: baseline 200/200 verifier calls; 2 changed acts caused 198 cache hits and 2 re-verifications (**1% rework**); 6 changed acts caused 194 cache hits and 6 re-verifications (**3% rework**). Both are below the 5% fixture target; M3 gate **PASS**.
+- Runner #39 was RED on a legacy alpha-renaming cache expectation. Runner #44 passed unit/G3 tests but was RED because whole-program fingerprinting forced 100% re-verification. The implementation was narrowed to per-act context; Runner #52 confirms M3 returned to 1%/3% rework while retaining realm isolation.
+- G3 acceptance: **PASS** on this tested head. G4/M2 remains **INCOMPLETE**; overall release remains **BLOCKED**. CI success is not release approval.

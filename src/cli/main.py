@@ -5,7 +5,7 @@ from src.parser.parser import parse, ParseError
 from src.lexer.lexer import LexError
 from src.checker.checker import check
 from src.dsa.solver import verify_program, solver_version
-from src.cache.essence import essence_hash
+from src.cache.essence import essence_hash, act_context_hash
 from src.cache.proof_cache import ProofCache
 from src.ledger.ledger import Ledger, collect_entries
 from src.sgr.emit import act_sgr
@@ -54,7 +54,8 @@ def verify_with_cache(program,tier=2,cache=None):
                       "solver":"checker-gate"} for a in program.acts],0)
     for act in program.acts:
         h=essence_hash(act,{s.name:s for s in program.seals})
-        key=cache.key(h,tier,solver_version(),"0.1.1",{"dsa_semantics":"g2-integrity-1"})
+        context_hash=act_context_hash(program,act)
+        key=cache.key(h,tier,solver_version(),"0.1.1",{"dsa_semantics":"g2-integrity-1","act_context":context_hash})
         if tier>=2 and act.foreign:
             from src.dsa.solver import verify_act
             report=verify_act(program,act,tier,h,_validated=True).to_dict()

@@ -48,3 +48,17 @@
 - Checker rejects parameter/seal name collisions and duplicate seal declarations. SMT translation does not let a seal constant override a parameter binding.
 - Added adversarial DSA fixtures and an exact-verdict G2 gate in `shera bench` and CI.
 - Runner #36: 63 unit tests passed; G2 PASS; M4 planted-bug corpus 4/4 (100%). G4/M2 remains INCOMPLETE; release remains BLOCKED.
+
+
+## 2026-12-26 — G3 incremental verification & trust integrity
+
+- Proof-cache identity now includes a deterministic SHA3-256 fingerprint per act: realm, `bring` references, type declarations, seals, and that act's alpha-normalized semantics. Source locations and alpha-renamed parameter/local identifiers do not change the fingerprint; unrelated act-body edits do not invalidate this act's cache.
+- This is deliberately conservative whole-program invalidation. Imported dependency file contents are not fingerprinted because the current parser/CLI does not resolve external modules; only their declared references are captured.
+- Trust ledger schema v2 adds a SHA3-256 integrity checksum over its semantic payload. Audit fails closed for unsupported/legacy schemas, missing metadata, checksum mismatches, and malformed ledger structures.
+- The checksum detects edits that are not accompanied by a recomputed digest; it is not a signature, MAC, or authenticity proof. A separate trust anchor is still required against a writer able to recompute the digest.
+- Added G3 regression coverage for context invalidation, stable source locations, cache separation across realms, and ledger tampering/legacy/malformed data.
+
+### Runner evidence — G3
+
+- GitHub Actions #52 (`51962647660`) on tested head `c541ef12ff3b2430e6cb70eff7bf09462fd405ea`: SUCCESS; 75 full-suite tests and 12 dedicated G3 tests passed.
+- M3 measured 1% rework for 2/200 changed acts and 3% rework for 6/200 changed acts; both below the 5% target. G3 acceptance passed. G4/M2 remains incomplete and release remains blocked.

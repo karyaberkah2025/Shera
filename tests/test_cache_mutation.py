@@ -38,7 +38,7 @@ class CacheMutationTests(unittest.TestCase):
         empty=ActDecl("noop",[],TypeRef("Int"),body=[])
         self.assertIsNone(mutation_report(Program("test",[]),empty,2)["score"])
 
-    def test_cache_rebinds_act_identity_on_essence_hit(self):
+    def test_cache_does_not_reuse_proof_across_realms(self):
         import tempfile
         from src.cli.main import verify_with_cache
         from src.cache.proof_cache import ProofCache
@@ -48,7 +48,7 @@ class CacheMutationTests(unittest.TestCase):
             cache=ProofCache(Path(directory)/"cache.json")
             verify_with_cache(first,2,cache)
             reports,hits=verify_with_cache(second,2,cache)
-        self.assertEqual(hits,1)
+        self.assertEqual(hits,0)
         self.assertEqual(reports[0]["act"],"beta")
         self.assertEqual(reports[0]["realm"],"second")
 
