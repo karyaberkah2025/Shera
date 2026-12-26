@@ -4,9 +4,7 @@ The v2 rubric is passed into the shared scoring engine as call-local arguments.
 No module globals are swapped, so v1 and v2 calls are safe to interleave.
 """
 from __future__ import annotations
-import hashlib
 import json
-import re
 import sys
 from pathlib import Path
 from . import score as engine
@@ -15,6 +13,8 @@ TASK_PATH = Path(__file__).with_name("tasks-v2.json")
 TASKS = json.loads(TASK_PATH.read_text(encoding="utf-8"))
 PROTOCOL_VERSION = "sherabench-m2-v2"
 TEMPLATE_PATH = Path(__file__).with_name("prompt_template_v2.txt")
+EXPECTED_MODEL_COUNT = 5
+EXPECTED_PROVIDER_FAMILIES = {"xai", "deepseek", "alibaba", "anthropic", "google"}
 
 
 def task_set_sha256():
@@ -29,21 +29,35 @@ def validate_bundle(bundle):
     submissions, baseline = engine.validate_bundle(
         bundle, tasks=TASKS, protocol_version=PROTOCOL_VERSION, require_complete_answers=True
     )
-    # The submission-level digest identifies the checked-in prompt template.
-    # Each answer carries the digest of its exact, task-rendered prompt bytes.
-    template_digest = hashlib.sha256(TEMPLATE_PATH.read_bytes()).hexdigest()
+    if len(submissions) != EXPECTED_MODEL_COUNT:
+        raise ValueError(f"M2 v2 requires exactly {EXPECTED_MODEL_COUNT} independent model submissions")
+    # Import lazily to avoid collect_v2 <-> score_v2 import initialization cycles.
+    from .collect_v2 import build_packet
+    packet = build_packet()
+    template_digest = packet["prompt_template_sha256"]
+    expected_prompt_digests = {
+        item["task_id"]: item["prompt_sha256"] for item in packet["prompts"]
+    }
+    observed_providers = {submission["provider"].strip().casefold() for submission in submissions}
+    if observed_providers != EXPECTED_PROVIDER_FAMILIES:
+        raise ValueError(
+            "M2 v2 requires one submission from each provider family: "
+            + ", ".join(sorted(EXPECTED_PROVIDER_FAMILIES))
+        )
     for submission in submissions:
         if submission["prompt_sha256"] != template_digest:
             raise ValueError("submission prompt_sha256 must match the checked-in v2 prompt template")
         for answer in submission["answers"]:
-            prompt_digest = answer.get("prompt_sha256")
-            if not isinstance(prompt_digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", prompt_digest):
-                raise ValueError("each v2 answer requires a 64-character rendered prompt_sha256")
+            expected = expected_prompt_digests.get(answer["id"])
+            if answer.get("prompt_sha256") != expected:
+                raise ValueError(
+                    f"answer prompt_sha256 does not match canonical rendered prompt for {answer['id']}"
+                )
     return submissions, baseline
 
 
 def score_bundle(bundle):
-    # Enforce v2 completeness and per-task prompt provenance before scoring.
+    # Enforce exact five-model coverage and canonical prompt provenance before scoring.
     validate_bundle(bundle)
     return engine.score_bundle(bundle, tasks=TASKS, protocol_version=PROTOCOL_VERSION)
 

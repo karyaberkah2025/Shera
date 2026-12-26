@@ -3,8 +3,6 @@
 Fixtures exercise validation mechanics only; they are not empirical model or
 baseline evidence and must never be reported as an M2 measurement.
 """
-import copy
-import hashlib
 import unittest
 
 from bench.sheraBench import collect_v2
@@ -12,16 +10,19 @@ from bench.sheraBench import score as v1_score
 from bench.sheraBench import score_v2
 
 DIGEST = score_v2.task_set_sha256()
-TEMPLATE_DIGEST = collect_v2.build_packet()["prompt_template_sha256"]
+PACKET = collect_v2.build_packet()
+TEMPLATE_DIGEST = PACKET["prompt_template_sha256"]
+PROMPT_DIGESTS = {item["task_id"]: item["prompt_sha256"] for item in PACKET["prompts"]}
 TASK_IDS = ["M2-001", "M2-002", "M2-003", "M2-004"]
+PROVIDERS = ["xai", "deepseek", "alibaba", "anthropic", "google"]
 
 
 def valid_bundle():
     submissions = []
-    for index in range(3):
+    for index in range(5):
         submissions.append({
             "submission_id": f"submission-{index}",
-            "provider": f"provider-{index}",
+            "provider": PROVIDERS[index],
             "model": f"model-{index}",
             "model_version": "1.0",
             "collected_at": "2026-12-26T10:00:00Z",
@@ -30,7 +31,7 @@ def valid_bundle():
             "task_set_sha256": DIGEST,
             "answers": [
                 {"id": task_id, "source": "fixture source",
-                 "prompt_sha256": hashlib.sha256(task_id.encode("utf-8")).hexdigest()}
+                 "prompt_sha256": PROMPT_DIGESTS[task_id]}
                 for task_id in TASK_IDS
             ],
         })
@@ -63,18 +64,33 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
 
     def test_complete_bundle_schema_is_accepted(self):
         submissions, baseline = score_v2.validate_bundle(valid_bundle())
-        self.assertEqual(len(submissions), 3)
+        self.assertEqual(len(submissions), 5)
         self.assertEqual(baseline["total"], 4)
+
+    def test_exact_five_provider_families_are_required(self):
+        bundle = valid_bundle()
+        bundle["submissions"][4]["provider"] = "other-provider"
+        self.assert_invalid(bundle, "one submission from each provider family")
 
     def test_submission_digest_must_match_canonical_v2_template(self):
         bundle = valid_bundle()
         bundle["submissions"][0]["prompt_sha256"] = "a" * 64
         self.assert_invalid(bundle, "checked-in v2 prompt template")
 
+    def test_each_task_digest_must_match_its_exact_canonical_prompt(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["answers"][0]["prompt_sha256"] = "a" * 64
+        self.assert_invalid(bundle, "does not match canonical rendered prompt")
+
+    def test_exactly_five_independent_model_submissions_are_required(self):
+        bundle = valid_bundle()
+        bundle["submissions"].pop()
+        self.assert_invalid(bundle, "requires exactly 5 independent model submissions")
+
     def test_each_task_requires_its_rendered_prompt_digest(self):
         bundle = valid_bundle()
         del bundle["submissions"][0]["answers"][0]["prompt_sha256"]
-        self.assert_invalid(bundle, "each v2 answer requires")
+        self.assert_invalid(bundle, "does not match canonical rendered prompt")
 
     def test_empty_source_records_failure_without_dropping_task(self):
         bundle = valid_bundle()
