@@ -32,3 +32,9 @@
 - Menyelesaikan kontradiksi internal Bab 8.3: transfer kepemilikan antar-act melalui argumen dan return bertipe `bond` adalah bagian dari v0.1.1, konsisten dengan aturan linear yang dinyatakan pada paragraf utama.
 - Borrowing/peminjaman tanpa transfer kepemilikan tetap ditunda ke v0.2.
 - Klarifikasi ini tidak menyatakan implementasi runtime atau pemeriksaan linear sudah tersedia/lulus; statusnya tetap menunggu implementasi dan regression tests.
+
+## 2026-12-26 — G1 acceptance v0.1.1
+
+- Mengganti blocker G1 statis yang merujuk kontradiksi v0.1.0 dengan acceptance checks terhadap kontrak v0.1.1: bond transfer valid, bond leak ditolak checker, assignment valid, dan bounds comparison valid.
+- Memperbarui cache key dan build manifest ke spec version `0.1.1`.
+- Runner #29 meluluskan 56 unit tests dan keseluruhan CI validation. G1 PASS; G4/M2 tetap INCOMPLETE, sehingga release keseluruhan tetap BLOCKED.

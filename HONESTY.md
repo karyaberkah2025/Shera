@@ -86,4 +86,13 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 
 - Branch `feat/v0.1.1-g1-runtime`, commit `cb8ac03ea1246fba2f3e1983752859bb88fd7c20` (sebelum acceptance gate update): GitHub Actions #25 SUCCESS, 56 unit tests passed, parse/check examples, DSA golden cases, interpreter, SGR, mutation, build, audit, and benchmark steps passed.
 - CI #23 dan #24 RED selama pengembangan ownership checker; keduanya menghasilkan dua kegagalan yang ditelusuri ke pemodelan act penerima dan diperbaiki dengan explicit foreign ownership boundary.
-- CI #25 PASS tidak berarti release ready: M2/G4 masih incomplete. G1 acceptance gate sedang diperbarui untuk menguji v0.1.1 fixtures secara langsung.
+- CI #25 PASS tidak berarti release ready: M2/G4 masih incomplete. G1 acceptance gate sudah lulus pada Runner #29 dengan fixture v0.1.1; G4/M2 tetap incomplete.
+
+
+## Bukti G1 Acceptance — GitHub Actions #29
+
+- Commit: `aa50227f207c1583376ce6d1ec61d6bd390f1053` pada `feat/v0.1.1-g1-runtime`.
+- Run #29: `51959849199` — **SUCCESS**. 56 unit tests lulus; Python compileall, parse/check examples, DSA positive/negative golden cases, interpreter, SGR, mutation, build, audit, benchmark, dan report checks lulus.
+- G1 acceptance: **PASS** berdasarkan pemeriksaan executable `bond_transfer.sx`, `bond_leak.sx` (harus ditolak checker), `g1_assignment.sx`, dan `g1_steps_bound.sx` terhadap kontrak v0.1.1.
+- G4/M2: **INCOMPLETE / NOT_RUN** karena belum ada submission LLM independen dan baseline Dafny-like. Overall release status tetap **BLOCKED**; CI SUCCESS bukan release approval.
+- Pull request #1 tetap terbuka, belum di-merge. `main` tidak diubah oleh pekerjaan branch ini.
