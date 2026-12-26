@@ -74,7 +74,7 @@ After collecting the four canonical prompts in separate fresh sessions for each 
 
 - `protocol_version`, `task_set_sha256`, and `prompt_template_sha256` copied from the generated collection packet;
 - exactly five `submissions`, one each for `xai`, `deepseek`, `alibaba`, `anthropic`, and `google`;
-- for each submission: `submission_id`, exact `model`, `model_version`, timezone-aware `collected_at`, and a stable `raw_response_uri`;
+- for each submission: `submission_id`, exact `model`, `model_version`, timezone-aware `collected_at`, and (once externally archived) a stable `raw_response_uri`;
 - exactly four `answers` per submission. Each answer has `id`, canonical rendered `prompt_sha256`, the complete unmodified `raw_response`, and `source` containing the extracted Shera program. Use an empty `source` for refusal, malformed output, or no extractable program; never omit the task.
 
 The importer preserves each raw response as a UTF-8 file under a provider/task directory and writes an `archive-index.json` containing byte counts and SHA-256 digests. It also emits the scoring record:
@@ -85,7 +85,7 @@ python -m bench.sheraBench.import_v2 collected-manifest.json \
   --archive-dir m2-v2-raw-responses
 ```
 
-The importer does not call model providers, infer model versions, authenticate provider identity, upload archives, or fabricate evidence URLs. The supplied `raw_response_uri` must identify the externally archived raw-response package; upload the generated raw-response directory to a durable evidence location and retain the archive index. The tool currently validates URI syntax, not remote availability or ownership.
+The importer does not call model providers, infer model versions, authenticate provider identity, upload archives, or fabricate evidence URLs. You may stage the local collection before uploading: omit `raw_response_uri` initially, then upload the generated raw-response directory to a durable evidence location and add its real URL to each submission before baseline scoring. The tool currently validates URI syntax, not remote availability or ownership.
 
 A real baseline is optional at collection time. Without one, the output is marked `COLLECTED_PENDING_BASELINE`; it is not a scored M2 bundle. Once the independently measured baseline for the exact same four tasks and rubric is available, add its complete task-level record under `baseline`, rerun the importer, then score:
 
