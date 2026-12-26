@@ -176,7 +176,7 @@ def run_benchmarks():
     g2_status="PASS" if not g2_blockers else "BLOCKED"
     g2_diag="PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL"
     g3_diag="PASS" if all(out["metrics"][k]["gate"]=="PASS" for k in ("M1","M3","M5")) else "FAIL"
-    g4="INCOMPLETE" if out["metrics"]["M2"].get("status")=="NOT_RUN" or out["metrics"]["M2"].get("gate")=="INCOMPLETE" else ("PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL")
+    g4="INCOMPLETE" if out["metrics"]["M2"].get("status")!="MEASURED" else ("PASS" if out["metrics"]["M2"].get("gate")=="PASS" else "FAIL")
     out["gates"]={
         "G1":{"status":"PASS" if not g1_blockers else "BLOCKED","blockers":g1_blockers},
         "G2":{"status":g2_status,"blockers":g2_blockers,"basis":"DSA positive/negative/unknown and fail-closed semantic fixtures plus M4"},
