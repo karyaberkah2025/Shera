@@ -108,6 +108,15 @@ class M2V2EvidenceImporterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "task_set_sha256"):
                 import_v2.build_evidence(manifest, Path(temp) / "raw")
 
+    def test_collection_can_finish_without_inventing_a_baseline(self):
+        manifest = valid_manifest()
+        del manifest["baseline"]
+        with tempfile.TemporaryDirectory() as temp:
+            record, index = import_v2.build_evidence(manifest, Path(temp) / "raw")
+            self.assertEqual(record["status"], "COLLECTED_PENDING_BASELINE")
+            self.assertNotIn("baseline", record)
+            self.assertEqual(len(index["files"]), 20)
+
 
 if __name__ == "__main__":
     unittest.main()
