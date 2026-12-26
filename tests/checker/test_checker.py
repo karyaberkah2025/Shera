@@ -13,6 +13,119 @@ class CheckerTests(unittest.TestCase):
             with self.subTest(file=str(f)):
                 result=check(parse(f.read_text()))
                 self.assertEqual(result.errors,[])
+    def test_assignment_to_hold_is_allowed(self):
+        p = parse("""realm x
+act f [] give Int {
+    hold n = 1
+    n = n + 1
+    give n
+}
+""")
+        self.assertEqual(check(p).errors, [])
+
+    def test_assignment_to_parameter_is_rejected(self):
+        p = parse("""realm x
+act f [n ~ Int] give Int {
+    n = n + 1
+    give n
+}
+""")
+        self.assertTrue(any("immutable binding n" in e for e in check(p).errors))
+
+    def test_assignment_to_unknown_name_is_rejected(self):
+        p = parse("""realm x
+act f [] give Int {
+    missing = 1
+    give 0
+}
+""")
+        self.assertTrue(any("unknown variable missing" in e for e in check(p).errors))
+
+    def test_assignment_type_mismatch_is_rejected(self):
+        p = parse("""realm x
+act f [] give Int {
+    hold n = 1
+    n = "wrong"
+    give n
+}
+""")
+        self.assertTrue(any("assignment n expected Int, got Text" in e for e in check(p).errors))
+
+    def test_bond_parameter_must_be_consumed(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act leak [h ~ Handle] give Int {
+    give 0
+}
+""")
+        self.assertTrue(check(p).errors)
+
+    def test_bond_transfer_to_act_consumes_source(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
+act owner [h ~ Handle] give Int {
+    close[h]
+    give 0
+}
+""")
+        self.assertEqual(check(p).errors, [])
+
+    def test_bond_use_after_move_is_rejected(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
+act owner [h ~ Handle] give Int {
+    close[h]
+    h.path
+    give 0
+}
+""")
+        self.assertTrue(any("used after move" in e for e in check(p).errors))
+
+    def test_bond_double_transfer_is_rejected(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
+act owner [h ~ Handle] give Int {
+    close[h]
+    close[h]
+    give 0
+}
+""")
+        self.assertTrue(any("transferred more than once" in e for e in check(p).errors))
+
+    def test_bond_must_be_consumed_on_every_match_path(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
+act owner [h ~ Handle, flag ~ Bool] give Int {
+    flow flag
+        | true -> { close[h] }
+        | false -> { give 0 }
+    give 0
+}
+""")
+        self.assertTrue(check(p).errors)
+    def test_bond_must_be_consumed_on_each_boolean_branch(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
+act owner [h ~ Handle, flag ~ Bool] give Int {
+    flow flag
+        | true -> { close[h] }
+        | false -> { close[h] }
+    give 0
+}
+""")
+        self.assertEqual(check(p).errors, [])
+
+    def test_bond_can_be_returned_to_caller(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act relay [h ~ Handle] give Handle { give h }
+""")
+        self.assertEqual(check(p).errors, [])
     def test_type_mismatch_rejected(self):
         p=parse('realm x\nact f [x ~ Int] give Bool { give x }')
         self.assertTrue(any('give expected Bool' in e for e in check(p).errors))

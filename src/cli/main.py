@@ -45,7 +45,7 @@ def check_or_exit(program):
 def verify_with_cache(program,tier=2,cache=None):
     cache=cache or ProofCache(); reports=[]; hits=0
     for act in program.acts:
-        h=essence_hash(act,{s.name:s for s in program.seals}); key=cache.key(h,tier,solver_version(),"0.1.0",{})
+        h=essence_hash(act,{s.name:s for s in program.seals}); key=cache.key(h,tier,solver_version(),"0.1.1",{})
         cached=cache.get(key)
         if cached:
             hits+=1
@@ -97,7 +97,7 @@ def cmd_build(args):
     for _,p in loaded: entries.extend(collect_entries([p],tiers,reportmap))
     Ledger().write(entries)
     out=Path(".shera/build"); out.mkdir(parents=True,exist_ok=True)
-    (out/"manifest.json").write_text(json.dumps({"spec_version":"0.1.0","tier":args.tier,"builds":builds,"trust_ledger":".shera/ledger.json"},indent=2))
+    (out/"manifest.json").write_text(json.dumps({"spec_version":"0.1.1","tier":args.tier,"builds":builds,"trust_ledger":".shera/ledger.json"},indent=2))
     label={1:"unverified",2:"verified-partial",3:"verified"}[args.tier]
     print(json.dumps({"status":"BUILT","tier":args.tier,"binary_label":label,"files":len(loaded),"acts":len(all_reports)},indent=2))
     return 0

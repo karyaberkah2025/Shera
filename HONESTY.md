@@ -20,18 +20,18 @@
 
 | Area | Status implementasi | Bukti lokal / batas |
 |---|---|---|
-| Lexer + parser | **DESAIN / IMPLEMENTASI AWAL** | 40 unit/golden tests lulus. Parser mengikuti EBNF Bab 6; sintaks top-level `bond` dan assignment tidak ada di EBNF dan karenanya ditolak. |
-| Type checker | **DESAIN / IMPLEMENTASI AWAL** | Primitive, list, form, pemanggilan act, pemeriksaan tipe dasar dan sejumlah jalur return diuji. Shape, bond, efek dan analisis semua cabang belum lengkap. |
+| Lexer + parser | **IMPLEMENTED v0.1.1** | EBNF Bab 6, bond declaration, assignment, bounds operators, flow block disambiguation; GitHub Actions #25 lulus. |
+| Type checker | **IMPLEMENTED v0.1.1 SUBSET** | Primitive, list, form, bond field typing, assignment compatibility, mutable hold, immutable params/seals, linear bond transfer/leak/use-after-move checks; GitHub Actions #25 lulus. Shape/effect coverage remains incomplete. |
 | DSA | **DESAIN / IMPLEMENTASI AWAL** | Bridge native Z3 C API; integer tak terbatas dan signed bit-vector Int8/16/32/64 untuk fragmen ekspresi yang didukung. `/` dan `%` hanya diterima sebagai aman bila `ask` membuktikan divisor nonzero; fragment di luar dukungan menghasilkan `UNKNOWN`. Tidak ada fallback CVC5 atau verifier internal saat ini. |
 | Tier lowering | **DESAIN / IMPLEMENTASI AWAL** | Metadata tier, guard manifest dan label artefak; belum ada biner native atau proof-carrying binary. |
-| Interpreter | **DESAIN / IMPLEMENTASI AWAL** | Tree walker untuk subset ekspresi, pact runtime guards, IntN wrapping, list/form. Belum semua bentuk flow/shape/effect dan host IO/Net dijalankan. |
+| Interpreter | **IMPLEMENTED SUBSET** | Tree walker, pact runtime guards, IntN wrapping, list/form, assignment persistence and loop-local scope; not all flow/shape/effect and host IO/Net forms execute. |
 | Essence hash | **TERBUKTI, batas struktural** | SHA3-256; alpha-renaming dan operator komutatif yang ditentukan. Seal value masuk ke hash. Bukan ekuivalensi semantik. |
 | Proof cache | **TERBUKTI PADA FIXTURE** | Kunci essence/tier/solver/spec/options; pengujian M3 mengedit source `.sx` 200 act dan memakai kembali entri cache. Workload tetap fixture terkontrol. |
 | Mutation | **TERBUKTI PADA GOLDEN SUITE** | Single-point operator/constant/branch mutation; skor non-mutatable act tidak diperlakukan sebagai skor 100%. Klasifikasi ekuivalensi terbatas pada fragmen DSA. |
 | Trust ledger | **TERBUKTI PADA KORPUS TERPARSING** | `assumed`, `foreign`, `budget`, `weak_pact`, `unknown`, `unverified` dan production policy diuji; bukan bukti formal bahwa semua sumber eksternal mungkin ter-cover. |
 | SGR | **DESAIN / IMPLEMENTASI AWAL** | JSON turunan untuk act, tanpa LSP dan tanpa round-trip AI tervalidasi. |
-| Bond | **BLOCKED OLEH KONTRAK GRAMMAR** | Bab 8.3 mendefinisikan `bond FileHandle`, tetapi `top_decl` Bab 6 tidak menerima `bond_decl`; belum ada pemeriksaan linear karena menambah produksi grammar akan mengubah kontrak. |
-| Assignment / mutable local | **BLOCKED OLEH KONTRAK GRAMMAR** | Bab 11 dan Bab 28 menggunakan assignment (`i = ...`, `total = ...`), sedangkan Bab 6 tidak memiliki `assignment_stmt`. Parser menolak bentuk itu; tidak ditambahkan diam-diam. |
+| Bond | **IMPLEMENTED CHECKER SUBSET v0.1.1** | Linear checker rejects unconsumed bonds, duplicate transfer, use-after-move, aliases/copies, and incomplete boolean match paths. Transfer to foreign acts is an explicit ownership boundary. Runtime foreign execution and borrowing remain outside this subset. |
+| Assignment / mutable local | **IMPLEMENTED v0.1.1** | `assign_stmt` parsed; checker allows assignment only to `hold` locals with type compatibility; interpreter updates existing bindings and preserves outer loop-local state. |
 
 ## Hasil benchmark repo (hasil `shera bench`, 26 Desember 2026)
 
@@ -45,7 +45,7 @@
 
 **Validasi lokal 26 Desember 2026:** 44/44 unit test lulus; `compileall` lulus; sembilan subcommand CLI terdaftar; enam contoh di `examples/` lulus parse/check; tiga proof fixture positif menghasilkan `PROVEN`; empat fixture negatif menghasilkan `BREACH` (exit 4); Tier 3 yang belum memiliki certificate tetap `UNKNOWN` (exit 5); interpreter, SGR JSON, mutation, build Tier 1, production audit (FAIL yang diharapkan, exit 8), dan `shera bench` berhasil dieksekusi. Hasil tersebut adalah bukti lokal, bukan hasil GitHub Actions.
 
-**Status keseluruhan gate: BLOCKED pada G1; G4 juga INCOMPLETE.** Konflik Bab 6 dengan deklarasi bond, assignment, dan `steps <=` mencegah G1 dinyatakan hijau. M2 juga belum dijalankan karena tidak ada submission LLM independen dan baseline Dafny-like. M1/M3/M4/M5 tetap ditampilkan sebagai hasil diagnostik, bukan alasan untuk melewati G1. `shera bench` tidak mengarang hasilnya. Exit code CLI `bench` tetap 0 sesuai tabel Bab 20; pipeline CI secara terpisah menahan gate sampai `gate_status` menjadi `PASS`.
+**Status keseluruhan gate: BLOCKED pada G4/M2.** G1 acceptance kini diuji terhadap kontrak v0.1.1 melalui fixture bond transfer, bond leak, assignment, dan bounds. M2 belum dijalankan karena tidak ada submission LLM independen dan baseline Dafny-like. M1/M3/M4/M5 tetap dibatasi pada fixture/harness yang dijelaskan. `shera bench` tidak mengarang hasilnya. Exit code CLI `bench` tetap 0 sesuai tabel Bab 20; pipeline CI secara terpisah menahan gate sampai `gate_status` menjadi `PASS`.
 
 Tidak ada angka kinerja atau klaim keunggulan umum yang dipublikasikan di README. `UNKNOWN` tetap berbeda dari `PROVEN`.
 
@@ -80,3 +80,19 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 - Kontrak v0.1.1 diterbitkan di `spec/SHERA-SPEC-v0.1.1.md`; dokumen v0.1.0 dipertahankan sebagai sejarah dan tidak ditimpa.
 - G1 grammar-level authorization: bond declaration, assignment statement, comparison operators for bounds, and flow-statement brace disambiguation are now specified.
 - **Implementation status remains INCOMPLETE.** Parser, checker, interpreter, DSA/bounds handling, acceptance fixtures, SheraBench expansion, CLI acceptance orchestration, and CI integration still require code changes and local verification. This spec revision alone does not clear G1/G4 and does not change M2 from NOT_RUN.
+
+
+## Bukti G1 Bond Linear Ownership — 26 Desember 2026
+
+- Branch `feat/v0.1.1-g1-runtime`, commit `cb8ac03ea1246fba2f3e1983752859bb88fd7c20` (sebelum acceptance gate update): GitHub Actions #25 SUCCESS, 56 unit tests passed, parse/check examples, DSA golden cases, interpreter, SGR, mutation, build, audit, and benchmark steps passed.
+- CI #23 dan #24 RED selama pengembangan ownership checker; keduanya menghasilkan dua kegagalan yang ditelusuri ke pemodelan act penerima dan diperbaiki dengan explicit foreign ownership boundary.
+- CI #25 PASS tidak berarti release ready: M2/G4 masih incomplete. G1 acceptance gate sudah lulus pada Runner #29 dengan fixture v0.1.1; G4/M2 tetap incomplete.
+
+
+## Bukti G1 Acceptance — GitHub Actions #29
+
+- Commit: `aa50227f207c1583376ce6d1ec61d6bd390f1053` pada `feat/v0.1.1-g1-runtime`.
+- Run #29: `51959849199` — **SUCCESS**. 56 unit tests lulus; Python compileall, parse/check examples, DSA positive/negative golden cases, interpreter, SGR, mutation, build, audit, benchmark, dan report checks lulus.
+- G1 acceptance: **PASS** berdasarkan pemeriksaan executable `bond_transfer.sx`, `bond_leak.sx` (harus ditolak checker), `g1_assignment.sx`, dan `g1_steps_bound.sx` terhadap kontrak v0.1.1.
+- G4/M2: **INCOMPLETE / NOT_RUN** karena belum ada submission LLM independen dan baseline Dafny-like. Overall release status tetap **BLOCKED**; CI SUCCESS bukan release approval.
+- Pull request #1 tetap terbuka, belum di-merge. `main` tidak diubah oleh pekerjaan branch ini.

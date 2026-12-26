@@ -3,6 +3,7 @@ import json
 import tempfile
 from pathlib import Path
 from src.parser.parser import parse
+from src.checker.checker import check
 from src.dsa.solver import verify_program, solver_version
 from src.cache.essence import essence_hash
 from src.cache.proof_cache import ProofCache
@@ -16,7 +17,7 @@ ROOT=Path(__file__).resolve().parents[2]
 def load(path): return parse(Path(path).read_text(encoding="utf-8"))
 
 def run_benchmarks():
-    out={"spec_version":"0.1.0","metrics":{},"gate_status":"PASS"}
+    out={"spec_version":"0.1.1","metrics":{},"gate_status":"PASS"}
     # M1: contract mutation score on the shipped weak/strong fixtures.
     mut_paths=[ROOT/"tests"/"golden"/"clamp_strong.sx",ROOT/"tests"/"golden"/"diskon_strong.sx",
                ROOT/"tests"/"golden"/"max_ok.sx",ROOT/"tests"/"golden"/"safe_div_fixed.sx",
@@ -121,23 +122,43 @@ def run_benchmarks():
         "gate":"PASS" if recorded==expected and not mismatches else "FAIL"}
     if out["metrics"]["M5"]["gate"]!="PASS": out["gate_status"]="FAIL"
     # Weekly implementation gates are reported separately from individual M1-M5 metrics.
-    # G1 cannot be declared green while the canonical EBNF rejects the required bond
-    # fixture and the full Bab 28 sample uses assignment / steps <= productions absent
-    # from Bab 6. Later metric runs below are diagnostics, not permission to bypass G1.
-    g1_blockers=[
-        "Bab 8.3 / Bab 22 bond declaration is absent from Bab 6 top_decl, so bond_leak cannot reach the checker.",
-        "Bab 11 / Bab 28 assignment statements are absent from Bab 6 stmt.",
-        "Bab 13 / Bab 28 steps <= is not expressible by Bab 6 bound ::= ident = expr.",
-    ]
+    # G1 is evaluated against the revised v0.1.1 contract and executable fixtures.
+    # A parse-only pass is insufficient: the leak fixture must reach the checker and fail
+    # for a linear-ownership violation, while valid transfer and assignment fixtures pass.
+    g1_blockers=[]
+    g1_fixtures={
+        "bond_transfer.sx": "valid",
+        "g1_assignment.sx": "valid",
+        "g1_steps_bound.sx": "valid",
+        "bond_leak.sx": "bond_leak",
+    }
+    for filename, expectation in g1_fixtures.items():
+        path=ROOT/"tests"/"golden"/filename
+        try:
+            program=parse(path.read_text(encoding="utf-8"))
+            result=check(program)
+            if expectation=="valid" and result.errors:
+                g1_blockers.append(f"{filename} type-check failed: {'; '.join(result.errors)}")
+            elif expectation=="bond_leak" and not any("live bond" in e or "not consumed" in e for e in result.errors):
+                g1_blockers.append("bond_leak.sx did not reach a failing linear-ownership check")
+        except Exception as exc:
+            g1_blockers.append(f"{filename} failed to parse/check: {exc}")
+    if not (ROOT/"spec"/"SHERA-SPEC-v0.1.1.md").exists():
+        g1_blockers.append("canonical SHERA-SPEC-v0.1.1.md is missing")
     g2_diag="PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL"
     g3_diag="PASS" if all(out["metrics"][k]["gate"]=="PASS" for k in ("M1","M3","M5")) else "FAIL"
     g4="INCOMPLETE" if out["metrics"]["M2"].get("status")=="NOT_RUN" or out["metrics"]["M2"].get("gate")=="INCOMPLETE" else ("PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL")
     out["gates"]={
-        "G1":{"status":"BLOCKED","blockers":g1_blockers},
-        "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; later-stage diagnostic only while G1 is blocked"},
-        "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; later-stage diagnostic only while G1 is blocked"},
+        "G1":{"status":"PASS" if not g1_blockers else "BLOCKED","blockers":g1_blockers},
+        "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; diagnostic evidence for G2"},
+        "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; diagnostic evidence for G3"},
         "G4":{"status":g4,"reason":"M2 requires independent LLM submissions and a Dafny-like baseline rate" if g4=="INCOMPLETE" else None},
     }
-    out["gate_status"]="BLOCKED" if g1_blockers else out["gate_status"]
-    out["notes"]=["G1 is BLOCKED by explicit Bab 6 vs Bab 8.3/Bab 11/Bab 13/Bab 28 grammar contradictions; no grammar extension was made.","G2/G3 metrics are diagnostics only and do not override the red G1 gate.","M2 remains unmeasured without independent LLM source submissions and a comparable baseline.","M3 reparses controlled 200-act Shera source edits; this is not a production repository workload benchmark."]
+    out["gate_status"]="BLOCKED" if g1_blockers or g4=="INCOMPLETE" else out["gate_status"]
+    out["notes"]=[
+        "G1 is evaluated against the canonical v0.1.1 grammar and executable bond/assignment/bounds fixtures.",
+        "G2/G3 metrics remain diagnostic and do not substitute for independent product evidence.",
+        "M2 remains unmeasured without independent LLM source submissions and a comparable baseline.",
+        "M3 reparses controlled 200-act Shera source edits; this is not a production repository workload benchmark."
+    ]
     return out

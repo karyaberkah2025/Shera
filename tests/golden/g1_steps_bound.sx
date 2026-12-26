@@ -1,0 +1,6 @@
+realm golden.steps
+act bounded [n ~ Int] give Int
+proof bounds { steps <= n, alloc = 0 }
+{
+    give n
+}

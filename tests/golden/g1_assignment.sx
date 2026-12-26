@@ -1,0 +1,6 @@
+realm golden.assignment
+act increment [] give Int {
+    hold total = 0
+    total = total + 1
+    give total
+}
