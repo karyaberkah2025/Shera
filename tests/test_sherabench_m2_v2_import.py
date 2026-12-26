@@ -117,6 +117,16 @@ class M2V2EvidenceImporterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "http(s) archive URL"):
                 import_v2.build_evidence(manifest, Path(temp) / "raw")
 
+    def test_local_collection_can_be_staged_before_archive_upload(self):
+        manifest = valid_manifest()
+        del manifest["baseline"]
+        for submission in manifest["submissions"]:
+            submission.pop("raw_response_uri")
+        with tempfile.TemporaryDirectory() as temp:
+            record, _ = import_v2.build_evidence(manifest, Path(temp) / "raw")
+            self.assertEqual(record["status"], "COLLECTED_PENDING_BASELINE")
+            self.assertTrue(all(item["raw_response_uri"] is None for item in record["submissions"]))
+
     def test_wrong_task_set_digest_is_rejected(self):
         manifest = valid_manifest()
         manifest["task_set_sha256"] = "f" * 64
