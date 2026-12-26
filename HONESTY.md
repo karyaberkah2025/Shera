@@ -66,3 +66,10 @@ Kesimpulan yang boleh diambil: source tree kini terpasang dan pemeriksaan implem
 - Expression arm pada statement flow match kini dievaluasi dalam scope arm dan tidak menghentikan eksekusi act secara tidak sengaja.
 
 Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbaikan ini menunggu validasi Runner pada commit setelah perubahan ini. Gate rilis tetap BLOCKED oleh konflik grammar G1 dan bukti G4 yang belum tersedia.
+
+## Runner validation after IntN hardening — 26 Desember 2026
+
+- Commit: `df4a06f55d90e351c1d9ca9aa8979b2adfae2e45` pada `main`.
+- GitHub Actions run #7 (`51922670635`) mengeksekusi **44 tests**; seluruh test lulus dalam 1.415 detik. `compileall`, parse/check semua contoh, positive/negative DSA golden cases, interpreter/SGR/mutation/ledger/build, dan benchmark harness juga selesai sukses.
+- Regression coverage baru yang lulus Runner: Int8 unary negation pada solver bit-vector, wrapping Int8 di ekspresi antara, wrapping unary negation Int8, serta kelanjutan act setelah expression arm pada match.
+- Langkah `Enforce truthful release gate` tetap gagal secara disengaja dan benar: G1 `BLOCKED`, G4 `INCOMPLETE`, M2 `NOT_RUN`, keseluruhan `gate_status=BLOCKED`. Run ini bukan release PASS.
