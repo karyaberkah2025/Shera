@@ -21,10 +21,17 @@ def compatible(a,b):
 
 class Checker:
     def __init__(self,p:Program):
-        self.p=p; self.errors=[]; self.warnings=[]; self.forms={}; self.shapes={}; self.acts={}; self.seals={}
+        self.p=p; self.errors=[]; self.warnings=[]; self.forms={}; self.bonds={}; self.shapes={}; self.acts={}; self.seals={}
     def error(self,msg): self.errors.append(msg)
     def check(self):
         for f in self.p.forms: self.forms[f.name]={x.name:str(x.type) for x in f.fields}
+        for b in self.p.bonds:
+            if b.name in self.bonds or b.name in self.forms: self.error(f"duplicate type declaration {b.name}")
+            field_names=set()
+            for field in b.fields:
+                if field.name in field_names: self.error(f"bond {b.name}: duplicate field {field.name}")
+                field_names.add(field.name)
+            self.bonds[b.name]={x.name:str(x.type) for x in b.fields}
         for s in self.p.shapes: self.shapes[s.name]={n:{x.name:str(x.type) for x in fs} for n,fs in s.variants}
         for a in self.p.acts:
             if a.name in self.acts: self.error(f"duplicate act {a.name}")
@@ -57,8 +64,9 @@ class Checker:
                 exhaustive=any(pattern=="_" for pattern,_ in s.arms)
                 if exhaustive and all(isinstance(v,list) and self.returns(v) for _,v in s.arms): return True
         return False
-    def check_block(self,body,env,act):
+    def check_block(self,body,env,act,mutable=None):
         local=dict(env)
+        mutable=set() if mutable is None else set(mutable)
         for s in body:
             if s.kind=="hold":
                 inferred=self.infer(s.expr,local)
@@ -66,22 +74,34 @@ class Checker:
                 if s.type and inferred and not compatible(inferred,typ): self.error(f"{act}: hold {s.name} expected {typ}, got {inferred}")
                 if s.name in local: self.error(f"{act}: duplicate binding {s.name}")
                 local[s.name]=typ or "Unknown"
+                mutable.add(s.name)
+            elif s.kind=="assign":
+                if s.name not in local:
+                    self.error(f"{act}: assignment to unknown variable {s.name}")
+                    self.infer(s.expr,local)
+                elif s.name not in mutable:
+                    self.error(f"{act}: cannot assign to immutable binding {s.name}")
+                    self.infer(s.expr,local)
+                else:
+                    inferred=self.infer(s.expr,local)
+                    if inferred and not compatible(inferred,local[s.name]):
+                        self.error(f"{act}: assignment {s.name} expected {local[s.name]}, got {inferred}")
             elif s.kind=="give":
                 t=self.infer(s.expr,local)
                 if t and not compatible(t,str(self.acts[act].return_type)): self.error(f"{act}: give expected {self.acts[act].return_type}, got {t}")
             elif s.kind=="loop":
                 t=self.infer(s.expr,local)
                 if t and t!="Bool": self.error(f"{act}: loop condition must be Bool")
-                self.check_block(s.body,local,act)
+                self.check_block(s.body,local,act,mutable)
             elif s.kind=="iter":
                 t=self.infer(s.expr,local); item="Unknown"
                 if t and t.startswith("List<"): item=t[5:-1]
                 else: self.error(f"{act}: flow iteration requires List<T>, got {t}")
-                nested=dict(local); nested[s.name]=item; self.check_block(s.body,nested,act)
+                nested=dict(local); nested[s.name]=item; self.check_block(s.body,nested,act,mutable)
             elif s.kind=="match":
                 self.infer(s.expr,local)
                 for _,v in s.arms:
-                    if isinstance(v,list): self.check_block(v,local,act)
+                    if isinstance(v,list): self.check_block(v,local,act,mutable)
                     elif isinstance(v,Expr): self.infer(v,local)
             elif s.kind in ("expr","flow_expr") and s.expr: self.infer(s.expr,local)
             elif s.kind=="proof":
@@ -144,6 +164,7 @@ class Checker:
             base=self.infer(e.children[0],env,allow_result,allow_old)
             if e.value=="len" and base and (base.startswith("List<") or base=="Text"): return "Int"
             if base in self.forms and e.value in self.forms[base]: return self.forms[base][e.value]
+            if base in self.bonds and e.value in self.bonds[base]: return self.bonds[base][e.value]
             self.error(f"unknown field {e.value} on {base}"); return "Unknown"
         if k=="call":
             target=e.children[0]

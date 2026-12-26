@@ -181,6 +181,10 @@ class Interpreter:
                 if s.name in env: raise RuntimeGuardError(f"duplicate binding {s.name}")
                 typ=str(s.type) if s.type else self.expr_type(s.expr,types)
                 env[s.name]=self.wrap(self.eval_expr(s.expr,env,types,typ),typ); types[s.name]=typ
+            elif s.kind=="assign":
+                if s.name not in env: raise RuntimeGuardError(f"assignment to unknown binding {s.name}")
+                typ=types.get(s.name,"Unknown")
+                env[s.name]=self.wrap(self.eval_expr(s.expr,env,types,typ),typ)
             elif s.kind=="give": raise ReturnSignal(self.eval_expr(s.expr,env,types))
             elif s.kind=="proof":
                 for q in s.body:
@@ -188,7 +192,7 @@ class Interpreter:
             elif s.kind=="assumed": continue
             elif s.kind=="loop":
                 while self.eval_expr(s.expr,env,types,"Bool"):
-                    self.exec_block(s.body,dict(env),dict(types))
+                    self.exec_block(s.body,env,types)
             elif s.kind=="iter":
                 collection_type=self.expr_type(s.expr,types)
                 item_type=collection_type[5:-1] if collection_type.startswith("List<") else "Unknown"
