@@ -20,13 +20,17 @@ class M2V2CollectionPacketTests(unittest.TestCase):
         raw = collect_v2.TEMPLATE_PATH.read_bytes()
         self.assertEqual(packet["prompt_template_sha256"], hashlib.sha256(raw).hexdigest())
 
-    def test_prompts_are_fully_rendered_and_share_one_template_digest(self):
+    def test_prompt_hash_matches_exact_rendered_prompt_bytes(self):
         packet = collect_v2.build_packet()
+        rendered_hashes = set()
         for item in packet["prompts"]:
             self.assertNotIn("{task", item["prompt"])
             self.assertIn(item["task_id"], item["prompt"])
             self.assertIn(packet["task_set_sha256"], item["prompt"])
-            self.assertEqual(item["prompt_sha256"], packet["prompt_template_sha256"])
+            expected = hashlib.sha256(item["prompt"].encode("utf-8")).hexdigest()
+            self.assertEqual(item["prompt_sha256"], expected)
+            rendered_hashes.add(expected)
+        self.assertEqual(len(rendered_hashes), packet["task_count"])
 
     def test_packet_does_not_contain_solutions_or_synthetic_submissions(self):
         packet = collect_v2.build_packet()

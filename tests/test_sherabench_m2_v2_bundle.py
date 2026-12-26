@@ -4,12 +4,15 @@ Fixtures exercise validation mechanics only; they are not empirical model or
 baseline evidence and must never be reported as an M2 measurement.
 """
 import copy
+import hashlib
 import unittest
 
+from bench.sheraBench import collect_v2
 from bench.sheraBench import score as v1_score
 from bench.sheraBench import score_v2
 
 DIGEST = score_v2.task_set_sha256()
+TEMPLATE_DIGEST = collect_v2.build_packet()["prompt_template_sha256"]
 TASK_IDS = ["M2-001", "M2-002", "M2-003", "M2-004"]
 
 
@@ -22,10 +25,14 @@ def valid_bundle():
             "model": f"model-{index}",
             "model_version": "1.0",
             "collected_at": "2026-12-26T10:00:00Z",
-            "prompt_sha256": "a" * 64,
+            "prompt_sha256": TEMPLATE_DIGEST,
             "raw_response_uri": f"https://evidence.example/submission-{index}.json",
             "task_set_sha256": DIGEST,
-            "answers": [{"id": task_id, "source": "fixture source"} for task_id in TASK_IDS],
+            "answers": [
+                {"id": task_id, "source": "fixture source",
+                 "prompt_sha256": hashlib.sha256(task_id.encode("utf-8")).hexdigest()}
+                for task_id in TASK_IDS
+            ],
         })
     baseline_results = [{"id": task_id, "correct": index == 0}
                         for index, task_id in enumerate(TASK_IDS)]
@@ -58,6 +65,26 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
         submissions, baseline = score_v2.validate_bundle(valid_bundle())
         self.assertEqual(len(submissions), 3)
         self.assertEqual(baseline["total"], 4)
+
+    def test_submission_digest_must_match_canonical_v2_template(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["prompt_sha256"] = "a" * 64
+        self.assert_invalid(bundle, "checked-in v2 prompt template")
+
+    def test_each_task_requires_its_rendered_prompt_digest(self):
+        bundle = valid_bundle()
+        del bundle["submissions"][0]["answers"][0]["prompt_sha256"]
+        self.assert_invalid(bundle, "each v2 answer requires")
+
+    def test_empty_source_records_failure_without_dropping_task(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["answers"][0]["source"] = ""
+        submissions, _ = score_v2.validate_bundle(bundle)
+        result = score_v2.score_submission(submissions[0])
+        self.assertEqual(result["total"], len(TASK_IDS))
+        self.assertEqual(result["correct"], 0)
+        self.assertFalse(result["rows"][0]["correct"])
+        self.assertEqual(result["rows"][0]["error"], "missing Shera source")
 
     def test_v1_protocol_keeps_legacy_partial_answer_bundle_compatibility(self):
         legacy = {
