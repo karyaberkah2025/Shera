@@ -61,3 +61,29 @@ def canonical_act(act:ActDecl,constants=None):
 def essence_hash(act:ActDecl,constants=None)->str:
     data=json.dumps(canonical_act(act,constants),ensure_ascii=False,sort_keys=True,separators=(",",":"))
     return hashlib.sha3_256(data.encode("utf-8")).hexdigest()
+
+
+# A proof is reusable only within the exact program context that produced it.
+# This intentionally over-invalidates: edits to any declaration, import, realm,
+# or act invalidate all cached proofs for the program rather than risk stale reuse.
+from dataclasses import fields, is_dataclass
+
+def _stable_ast(value):
+    if is_dataclass(value):
+        return {
+            field.name: _stable_ast(getattr(value, field.name))
+            for field in fields(value)
+            if field.name not in ("line", "column")
+        }
+    if isinstance(value, dict):
+        return {str(k): _stable_ast(v) for k, v in sorted(value.items(), key=lambda item: str(item[0]))}
+    if isinstance(value, (list, tuple)):
+        return [_stable_ast(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    raise TypeError(f"unsupported AST value in context fingerprint: {type(value).__name__}")
+
+def program_context_hash(program) -> str:
+    """SHA3-256 fingerprint of all semantic program inputs, excluding source locations."""
+    data=json.dumps(_stable_ast(program),ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    return hashlib.sha3_256(data.encode("utf-8")).hexdigest()
