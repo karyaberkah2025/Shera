@@ -84,6 +84,18 @@ def _stable_ast(value):
     raise TypeError(f"unsupported AST value in context fingerprint: {type(value).__name__}")
 
 def program_context_hash(program) -> str:
-    """SHA3-256 fingerprint of all semantic program inputs, excluding source locations."""
-    data=json.dumps(_stable_ast(program),ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    """Fingerprint realm/import/declaration context and alpha-normalized act semantics."""
+    constants={seal.name:seal for seal in program.seals}
+    context={
+        "realm":program.realm,
+        "brings":list(program.brings),
+        "forms":_stable_ast(program.forms),
+        "bonds":_stable_ast(program.bonds),
+        "shapes":_stable_ast(program.shapes),
+        "seals":_stable_ast(program.seals),
+        # canonical_act deliberately omits declaration names and alpha-normalizes
+        # parameter/local binders, preserving the existing essence reuse contract.
+        "acts":[canonical_act(act,constants) for act in program.acts],
+    }
+    data=json.dumps(context,ensure_ascii=False,sort_keys=True,separators=(",",":"))
     return hashlib.sha3_256(data.encode("utf-8")).hexdigest()
