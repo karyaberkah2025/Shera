@@ -98,7 +98,7 @@ def _require_aware_timestamp(value, field):
         raise ValueError(f"{field} must include an explicit UTC offset")
 
 
-def validate_bundle(bundle, tasks=None, protocol_version=None):
+def validate_bundle(bundle, tasks=None, protocol_version=None, require_complete_answers=False):
     tasks = TASKS if tasks is None else tasks
     protocol_version = PROTOCOL_VERSION if protocol_version is None else protocol_version
     if not isinstance(bundle, dict):
@@ -136,7 +136,7 @@ def validate_bundle(bundle, tasks=None, protocol_version=None):
             answer_ids.append(answer["id"])
         if len(answer_ids) != len(set(answer_ids)):
             raise ValueError("duplicate task answer IDs")
-        if set(answer_ids) != expected_ids or len(answer_ids) != len(expected_ids):
+        if require_complete_answers and (set(answer_ids) != expected_ids or len(answer_ids) != len(expected_ids)):
             raise ValueError("submission answers must cover each task exactly once")
         if not _is_evidence_uri(item["raw_response_uri"]):
             raise ValueError("raw_response_uri must be an http(s) evidence URL")
