@@ -118,3 +118,12 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 - **Batas trust:** checksum bukan tanda tangan digital atau autentikasi. Pihak yang dapat mengubah ledger sekaligus menghitung ulang checksum masih dapat memalsukan ledger. Authenticity memerlukan trust anchor/signature atau MAC yang dikelola terpisah; fitur itu belum diimplementasikan.
 - Regression tests G3 ditambahkan untuk perubahan realm/seal/import, stabilitas terhadap source-location, cache key lintas realm, ledger tampering, legacy ledger, dan malformed ledger.
 - Status acceptance G3 menunggu hasil GitHub Actions pada branch ini. G1/G2 PASS tidak berubah menjadi klaim release-ready; G4/M2 tetap INCOMPLETE dan release tetap BLOCKED.
+
+
+### Bukti Runner G3 — GitHub Actions #52
+
+- Tested head: `c541ef12ff3b2430e6cb70eff7bf09462fd405ea`; run `51962647660` — **SUCCESS**.
+- Full unit suite: **75 tests passed**. Dedicated G3 acceptance suite: **12 tests passed**. Python compileall, examples parse/check, positive/negative DSA, interpreter/SGR/mutation/ledger/build, benchmark, truthful release-readiness checks, and artifact upload all succeeded.
+- M3 incremental cache evidence: baseline 200/200 verifier calls; 2 changed acts caused 198 cache hits and 2 re-verifications (**1% rework**); 6 changed acts caused 194 cache hits and 6 re-verifications (**3% rework**). Both are below the 5% fixture target; M3 gate **PASS**.
+- Runner #39 was RED on a legacy alpha-renaming cache expectation. Runner #44 passed unit/G3 tests but was RED because whole-program fingerprinting forced 100% re-verification. The implementation was narrowed to per-act context; Runner #52 confirms M3 returned to 1%/3% rework while retaining realm isolation.
+- G3 acceptance: **PASS** on this tested head. G4/M2 remains **INCOMPLETE**; overall release remains **BLOCKED**. CI success is not release approval.
