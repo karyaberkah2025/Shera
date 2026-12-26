@@ -7,10 +7,12 @@ import copy
 import hashlib
 import unittest
 
+from bench.sheraBench import collect_v2
 from bench.sheraBench import score as v1_score
 from bench.sheraBench import score_v2
 
 DIGEST = score_v2.task_set_sha256()
+TEMPLATE_DIGEST = collect_v2.build_packet()["prompt_template_sha256"]
 TASK_IDS = ["M2-001", "M2-002", "M2-003", "M2-004"]
 
 
@@ -23,7 +25,7 @@ def valid_bundle():
             "model": f"model-{index}",
             "model_version": "1.0",
             "collected_at": "2026-12-26T10:00:00Z",
-            "prompt_sha256": "a" * 64,
+            "prompt_sha256": TEMPLATE_DIGEST,
             "raw_response_uri": f"https://evidence.example/submission-{index}.json",
             "task_set_sha256": DIGEST,
             "answers": [
@@ -63,6 +65,11 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
         submissions, baseline = score_v2.validate_bundle(valid_bundle())
         self.assertEqual(len(submissions), 3)
         self.assertEqual(baseline["total"], 4)
+
+    def test_submission_digest_must_match_canonical_v2_template(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["prompt_sha256"] = "a" * 64
+        self.assert_invalid(bundle, "checked-in v2 prompt template")
 
     def test_each_task_requires_its_rendered_prompt_digest(self):
         bundle = valid_bundle()
