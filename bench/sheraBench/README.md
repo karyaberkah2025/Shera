@@ -1,0 +1,56 @@
+# SheraBench M2 — independent evidence protocol
+
+Protocol: `sherabench-m2-v1`
+
+## What M2 measures
+
+M2 measures whether independently prompted language-model systems can produce Shera source that:
+
+1. parses under the pinned Shera task/spec version;
+2. passes the type checker;
+3. contains the task's required preconditions and postconditions; and
+4. receives the required `PROVEN` result from the pinned DSA tier.
+
+The checked-in task set currently contains four tasks. The scorer computes exact task-level correctness; it does not infer success from prose, model self-reports, or syntactic similarity alone.
+
+## Collection requirements
+
+Do not create or commit synthetic model answers as benchmark evidence. Collect each submission independently, without showing other model outputs or the expected source solution. Preserve:
+
+- provider, model identifier, and exact model version;
+- collection timestamp and the exact prompt-template SHA-256;
+- the complete raw response archive at an HTTP(S) evidence URI;
+- the generated Shera source for every task;
+- the exact task-set SHA-256 returned by `task_set_sha256()`.
+
+At least three distinct provider/model/version identities are required. Repeated runs of the same model/version do not count as independent systems. Record failures and malformed outputs; do not omit them from the denominator.
+
+## Comparator / Dafny-like baseline
+
+The baseline must be executed or independently evaluated against the exact same four tasks and correctness rubric. Record system and version, method, evaluator, evaluation timestamp, correct count, total count, and an accessible evidence URI. The baseline record must carry the same protocol version and task-set digest as the model submissions.
+
+A hand-entered percentage without task-level measurement and evidence is rejected. A baseline from a different task set, prompt, or rubric is not comparable and is rejected.
+
+## Bundle schema
+
+Place the collected evidence at `bench/sheraBench/submissions.json` only after real collection. The top-level object has:
+
+- `protocol_version`: `sherabench-m2-v1`
+- `task_set_sha256`: exact digest of the checked-in task set
+- `submissions`: at least three records; each record contains `submission_id`, `provider`, `model`, `model_version`, `collected_at`, `prompt_sha256`, `raw_response_uri`, `task_set_sha256`, and `answers`
+- `baseline`: `system`, `version`, `method`, `evaluated_by`, `evaluated_at`, `correct`, `total`, `evidence_uri`, `protocol_version`, and `task_set_sha256`
+
+Each answer is `{"id":"M2-001","source":"<complete Shera source>"}`. IDs must match the task set exactly: missing, duplicate, and extra answers are invalid.
+
+## Reproduction
+
+```bash
+python bench/sheraBench/score.py bench/sheraBench/submissions.json
+shera bench
+```
+
+The scorer validates provenance metadata and compares aggregate model correctness against the measured baseline. M2 passes only when the aggregate model rate is strictly greater than the baseline rate. The benchmark result is still bounded by the four-task corpus and does not establish general LLM superiority.
+
+## Current evidence status
+
+No independently collected submission bundle or baseline is checked into this repository. Therefore M2 remains `NOT_RUN` and G4 remains `INCOMPLETE`. This is intentional; engineering the measurement protocol is not the same as collecting its empirical evidence.
