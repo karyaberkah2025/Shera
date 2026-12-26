@@ -15,8 +15,9 @@ TASK_PATH=Path(__file__).resolve().parent/"tasks.json"
 PROTOCOL_VERSION="sherabench-m2-v1"
 TASKS=json.loads(TASK_PATH.read_text(encoding="utf-8"))
 
-def task_set_sha256():
-    raw=json.dumps(TASKS,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode("utf-8")
+def task_set_sha256(tasks=None):
+    tasks = TASKS if tasks is None else tasks
+    raw=json.dumps(tasks,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
 def _is_evidence_uri(value):
@@ -38,7 +39,8 @@ def conjuncts(expr):
         return conjuncts(expr.children[0])+conjuncts(expr.children[1])
     return [canonical(expr)]
 
-def score_submission(submission, require_complete=True):
+def score_submission(submission, require_complete=True, tasks=None):
+    tasks = TASKS if tasks is None else tasks
     from src.parser.parser import parse
     from src.checker.checker import check
     from src.dsa.solver import verify_program
@@ -47,14 +49,14 @@ def score_submission(submission, require_complete=True):
     answer_ids=[x.get("id") for x in answers if isinstance(x,dict)]
     if len(answer_ids)!=len(answers): raise ValueError("each answer must be an object")
     if len(answer_ids)!=len(set(answer_ids)): raise ValueError("duplicate task answer IDs")
-    expected_ids={t["id"] for t in TASKS}
+    expected_ids={t["id"] for t in tasks}
     extra=set(answer_ids)-expected_ids
     missing=expected_ids-set(answer_ids)
     if extra or (require_complete and missing):
         raise ValueError(f"answer IDs must match task set; missing={sorted(missing)}, extra={sorted(extra)}")
     by_id={x["id"]:x for x in answers}
     rows=[]
-    for task in TASKS:
+    for task in tasks:
         answer=by_id.get(task["id"],{})
         row={"id":task["id"],"correct":False,"missing":[],"parse":"NOT_RUN","typecheck":"NOT_RUN","verdict":"NOT_RUN"}
         source=answer.get("source")
@@ -87,10 +89,12 @@ def score(submission):
     result=score_submission(submission,require_complete=False)
     return {**result,"baseline_rate":None,"above_baseline":None}
 
-def validate_bundle(bundle):
-    if bundle.get("protocol_version")!=PROTOCOL_VERSION:
+def validate_bundle(bundle, tasks=None, protocol_version=None):
+    tasks = TASKS if tasks is None else tasks
+    protocol_version = PROTOCOL_VERSION if protocol_version is None else protocol_version
+    if bundle.get("protocol_version")!=protocol_version:
         raise ValueError("unsupported or missing protocol_version")
-    digest=task_set_sha256()
+    digest=task_set_sha256(tasks)
     if bundle.get("task_set_sha256")!=digest:
         raise ValueError("task_set_sha256 does not match the checked-in task set")
     submissions=bundle.get("submissions")
@@ -121,31 +125,33 @@ def validate_bundle(bundle):
             raise ValueError(f"baseline missing {field}")
     if not _is_evidence_uri(baseline["evidence_uri"]):
         raise ValueError("baseline evidence_uri must be an http(s) evidence URL")
-    if baseline.get("protocol_version")!=PROTOCOL_VERSION or baseline.get("task_set_sha256")!=digest:
+    if baseline.get("protocol_version")!=protocol_version or baseline.get("task_set_sha256")!=digest:
         raise ValueError("baseline must use the identical protocol version and task-set digest")
     task_results=baseline.get("task_results")
     if not isinstance(task_results,list) or any(not isinstance(x,dict) for x in task_results):
         raise ValueError("baseline task_results must contain one result per task")
     result_ids=[x.get("id") for x in task_results]
-    if len(result_ids)!=len(TASKS) or set(result_ids)!={t["id"] for t in TASKS}:
+    if len(result_ids)!=len(tasks) or set(result_ids)!={t["id"] for t in tasks}:
         raise ValueError("baseline task_results must cover each task exactly once")
     if any(not isinstance(x.get("correct"),bool) for x in task_results):
         raise ValueError("each baseline task result requires a boolean correct value")
     measured_correct=sum(1 for x in task_results if x["correct"])
-    if baseline.get("correct")!=measured_correct or baseline.get("total")!=len(TASKS):
+    if baseline.get("correct")!=measured_correct or baseline.get("total")!=len(tasks):
         raise ValueError("baseline aggregate counts do not match task_results")
     return submissions,baseline
 
-def score_bundle(bundle):
-    submissions,baseline=validate_bundle(bundle)
+def score_bundle(bundle, tasks=None, protocol_version=None):
+    tasks = TASKS if tasks is None else tasks
+    protocol_version = PROTOCOL_VERSION if protocol_version is None else protocol_version
+    submissions,baseline=validate_bundle(bundle, tasks=tasks, protocol_version=protocol_version)
     rows=[]
     for item in submissions:
-        result=score_submission(item)
+        result=score_submission(item, tasks=tasks)
         rows.append({"submission_id":item["submission_id"],"provider":item["provider"],"model":item["model"],
                      "model_version":item["model_version"],**result})
     baseline_rate=baseline["correct"]/baseline["total"]
     aggregate=sum(x["correct"] for x in rows)/sum(x["total"] for x in rows)
-    return {"status":"MEASURED","protocol_version":PROTOCOL_VERSION,"task_set_sha256":task_set_sha256(),
+    return {"status":"MEASURED","protocol_version":protocol_version,"task_set_sha256":task_set_sha256(tasks),
             "independent_submissions":len(rows),"submissions":rows,"aggregate_correct":sum(x["correct"] for x in rows),
             "aggregate_total":sum(x["total"] for x in rows),"rate":aggregate,
             "baseline":{"system":baseline["system"],"version":baseline["version"],"correct":baseline["correct"],
