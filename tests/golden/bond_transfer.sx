@@ -1,0 +1,15 @@
+realm golden.bond_transfer
+
+bond FileHandle {
+    path ~ Text,
+    descriptor ~ Int,
+}
+
+act close [handle ~ FileHandle] give Int foreign "native.close_handle" {
+    give 0
+}
+
+act owner [handle ~ FileHandle] give Int {
+    close[handle]
+    give 0
+}
