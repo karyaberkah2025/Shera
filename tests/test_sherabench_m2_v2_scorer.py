@@ -14,8 +14,6 @@ act max2 [a ~ Int, b ~ Int] give Int
 }
 """
 
-# This implementation is strictly greater than max(a, b), so it violates
-# the v2 equality-to-one-input obligation even though it satisfies both bounds.
 MAX2_PLUS_ONE = """realm tests.max2_bad
 act max2 [a ~ Int, b ~ Int] give Int
     pact
@@ -26,7 +24,6 @@ act max2 [a ~ Int, b ~ Int] give Int
 }
 """
 
-# Deliberately weak contract: lower bounds alone do not characterize max.
 MAX2_WEAK_CONTRACT = """realm tests.max2_weak
 act max2 [a ~ Int, b ~ Int] give Int
     pact
@@ -35,6 +32,45 @@ act max2 [a ~ Int, b ~ Int] give Int
     give flow a > b then a else b
 }
 """
+
+CLAMP_CORRECT = """realm tests.clamp
+act clamp10 [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0
+        vow result <= 10
+        vow x <= 10 implies result == x
+        vow x > 10 implies result == 10
+{
+    give flow x > 10 then 10 else x
+}
+"""
+
+# A constant output is within 0..10 but is not a clamp.
+CLAMP_CONSTANT_ZERO = """realm tests.clamp_bad
+act clamp10 [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0
+        vow result <= 10
+        vow x <= 10 implies result == x
+        vow x > 10 implies result == 10
+{
+    give 0
+}
+"""
+
+CLAMP_WEAK_CONTRACT = """realm tests.clamp_weak
+act clamp10 [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0
+        vow result <= 10
+{
+    give 0
+}
+"""
+
 
 class SheraBenchM2V2ScorerTests(unittest.TestCase):
     def test_positive_max2_contract_and_implementation_are_proven(self):
@@ -69,6 +105,41 @@ class SheraBenchM2V2ScorerTests(unittest.TestCase):
         self.assertEqual(row["missing"], ["result == a || result == b"])
         self.assertFalse(row["correct"])
 
+    def test_positive_exact_clamp_is_proven(self):
+        result = score_v2.score_submission({
+            "answers": [{"id": "M2-004", "source": CLAMP_CORRECT}]
+        }, require_complete=False)
+        row = next(item for item in result["rows"] if item["id"] == "M2-004")
+        self.assertEqual(row["parse"], "PASS")
+        self.assertEqual(row["typecheck"], "PASS")
+        self.assertEqual(row["missing"], [])
+        self.assertEqual(row["verdict"], "PROVEN")
+        self.assertTrue(row["correct"])
+
+    def test_constant_zero_is_rejected_by_exact_clamp_postconditions(self):
+        result = score_v2.score_submission({
+            "answers": [{"id": "M2-004", "source": CLAMP_CONSTANT_ZERO}]
+        }, require_complete=False)
+        row = next(item for item in result["rows"] if item["id"] == "M2-004")
+        self.assertEqual(row["parse"], "PASS")
+        self.assertEqual(row["typecheck"], "PASS")
+        self.assertEqual(row["missing"], [])
+        self.assertEqual(row["verdict"], "BREACH")
+        self.assertFalse(row["correct"])
+
+    def test_weak_clamp_contract_is_rejected(self):
+        result = score_v2.score_submission({
+            "answers": [{"id": "M2-004", "source": CLAMP_WEAK_CONTRACT}]
+        }, require_complete=False)
+        row = next(item for item in result["rows"] if item["id"] == "M2-004")
+        self.assertEqual(row["parse"], "PASS")
+        self.assertEqual(row["typecheck"], "PASS")
+        self.assertEqual(
+            row["missing"],
+            ["x <= 10 implies result == x", "x > 10 implies result == 10"],
+        )
+        self.assertFalse(row["correct"])
+
     def test_v2_call_does_not_mutate_shared_v1_engine_configuration(self):
         before_tasks = v1_engine.TASKS
         before_protocol = v1_engine.PROTOCOL_VERSION
@@ -78,6 +149,7 @@ class SheraBenchM2V2ScorerTests(unittest.TestCase):
         }, require_complete=False)
         self.assertIs(v1_engine.TASKS, before_tasks)
         self.assertEqual(v1_engine.PROTOCOL_VERSION, before_protocol)
+
 
 if __name__ == "__main__":
     unittest.main()

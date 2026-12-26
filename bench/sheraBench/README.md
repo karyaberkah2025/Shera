@@ -67,6 +67,12 @@ The packet records the v2 task-set digest, SHA-256 of the exact prompt-template 
 
 The packet is only a prompt-generation artifact. It contains no model submissions or baseline and cannot make M2 measured or PASS. The v2 validator requires exactly five submissions, one from each provider family: xAI/Grok, DeepSeek, Alibaba/Qwen, Anthropic/Claude, and Google/Gemini. Each submission must cover all four tasks (20 task responses total), with distinct provider/model/version identities. It checks every answer-level digest against the canonical rendered prompt for that task, not merely against a valid-looking SHA-256 string. If a prompt is modified or wrapped by a provider-specific harness, that run no longer matches the canonical v2 protocol and must not be submitted as a canonical M2 v2 bundle; archive it separately or define and version a new protocol. The submission-level digest must match the checked-in template bytes.
 
+### v2 task semantics
+
+- `M2-001` characterizes maximum with both lower bounds and equality to one input.
+- `M2-002` requires a nonzero divisor, exact divisibility, and the multiplication identity.
+- `M2-003` rejects the signed Int8 maximum and proves strict increase.
+- `M2-004` is an exact saturating clamp: for `0 <= x <= 10`, result must equal `x`; for `x > 10`, result must equal `10`. Merely returning any value in `0..10` is insufficient. The scorer requires both conditional postconditions in addition to the range bounds.
 
 ## Importing authentic M2 v2 responses
 
