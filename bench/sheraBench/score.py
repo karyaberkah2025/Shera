@@ -5,7 +5,8 @@ archive, exact task-set digest, and an independently measured comparator record
 are supplied. This module never invents submissions or baseline scores.
 """
 from __future__ import annotations
-import hashlib, json, sys
+import hashlib, json, re, sys
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -94,6 +95,12 @@ def validate_bundle(bundle):
         for field in ("submission_id","provider","model","model_version","collected_at","prompt_sha256","raw_response_uri"):
             if not isinstance(item.get(field),str) or not item[field].strip():
                 raise ValueError(f"submission missing {field}")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}",item["prompt_sha256"]):
+            raise ValueError("prompt_sha256 must be a 64-character SHA-256 hex digest")
+        try: datetime.fromisoformat(item["collected_at"].replace("Z","+00:00"))
+        except ValueError: raise ValueError("collected_at must be an ISO-8601 timestamp")
+        if not isinstance(item.get("answers"),list):
+            raise ValueError("submission answers must be an array")
         if not _is_evidence_uri(item["raw_response_uri"]):
             raise ValueError("raw_response_uri must be an http(s) evidence URL")
         identity=(item["provider"].casefold(),item["model"].casefold(),item["model_version"].casefold())
@@ -109,11 +116,17 @@ def validate_bundle(bundle):
         raise ValueError("baseline evidence_uri must be an http(s) evidence URL")
     if baseline.get("protocol_version")!=PROTOCOL_VERSION or baseline.get("task_set_sha256")!=digest:
         raise ValueError("baseline must use the identical protocol version and task-set digest")
-    correct,total=baseline.get("correct"),baseline.get("total")
-    if isinstance(correct,bool) or not isinstance(correct,int) or isinstance(total,bool) or not isinstance(total,int):
-        raise ValueError("baseline correct/total must be integer counts")
-    if total!=len(TASKS) or correct<0 or correct>total:
-        raise ValueError("baseline counts must cover the complete task set")
+    task_results=baseline.get("task_results")
+    if not isinstance(task_results,list) or any(not isinstance(x,dict) for x in task_results):
+        raise ValueError("baseline task_results must contain one result per task")
+    result_ids=[x.get("id") for x in task_results]
+    if len(result_ids)!=len(TASKS) or set(result_ids)!={t["id"] for t in TASKS}:
+        raise ValueError("baseline task_results must cover each task exactly once")
+    if any(not isinstance(x.get("correct"),bool) for x in task_results):
+        raise ValueError("each baseline task result requires a boolean correct value")
+    measured_correct=sum(1 for x in task_results if x["correct"])
+    if baseline.get("correct")!=measured_correct or baseline.get("total")!=len(TASKS):
+        raise ValueError("baseline aggregate counts do not match task_results")
     return submissions,baseline
 
 def score_bundle(bundle):
