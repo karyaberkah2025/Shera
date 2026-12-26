@@ -6,6 +6,7 @@ No module globals are swapped, so v1 and v2 calls are safe to interleave.
 from __future__ import annotations
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from . import score as engine
 
@@ -23,6 +24,32 @@ def task_set_sha256():
 
 def score_submission(submission, require_complete=True):
     return engine.score_submission(submission, require_complete=require_complete, tasks=TASKS)
+
+
+def _validate_task_session_provenance(submission):
+    seen_session_ids = set()
+    for answer in submission["answers"]:
+        task_id = answer["id"]
+        session_id = answer.get("session_id")
+        if not isinstance(session_id, str) or not session_id.strip():
+            raise ValueError(f"{submission['provider']}/{task_id} missing session_id")
+        if session_id in seen_session_ids:
+            raise ValueError(
+                f"{submission['provider']} task sessions must be distinct; duplicate session_id: {session_id}"
+            )
+        seen_session_ids.add(session_id)
+
+        collected_at = answer.get("collected_at")
+        if not isinstance(collected_at, str) or not collected_at.strip():
+            raise ValueError(f"{submission['provider']}/{task_id} missing collected_at")
+        try:
+            parsed = datetime.fromisoformat(collected_at.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError(f"{submission['provider']}/{task_id} collected_at must be ISO-8601") from None
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(
+                f"{submission['provider']}/{task_id} collected_at must include an explicit UTC offset"
+            )
 
 
 def validate_bundle(bundle):
@@ -45,6 +72,7 @@ def validate_bundle(bundle):
             + ", ".join(sorted(EXPECTED_PROVIDER_FAMILIES))
         )
     for submission in submissions:
+        _validate_task_session_provenance(submission)
         if submission["prompt_sha256"] != template_digest:
             raise ValueError("submission prompt_sha256 must match the checked-in v2 prompt template")
         for answer in submission["answers"]:
