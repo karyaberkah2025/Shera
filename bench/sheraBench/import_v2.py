@@ -91,6 +91,7 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
         if not isinstance(answers_in, list) or len(answers_in) != len(prompts):
             raise ValueError(f"{provider} must provide exactly four task responses")
         answers_by_id = {}
+        seen_session_ids = set()
         for answer in answers_in:
             if not isinstance(answer, dict) or not isinstance(answer.get("id"), str):
                 raise ValueError(f"{provider} answer records require a task id")
@@ -99,6 +100,21 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
                 raise ValueError(f"{provider} has an unknown or duplicate task id: {task_id}")
             if answer.get("prompt_sha256") != prompts[task_id]["prompt_sha256"]:
                 raise ValueError(f"{provider}/{task_id} prompt hash does not match canonical rendered prompt")
+            session_id = answer.get("session_id")
+            collected_at_task = answer.get("collected_at")
+            if not isinstance(session_id, str) or not session_id.strip():
+                raise ValueError(f"{provider}/{task_id} missing session_id")
+            if session_id in seen_session_ids:
+                raise ValueError(f"{provider} task sessions must be distinct; duplicate session_id: {session_id}")
+            seen_session_ids.add(session_id)
+            if not isinstance(collected_at_task, str) or not collected_at_task.strip():
+                raise ValueError(f"{provider}/{task_id} missing collected_at")
+            try:
+                task_timestamp = datetime.fromisoformat(collected_at_task.replace("Z", "+00:00"))
+            except ValueError:
+                raise ValueError(f"{provider}/{task_id} collected_at must be ISO-8601") from None
+            if task_timestamp.tzinfo is None or task_timestamp.utcoffset() is None:
+                raise ValueError(f"{provider}/{task_id} collected_at must include an explicit UTC offset")
             raw = answer.get("raw_response")
             source = answer.get("source")
             if not isinstance(raw, str) or not isinstance(source, str):
@@ -106,6 +122,8 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
             answers_by_id[task_id] = {
                 "id": task_id,
                 "prompt_sha256": answer["prompt_sha256"],
+                "session_id": session_id,
+                "collected_at": collected_at_task,
                 "raw_response": raw,
                 "source": source,
             }
@@ -126,11 +144,15 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
                 "path": relative.as_posix(),
                 "sha256": hashlib.sha256(raw_bytes).hexdigest(),
                 "bytes": len(raw_bytes),
+                "session_id": answer["session_id"],
+                "collected_at": answer["collected_at"],
             })
             answers.append({
                 "id": task_id,
                 "source": answer["source"],
                 "prompt_sha256": answer["prompt_sha256"],
+                "session_id": answer["session_id"],
+                "collected_at": answer["collected_at"],
             })
 
         submissions.append({
