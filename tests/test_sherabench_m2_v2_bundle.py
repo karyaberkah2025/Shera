@@ -59,6 +59,16 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
         self.assertEqual(len(submissions), 3)
         self.assertEqual(baseline["total"], 4)
 
+    def test_empty_source_records_failure_without_dropping_task(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["answers"][0]["source"] = ""
+        submissions, _ = score_v2.validate_bundle(bundle)
+        result = score_v2.score_submission(submissions[0])
+        self.assertEqual(result["total"], len(TASK_IDS))
+        self.assertEqual(result["correct"], 0)
+        self.assertFalse(result["rows"][0]["correct"])
+        self.assertEqual(result["rows"][0]["error"], "missing Shera source")
+
     def test_v1_protocol_keeps_legacy_partial_answer_bundle_compatibility(self):
         legacy = {
             "protocol_version": v1_score.PROTOCOL_VERSION,
