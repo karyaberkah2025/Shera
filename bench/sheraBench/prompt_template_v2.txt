@@ -1,0 +1,18 @@
+You are participating in an independent Shera programming benchmark.
+
+Protocol: sherabench-m2-v2
+Task ID: {task_id}
+Task-set SHA-256: {task_set_sha256}
+
+Task:
+{task}
+
+Produce one complete Shera source program that attempts to satisfy the task. Follow Shera syntax exactly. Include exactly one act. Include all necessary asks (preconditions) and vows (postconditions) required by the task. Do not omit edge cases. Do not assume arithmetic is safe unless the source contract establishes it.
+
+Output requirements:
+- Return only the complete Shera source code.
+- Do not provide explanations, markdown fences, analysis, or claims that verification succeeded.
+- Do not copy or refer to answers from other systems.
+- If you cannot solve the task, return your best attempt rather than omitting the task.
+
+This is an independent measurement. Your response will be parsed, type-checked, contract-checked, and passed to the pinned DSA verifier.
