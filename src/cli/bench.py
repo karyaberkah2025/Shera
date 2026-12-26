@@ -149,9 +149,9 @@ def run_benchmarks():
     g3_diag="PASS" if all(out["metrics"][k]["gate"]=="PASS" for k in ("M1","M3","M5")) else "FAIL"
     g4="INCOMPLETE" if out["metrics"]["M2"].get("status")=="NOT_RUN" or out["metrics"]["M2"].get("gate")=="INCOMPLETE" else ("PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL")
     out["gates"]={
-        "G1":{"status":"BLOCKED","blockers":g1_blockers},
-        "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; later-stage diagnostic only while G1 is blocked"},
-        "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; later-stage diagnostic only while G1 is blocked"},
+        "G1":{"status":"PASS" if not g1_blockers else "BLOCKED","blockers":g1_blockers},
+        "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; diagnostic evidence for G2"},
+        "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; diagnostic evidence for G3"},
         "G4":{"status":g4,"reason":"M2 requires independent LLM submissions and a Dafny-like baseline rate" if g4=="INCOMPLETE" else None},
     }
     out["gate_status"]="BLOCKED" if g1_blockers or g4=="INCOMPLETE" else out["gate_status"]
