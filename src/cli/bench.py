@@ -159,7 +159,8 @@ def run_benchmarks():
     }
     g2_blockers=[]
     for filename,expected in g2_expectations.items():
-        path=ROOT/"tests"/"dsa"/"fixtures"/filename
+        path=(ROOT/"tests"/"dsa"/"fixtures"/filename if filename.startswith("g2_")
+              else ROOT/"tests"/"golden"/filename)
         try:
             reports=verify_program(load(path),2)
             if len(reports)!=1 or reports[0].verdict!=expected:
