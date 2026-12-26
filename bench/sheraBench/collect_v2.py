@@ -15,7 +15,7 @@ TEMPLATE_PATH = HERE / "prompt_template_v2.txt"
 def build_packet() -> dict:
     template_bytes = TEMPLATE_PATH.read_bytes()
     template = template_bytes.decode("utf-8")
-    prompt_sha256 = hashlib.sha256(template_bytes).hexdigest()
+    template_digest = hashlib.sha256(template_bytes).hexdigest()
     task_digest = score_v2.task_set_sha256()
     prompts = []
     for task in score_v2.TASKS:
@@ -25,12 +25,13 @@ def build_packet() -> dict:
         prompts.append({
             "task_id": task["id"],
             "prompt": prompt,
-            "prompt_sha256": prompt_sha256,
+            # Hash the exact rendered bytes sent to the provider, not the template.
+            "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         })
     return {
         "protocol_version": score_v2.PROTOCOL_VERSION,
         "task_set_sha256": task_digest,
-        "prompt_template_sha256": prompt_sha256,
+        "prompt_template_sha256": template_digest,
         "task_count": len(prompts),
         "prompts": prompts,
         "collection_rules": {
