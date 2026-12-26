@@ -4,7 +4,6 @@ The v2 rubric is passed into the shared scoring engine as call-local arguments.
 No module globals are swapped, so v1 and v2 calls are safe to interleave.
 """
 from __future__ import annotations
-import hashlib
 import json
 import sys
 from pathlib import Path
