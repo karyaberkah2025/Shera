@@ -48,3 +48,12 @@
 - Checker rejects parameter/seal name collisions and duplicate seal declarations. SMT translation does not let a seal constant override a parameter binding.
 - Added adversarial DSA fixtures and an exact-verdict G2 gate in `shera bench` and CI.
 - Runner #36: 63 unit tests passed; G2 PASS; M4 planted-bug corpus 4/4 (100%). G4/M2 remains INCOMPLETE; release remains BLOCKED.
+
+
+## 2026-12-26 — G3 incremental verification & trust integrity
+
+- Proof-cache identity now includes a deterministic SHA3-256 fingerprint of the complete parsed program AST, excluding source locations. Realm, `bring` references, declarations, seals, and all acts therefore participate in invalidation.
+- This is deliberately conservative whole-program invalidation. Imported dependency file contents are not fingerprinted because the current parser/CLI does not resolve external modules; only their declared references are captured.
+- Trust ledger schema v2 adds a SHA3-256 integrity checksum over its semantic payload. Audit fails closed for unsupported/legacy schemas, missing metadata, checksum mismatches, and malformed ledger structures.
+- The checksum detects edits that are not accompanied by a recomputed digest; it is not a signature, MAC, or authenticity proof. A separate trust anchor is still required against a writer able to recompute the digest.
+- Added G3 regression coverage for context invalidation, stable source locations, cache separation across realms, and ledger tampering/legacy/malformed data.
