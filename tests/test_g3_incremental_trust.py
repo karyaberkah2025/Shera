@@ -93,6 +93,7 @@ class G3LedgerIntegrityTests(unittest.TestCase):
             ledger=Ledger(Path(tmp)/"ledger.json")
             payload=ledger.write([{"kind":"unknown","realm":"app","act":"f"}])
             self.assertEqual(payload["schema_version"],2)
+            self.assertEqual(payload["spec_version"],"0.1.1")
             self.assertEqual(ledger.audit("development")["verdict"],"PASS")
 
     def test_modified_entry_fails_integrity_audit(self):
