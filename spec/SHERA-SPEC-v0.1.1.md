@@ -293,7 +293,7 @@ bond FileHandle {
     descriptor ~ Int,
 }
 ```
-Aturan v0.1: nilai `bond` **tidak boleh diduplikasi** dan **wajib dikonsumsi tepat sekali** pada semua jalur. Pelanggaran = error kompilasi di **semua tier** (ini cek mekanis, bukan pembuktian SMT). Semantik linear penuh (transfer antar-act, pinjam) = v0.2.
+Aturan v0.1.1: nilai `bond` **tidak boleh diduplikasi** dan **wajib dikonsumsi tepat sekali** pada semua jalur. Pelanggaran = error kompilasi di **semua tier** (ini cek mekanis, bukan pembuktian SMT). Transfer kepemilikan antar-act melalui argumen dan return bertipe `bond` termasuk cakupan v0.1.1. Borrowing/peminjaman tanpa transfer kepemilikan ditunda ke v0.2.
 
 ### 8.4 `seal`
 ```shera

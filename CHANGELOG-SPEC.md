@@ -26,3 +26,9 @@ No specification version change has been made. `SHERA-SPEC-v0.1.0` remains the c
 - Menambahkan `assign_stmt`; hanya binding local yang dideklarasikan oleh `hold` mutable. Parameter, seal, dan binding lain immutable. Assignment wajib mempertahankan tipe.
 - Memperluas operator proof/budget bounds menjadi `=`, `<`, `<=`, `>`, `>=` dan menetapkan disambiguasi block opener pada posisi flow statement.
 - Perubahan dokumen mengotorisasi implementasi parser/checker/interpreter; **tidak** menyatakan fitur runtime sudah selesai atau G1 sudah lulus.
+
+## 2026-12-26 — klarifikasi semantik bond v0.1.1
+
+- Menyelesaikan kontradiksi internal Bab 8.3: transfer kepemilikan antar-act melalui argumen dan return bertipe `bond` adalah bagian dari v0.1.1, konsisten dengan aturan linear yang dinyatakan pada paragraf utama.
+- Borrowing/peminjaman tanpa transfer kepemilikan tetap ditunda ke v0.2.
+- Klarifikasi ini tidak menyatakan implementasi runtime atau pemeriksaan linear sudah tersedia/lulus; statusnya tetap menunggu implementasi dan regression tests.
