@@ -14,6 +14,7 @@ PACKET = collect_v2.build_packet()
 TEMPLATE_DIGEST = PACKET["prompt_template_sha256"]
 PROMPT_DIGESTS = {item["task_id"]: item["prompt_sha256"] for item in PACKET["prompts"]}
 TASK_IDS = ["M2-001", "M2-002", "M2-003", "M2-004"]
+PROVIDERS = ["xai", "deepseek", "alibaba", "anthropic", "google"]
 
 
 def valid_bundle():
@@ -21,7 +22,7 @@ def valid_bundle():
     for index in range(5):
         submissions.append({
             "submission_id": f"submission-{index}",
-            "provider": f"provider-{index}",
+            "provider": PROVIDERS[index],
             "model": f"model-{index}",
             "model_version": "1.0",
             "collected_at": "2026-12-26T10:00:00Z",
@@ -65,6 +66,11 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
         submissions, baseline = score_v2.validate_bundle(valid_bundle())
         self.assertEqual(len(submissions), 5)
         self.assertEqual(baseline["total"], 4)
+
+    def test_exact_five_provider_families_are_required(self):
+        bundle = valid_bundle()
+        bundle["submissions"][4]["provider"] = "other-provider"
+        self.assert_invalid(bundle, "one submission from each provider family")
 
     def test_submission_digest_must_match_canonical_v2_template(self):
         bundle = valid_bundle()
