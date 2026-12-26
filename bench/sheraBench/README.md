@@ -1,5 +1,9 @@
 # SheraBench M2 — independent evidence protocol
 
+> **Active collection: `sherabench-m2-v2`.** The active measurement uses exactly 20 task responses: four canonical prompts from each of five provider families (xAI/Grok, DeepSeek, Alibaba/Qwen, Anthropic/Claude, Google/Gemini). Only the latest owner-collected 20-response set is eligible for the new score. Earlier custom-M2 diagnostic responses and earlier M2 collection attempts are excluded from this measurement and must never be mixed into its denominator.
+>
+> The superseded `custom_m2/responses.json` fixture and its evaluator/tests have been removed. The v1 task set and scorer remain as historical protocol compatibility; they are not a substitute for the new v2 collection. No score is published until the authentic latest 20 responses and a same-task-set independent comparator baseline have been imported and evaluated.
+
 Protocol: `sherabench-m2-v1`
 
 ## What M2 measures

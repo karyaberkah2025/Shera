@@ -35,10 +35,6 @@ jobs:
         run: python -m unittest tests.test_sherabench_m2_v2_collection -v
       - name: M2 v2 authentic response importer tests
         run: python -m unittest tests.test_sherabench_m2_v2_import -v
-      - name: Custom M2 five-model parser and DSA evaluation
-        run: |
-          python -m unittest discover -s tests -p 'test_sherabench_custom_m2.py' -v
-          python -m bench.sheraBench.custom_m2.evaluate | tee custom-m2-results.json
       - name: Parse and type-check examples
         run: |
           set -euo pipefail
@@ -105,12 +101,4 @@ jobs:
         with:
           name: shera-benchmark-report
           path: bench-results.json
-          if-no-files-found: warn
-
-      - name: Preserve custom M2 five-model results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shera-custom-m2-five-model-results
-          path: custom-m2-results.json
           if-no-files-found: warn
