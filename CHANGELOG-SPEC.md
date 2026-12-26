@@ -62,3 +62,18 @@
 
 - GitHub Actions #52 (`51962647660`) on tested head `c541ef12ff3b2430e6cb70eff7bf09462fd405ea`: SUCCESS; 75 full-suite tests and 12 dedicated G3 tests passed.
 - M3 measured 1% rework for 2/200 changed acts and 3% rework for 6/200 changed acts; both below the 5% target. G3 acceptance passed. G4/M2 remains incomplete and release remains blocked.
+
+
+## 2026-12-26 — G4 independent evidence protocol
+
+- Replaced M2's arbitrary `baseline_rate` input with a structured evidence bundle using protocol `sherabench-m2-v1`.
+- Require at least three distinct provider/model/version identities, collection metadata, prompt hash, raw-response evidence URI, complete task answers, and an exact task-set digest.
+- Require a measured comparator with system/version, method, evaluator, timestamp, correct/total counts, evidence URI, and the identical protocol/task-set digest.
+- Reject incomplete or non-comparable evidence; M2 passes only when aggregate independently collected model submissions strictly outperform the measured comparator.
+- Added eight G4 protocol tests, a dedicated CI acceptance step, and collection/reproduction documentation.
+- No model submissions or baseline results were fabricated. Until independent collection is performed, M2 remains NOT_RUN, G4 remains INCOMPLETE, and release remains BLOCKED.
+
+### Runner evidence — G4 protocol
+
+- GitHub Actions #58 (51963676345) on head 0d901b67a49316a84e1d6a369851ead8ff68b55b: SUCCESS; 86 full-suite tests and 11 G4-specific tests passed; all CI stages and artifact upload succeeded.
+- M2 remains NOT_RUN because no independently collected model submissions or measured comparator were supplied. G4 remains INCOMPLETE and release remains BLOCKED.

@@ -27,6 +27,8 @@ jobs:
           python -m compileall -q src tests bench
       - name: G3 incremental verification and trust integrity acceptance
         run: python -m unittest discover -s tests -p 'test_g3_incremental_trust.py' -v
+      - name: G4 independent evidence protocol acceptance
+        run: python -m unittest discover -s tests -p 'test_sherabench_g4.py' -v
       - name: Parse and type-check examples
         run: |
           set -euo pipefail

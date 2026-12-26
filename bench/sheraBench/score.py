@@ -1,26 +1,28 @@
-"""Score independently collected Shera source submissions for M2.
+"""Auditable M2 evaluation for independently collected SheraBench submissions.
 
-Input JSON schema:
-{
-  "baseline_rate": 0.75,
-  "answers": [{"id": "M2-001", "source": "realm ..."}]
-}
-
-Each source is parsed, type-checked, checked for required pact clauses, and
-verified at its task tier. This module does not create or claim independent
-LLM submissions or a Dafny-like baseline.
+A benchmark result is evidence only when source, model provenance, raw response
+archive, exact task-set digest, and an independently measured comparator record
+are supplied. This module never invents submissions or baseline scores.
 """
 from __future__ import annotations
-import json, sys
+import hashlib, json, re, sys
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT))
-from src.parser.parser import parse
-from src.checker.checker import check
-from src.dsa.solver import verify_program
+TASK_PATH=Path(__file__).resolve().parent/"tasks.json"
+PROTOCOL_VERSION="sherabench-m2-v1"
+TASKS=json.loads(TASK_PATH.read_text(encoding="utf-8"))
 
-TASKS=json.loads((Path(__file__).resolve().parent/"tasks.json").read_text())
+def task_set_sha256():
+    raw=json.dumps(TASKS,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+def _is_evidence_uri(value):
+    if not isinstance(value,str): return False
+    parsed=urlparse(value)
+    return parsed.scheme in ("https","http") and bool(parsed.netloc)
 
 def canonical(expr):
     k=expr.kind
@@ -36,18 +38,30 @@ def conjuncts(expr):
         return conjuncts(expr.children[0])+conjuncts(expr.children[1])
     return [canonical(expr)]
 
-def score(submission):
-    answers={x["id"]:x for x in submission.get("answers",[])}
+def score_submission(submission, require_complete=True):
+    from src.parser.parser import parse
+    from src.checker.checker import check
+    from src.dsa.solver import verify_program
+    answers=submission.get("answers",[])
+    if not isinstance(answers,list): raise ValueError("answers must be an array")
+    answer_ids=[x.get("id") for x in answers if isinstance(x,dict)]
+    if len(answer_ids)!=len(answers): raise ValueError("each answer must be an object")
+    if len(answer_ids)!=len(set(answer_ids)): raise ValueError("duplicate task answer IDs")
+    expected_ids={t["id"] for t in TASKS}
+    extra=set(answer_ids)-expected_ids
+    missing=expected_ids-set(answer_ids)
+    if extra or (require_complete and missing):
+        raise ValueError(f"answer IDs must match task set; missing={sorted(missing)}, extra={sorted(extra)}")
+    by_id={x["id"]:x for x in answers}
     rows=[]
     for task in TASKS:
-        answer=answers.get(task["id"],{})
+        answer=by_id.get(task["id"],{})
         row={"id":task["id"],"correct":False,"missing":[],"parse":"NOT_RUN","typecheck":"NOT_RUN","verdict":"NOT_RUN"}
         source=answer.get("source")
         if not isinstance(source,str) or not source.strip():
             row["error"]="missing Shera source"; rows.append(row); continue
         try:
-            program=parse(source)
-            row["parse"]="PASS"
+            program=parse(source); row["parse"]="PASS"
         except Exception as exc:
             row["error"]=f"parse: {exc}"; rows.append(row); continue
         checked=check(program)
@@ -66,13 +80,81 @@ def score(submission):
         row["correct"]=not row["missing"] and row["verdict"]=="PROVEN"
         rows.append(row)
     total=len(rows); correct=sum(x["correct"] for x in rows)
-    rate=correct/total if total else 0.0
-    baseline=submission.get("baseline_rate")
-    above=(rate>baseline) if isinstance(baseline,(int,float)) and not isinstance(baseline,bool) else None
-    return {"correct":correct,"total":total,"rate":rate,"baseline_rate":baseline,"above_baseline":above,"rows":rows}
+    return {"correct":correct,"total":total,"rate":correct/total if total else 0.0,"rows":rows}
+
+def score(submission):
+    """Backward-compatible single-submission scorer; never establishes M2/G4."""
+    result=score_submission(submission,require_complete=False)
+    return {**result,"baseline_rate":None,"above_baseline":None}
+
+def validate_bundle(bundle):
+    if bundle.get("protocol_version")!=PROTOCOL_VERSION:
+        raise ValueError("unsupported or missing protocol_version")
+    digest=task_set_sha256()
+    if bundle.get("task_set_sha256")!=digest:
+        raise ValueError("task_set_sha256 does not match the checked-in task set")
+    submissions=bundle.get("submissions")
+    if not isinstance(submissions,list) or len(submissions)<3:
+        raise ValueError("at least three independently collected model submissions are required")
+    seen=set()
+    for item in submissions:
+        if not isinstance(item,dict): raise ValueError("submission records must be objects")
+        for field in ("submission_id","provider","model","model_version","collected_at","prompt_sha256","raw_response_uri"):
+            if not isinstance(item.get(field),str) or not item[field].strip():
+                raise ValueError(f"submission missing {field}")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}",item["prompt_sha256"]):
+            raise ValueError("prompt_sha256 must be a 64-character SHA-256 hex digest")
+        try: datetime.fromisoformat(item["collected_at"].replace("Z","+00:00"))
+        except ValueError: raise ValueError("collected_at must be an ISO-8601 timestamp")
+        if not isinstance(item.get("answers"),list):
+            raise ValueError("submission answers must be an array")
+        if not _is_evidence_uri(item["raw_response_uri"]):
+            raise ValueError("raw_response_uri must be an http(s) evidence URL")
+        identity=(item["provider"].casefold(),item["model"].casefold(),item["model_version"].casefold())
+        if identity in seen: raise ValueError("duplicate provider/model/version submission; require distinct model systems")
+        seen.add(identity)
+        if item.get("task_set_sha256")!=digest: raise ValueError("submission task_set_sha256 mismatch")
+    baseline=bundle.get("baseline")
+    if not isinstance(baseline,dict): raise ValueError("independently measured baseline record is required")
+    for field in ("system","version","method","evaluated_by","evaluated_at","evidence_uri"):
+        if not isinstance(baseline.get(field),str) or not baseline[field].strip():
+            raise ValueError(f"baseline missing {field}")
+    if not _is_evidence_uri(baseline["evidence_uri"]):
+        raise ValueError("baseline evidence_uri must be an http(s) evidence URL")
+    if baseline.get("protocol_version")!=PROTOCOL_VERSION or baseline.get("task_set_sha256")!=digest:
+        raise ValueError("baseline must use the identical protocol version and task-set digest")
+    task_results=baseline.get("task_results")
+    if not isinstance(task_results,list) or any(not isinstance(x,dict) for x in task_results):
+        raise ValueError("baseline task_results must contain one result per task")
+    result_ids=[x.get("id") for x in task_results]
+    if len(result_ids)!=len(TASKS) or set(result_ids)!={t["id"] for t in TASKS}:
+        raise ValueError("baseline task_results must cover each task exactly once")
+    if any(not isinstance(x.get("correct"),bool) for x in task_results):
+        raise ValueError("each baseline task result requires a boolean correct value")
+    measured_correct=sum(1 for x in task_results if x["correct"])
+    if baseline.get("correct")!=measured_correct or baseline.get("total")!=len(TASKS):
+        raise ValueError("baseline aggregate counts do not match task_results")
+    return submissions,baseline
+
+def score_bundle(bundle):
+    submissions,baseline=validate_bundle(bundle)
+    rows=[]
+    for item in submissions:
+        result=score_submission(item)
+        rows.append({"submission_id":item["submission_id"],"provider":item["provider"],"model":item["model"],
+                     "model_version":item["model_version"],**result})
+    baseline_rate=baseline["correct"]/baseline["total"]
+    aggregate=sum(x["correct"] for x in rows)/sum(x["total"] for x in rows)
+    return {"status":"MEASURED","protocol_version":PROTOCOL_VERSION,"task_set_sha256":task_set_sha256(),
+            "independent_submissions":len(rows),"submissions":rows,"aggregate_correct":sum(x["correct"] for x in rows),
+            "aggregate_total":sum(x["total"] for x in rows),"rate":aggregate,
+            "baseline":{"system":baseline["system"],"version":baseline["version"],"correct":baseline["correct"],
+                        "total":baseline["total"],"rate":baseline_rate,"evidence_uri":baseline["evidence_uri"]},
+            "above_baseline":aggregate>baseline_rate,
+            "gate":"PASS" if aggregate>baseline_rate else "FAIL"}
 
 if __name__=="__main__":
-    if len(sys.argv)!=2: raise SystemExit("usage: python bench/sheraBench/score.py submission.json")
-    result=score(json.loads(Path(sys.argv[1]).read_text()))
+    if len(sys.argv)!=2: raise SystemExit("usage: python bench/sheraBench/score.py evaluation_bundle.json")
+    result=score_bundle(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")))
     print(json.dumps(result,indent=2))
-    raise SystemExit(0 if result["correct"]==result["total"] else 1)
+    raise SystemExit(0 if result["gate"]=="PASS" else 1)

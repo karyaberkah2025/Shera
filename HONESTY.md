@@ -127,3 +127,23 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 - M3 incremental cache evidence: baseline 200/200 verifier calls; 2 changed acts caused 198 cache hits and 2 re-verifications (**1% rework**); 6 changed acts caused 194 cache hits and 6 re-verifications (**3% rework**). Both are below the 5% fixture target; M3 gate **PASS**.
 - Runner #39 was RED on a legacy alpha-renaming cache expectation. Runner #44 passed unit/G3 tests but was RED because whole-program fingerprinting forced 100% re-verification. The implementation was narrowed to per-act context; Runner #52 confirms M3 returned to 1%/3% rework while retaining realm isolation.
 - G3 acceptance: **PASS** on this tested head. G4/M2 remains **INCOMPLETE**; overall release remains **BLOCKED**. CI success is not release approval.
+
+
+## G4 — Independent Verification & Comparative Evidence (engineering implementation)
+
+- G4 work is scoped to M2/SheraBench evidence integrity. The scorer now requires at least three distinct provider/model/version submissions, each carrying a prompt SHA-256, collection timestamp, raw-response evidence URI, exact task-set digest, and source answers for every task.
+- The comparator is no longer an arbitrary `baseline_rate` scalar. It must include system/version, method, evaluator, evaluation timestamp, task-level correct/total counts, evidence URI, protocol version, and the same task-set digest.
+- The scorer rejects missing/duplicate/extra task answers, duplicate model identities, task-set drift, incomplete task-level baseline coverage, invalid prompt digests/timestamps, and missing/non-HTTP evidence references. The aggregate model correctness rate must strictly exceed the measured baseline rate for M2 PASS.
+- Provenance fields and evidence URLs are declared metadata, not cryptographic authentication. Human review must inspect the archived raw responses and baseline execution; this implementation does not verify provider identity or independently fetch/attest external evidence.
+- Protocol and collection instructions are in `bench/sheraBench/README.md`; regression coverage is in `tests/test_sherabench_g4.py`; CI runs a dedicated G4 evidence-protocol acceptance step.
+- **No independent model submissions or comparator results were collected or fabricated during this implementation.** There is no `submissions.json` evidence bundle in the repository. M2 remains `NOT_RUN`; G4 remains `INCOMPLETE`; release remains `BLOCKED`.
+- The four-task corpus is small and measures only the declared task rubric. Even a future PASS would not establish general superiority, broad LLM usability, or performance against all verified-programming languages.
+
+
+### Runner evidence — G4 protocol implementation
+
+- GitHub Actions #58 (51963676345) on tested head 0d901b67a49316a84e1d6a369851ead8ff68b55b: **SUCCESS**.
+- Full unit suite: **86 tests passed**. Dedicated G4 evidence-protocol suite: **11 tests passed**. G3 acceptance, compileall, examples parse/check, DSA positive/negative cases, interpreter/SGR/mutation/ledger/build, benchmark harness, truthful release-readiness assertions, and benchmark artifact upload all succeeded.
+- Existing SheraBench single-submission API compatibility is preserved. The M2 aggregate path exclusively uses the strict evidence-bundle validator.
+- Benchmark report still correctly records M2 NOT_RUN, G4 INCOMPLETE, and release BLOCKED; this Runner proves the evidence protocol implementation, not the empirical comparison.
+- M3 remained at 1% rework for 2/200 changed acts and 3% for 6/200 changed acts on the controlled fixture.

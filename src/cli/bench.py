@@ -10,7 +10,7 @@ from src.cache.proof_cache import ProofCache
 from src.cli.main import verify_with_cache
 from src.mutate.mutate import mutation_report
 from src.ledger.ledger import Ledger, collect_entries
-from bench.sheraBench.score import score as score_sherabench
+from bench.sheraBench.score import score_bundle as score_sherabench
 
 ROOT=Path(__file__).resolve().parents[2]
 
@@ -33,15 +33,18 @@ def run_benchmarks():
     if out["metrics"]["M1"]["gate"]!="PASS": out["gate_status"]="FAIL"
     # M2: the task set and scorer exist, but no independent LLM submission is fabricated.
     tasks=ROOT/"bench"/"sheraBench"/"tasks.json"; submissions=ROOT/"bench"/"sheraBench"/"submissions.json"
-    m2={"status":"NOT_RUN","tasks":len(json.loads(tasks.read_text())) if tasks.exists() else 0,"scorer":"bench/sheraBench/score.py","reason":"no independently collected LLM source submissions or Dafny-like baseline rate"}
+    m2={"status":"NOT_RUN","tasks":len(json.loads(tasks.read_text())) if tasks.exists() else 0,
+        "scorer":"bench/sheraBench/score.py","protocol":"sherabench-m2-v1",
+        "reason":"requires at least three independently collected model submissions plus an evidence-backed baseline on the identical task-set digest"}
     if submissions.exists():
-        scored=score_sherabench(json.loads(submissions.read_text()))
-        m2={"status":"MEASURED_PENDING_BASELINE" if scored["above_baseline"] is None else "MEASURED",
-            "correct":scored["correct"],"total":scored["total"],"rate":scored["rate"],
-            "baseline_rate":scored["baseline_rate"],"above_baseline":scored["above_baseline"],
-            "rows":scored["rows"],"gate":"INCOMPLETE" if scored["above_baseline"] is None else ("PASS" if scored["above_baseline"] else "FAIL")}
-        if m2["gate"]=="FAIL": out["gate_status"]="FAIL"
-        elif m2["gate"]=="INCOMPLETE" and out["gate_status"]=="PASS": out["gate_status"]="INCOMPLETE"
+        try:
+            scored=score_sherabench(json.loads(submissions.read_text(encoding="utf-8")))
+            m2={**scored,"status":"MEASURED"}
+        except (ValueError,KeyError,TypeError) as exc:
+            m2={"status":"INVALID_EVIDENCE","tasks":len(json.loads(tasks.read_text())) if tasks.exists() else 0,
+                "scorer":"bench/sheraBench/score.py","protocol":"sherabench-m2-v1","reason":str(exc)}
+        if m2.get("gate")=="FAIL": out["gate_status"]="FAIL"
+        elif m2.get("gate")!="PASS" and out["gate_status"]=="PASS": out["gate_status"]="INCOMPLETE"
     out["metrics"]["M2"]=m2
     if m2.get("status")=="NOT_RUN" or m2.get("gate")=="INCOMPLETE":
         if out["gate_status"]=="PASS": out["gate_status"]="INCOMPLETE"
@@ -173,7 +176,7 @@ def run_benchmarks():
     g2_status="PASS" if not g2_blockers else "BLOCKED"
     g2_diag="PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL"
     g3_diag="PASS" if all(out["metrics"][k]["gate"]=="PASS" for k in ("M1","M3","M5")) else "FAIL"
-    g4="INCOMPLETE" if out["metrics"]["M2"].get("status")=="NOT_RUN" or out["metrics"]["M2"].get("gate")=="INCOMPLETE" else ("PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL")
+    g4="INCOMPLETE" if out["metrics"]["M2"].get("status")!="MEASURED" else ("PASS" if out["metrics"]["M2"].get("gate")=="PASS" else "FAIL")
     out["gates"]={
         "G1":{"status":"PASS" if not g1_blockers else "BLOCKED","blockers":g1_blockers},
         "G2":{"status":g2_status,"blockers":g2_blockers,"basis":"DSA positive/negative/unknown and fail-closed semantic fixtures plus M4"},
