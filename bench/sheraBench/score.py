@@ -89,56 +89,86 @@ def score(submission):
     result=score_submission(submission,require_complete=False)
     return {**result,"baseline_rate":None,"above_baseline":None}
 
+def _require_aware_timestamp(value, field):
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError(f"{field} must be an ISO-8601 timestamp") from None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field} must include an explicit UTC offset")
+
+
 def validate_bundle(bundle, tasks=None, protocol_version=None):
     tasks = TASKS if tasks is None else tasks
     protocol_version = PROTOCOL_VERSION if protocol_version is None else protocol_version
-    if bundle.get("protocol_version")!=protocol_version:
+    if not isinstance(bundle, dict):
+        raise ValueError("evaluation bundle must be an object")
+    if bundle.get("protocol_version") != protocol_version:
         raise ValueError("unsupported or missing protocol_version")
-    digest=task_set_sha256(tasks)
-    if bundle.get("task_set_sha256")!=digest:
+    digest = task_set_sha256(tasks)
+    if bundle.get("task_set_sha256") != digest:
         raise ValueError("task_set_sha256 does not match the checked-in task set")
-    submissions=bundle.get("submissions")
-    if not isinstance(submissions,list) or len(submissions)<3:
+    submissions = bundle.get("submissions")
+    if not isinstance(submissions, list) or len(submissions) < 3:
         raise ValueError("at least three independently collected model submissions are required")
-    seen=set()
+    seen_identities, seen_submission_ids = set(), set()
+    expected_ids = {task["id"] for task in tasks}
     for item in submissions:
-        if not isinstance(item,dict): raise ValueError("submission records must be objects")
-        for field in ("submission_id","provider","model","model_version","collected_at","prompt_sha256","raw_response_uri"):
-            if not isinstance(item.get(field),str) or not item[field].strip():
+        if not isinstance(item, dict):
+            raise ValueError("submission records must be objects")
+        for field in ("submission_id", "provider", "model", "model_version", "collected_at", "prompt_sha256", "raw_response_uri"):
+            if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ValueError(f"submission missing {field}")
-        if not re.fullmatch(r"[0-9a-fA-F]{64}",item["prompt_sha256"]):
+        if item["submission_id"] in seen_submission_ids:
+            raise ValueError("duplicate submission_id")
+        seen_submission_ids.add(item["submission_id"])
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", item["prompt_sha256"]):
             raise ValueError("prompt_sha256 must be a 64-character SHA-256 hex digest")
-        try: datetime.fromisoformat(item["collected_at"].replace("Z","+00:00"))
-        except ValueError: raise ValueError("collected_at must be an ISO-8601 timestamp")
-        if not isinstance(item.get("answers"),list):
+        _require_aware_timestamp(item["collected_at"], "collected_at")
+        if not isinstance(item.get("answers"), list):
             raise ValueError("submission answers must be an array")
+        answer_ids = []
+        for answer in item["answers"]:
+            if not isinstance(answer, dict) or not isinstance(answer.get("id"), str):
+                raise ValueError("each answer must be an object with a string task id")
+            if not isinstance(answer.get("source"), str) or not answer["source"].strip():
+                raise ValueError("each answer must contain non-empty Shera source")
+            answer_ids.append(answer["id"])
+        if len(answer_ids) != len(set(answer_ids)):
+            raise ValueError("duplicate task answer IDs")
+        if set(answer_ids) != expected_ids or len(answer_ids) != len(expected_ids):
+            raise ValueError("submission answers must cover each task exactly once")
         if not _is_evidence_uri(item["raw_response_uri"]):
             raise ValueError("raw_response_uri must be an http(s) evidence URL")
-        identity=(item["provider"].casefold(),item["model"].casefold(),item["model_version"].casefold())
-        if identity in seen: raise ValueError("duplicate provider/model/version submission; require distinct model systems")
-        seen.add(identity)
-        if item.get("task_set_sha256")!=digest: raise ValueError("submission task_set_sha256 mismatch")
-    baseline=bundle.get("baseline")
-    if not isinstance(baseline,dict): raise ValueError("independently measured baseline record is required")
-    for field in ("system","version","method","evaluated_by","evaluated_at","evidence_uri"):
-        if not isinstance(baseline.get(field),str) or not baseline[field].strip():
+        identity = (item["provider"].casefold(), item["model"].casefold(), item["model_version"].casefold())
+        if identity in seen_identities:
+            raise ValueError("duplicate provider/model/version submission; require distinct model systems")
+        seen_identities.add(identity)
+        if item.get("task_set_sha256") != digest:
+            raise ValueError("submission task_set_sha256 mismatch")
+    baseline = bundle.get("baseline")
+    if not isinstance(baseline, dict):
+        raise ValueError("independently measured baseline record is required")
+    for field in ("system", "version", "method", "evaluated_by", "evaluated_at", "evidence_uri"):
+        if not isinstance(baseline.get(field), str) or not baseline[field].strip():
             raise ValueError(f"baseline missing {field}")
+    _require_aware_timestamp(baseline["evaluated_at"], "evaluated_at")
     if not _is_evidence_uri(baseline["evidence_uri"]):
         raise ValueError("baseline evidence_uri must be an http(s) evidence URL")
-    if baseline.get("protocol_version")!=protocol_version or baseline.get("task_set_sha256")!=digest:
+    if baseline.get("protocol_version") != protocol_version or baseline.get("task_set_sha256") != digest:
         raise ValueError("baseline must use the identical protocol version and task-set digest")
-    task_results=baseline.get("task_results")
-    if not isinstance(task_results,list) or any(not isinstance(x,dict) for x in task_results):
+    task_results = baseline.get("task_results")
+    if not isinstance(task_results, list) or any(not isinstance(x, dict) for x in task_results):
         raise ValueError("baseline task_results must contain one result per task")
-    result_ids=[x.get("id") for x in task_results]
-    if len(result_ids)!=len(tasks) or set(result_ids)!={t["id"] for t in tasks}:
+    result_ids = [x.get("id") for x in task_results]
+    if len(result_ids) != len(tasks) or len(result_ids) != len(set(result_ids)) or set(result_ids) != expected_ids:
         raise ValueError("baseline task_results must cover each task exactly once")
-    if any(not isinstance(x.get("correct"),bool) for x in task_results):
+    if any(not isinstance(x.get("correct"), bool) for x in task_results):
         raise ValueError("each baseline task result requires a boolean correct value")
-    measured_correct=sum(1 for x in task_results if x["correct"])
-    if baseline.get("correct")!=measured_correct or baseline.get("total")!=len(tasks):
+    measured_correct = sum(1 for x in task_results if x["correct"])
+    if baseline.get("correct") != measured_correct or baseline.get("total") != len(tasks):
         raise ValueError("baseline aggregate counts do not match task_results")
-    return submissions,baseline
+    return submissions, baseline
 
 def score_bundle(bundle, tasks=None, protocol_version=None):
     tasks = TASKS if tasks is None else tasks
