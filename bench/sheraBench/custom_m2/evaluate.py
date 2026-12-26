@@ -6,9 +6,7 @@ from src.parser.parser import parse
 from src.checker.checker import check
 from src.dsa.solver import verify_program
 
-ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).with_name("responses.json")
-TASKS = {x["id"]: x for x in json.loads(FIXTURE.read_text())["tasks"]}
 
 def canon(e):
     if e.kind in ("ident","number","text","bool","result","old"):
@@ -28,10 +26,10 @@ def conjuncts(e):
 
 def make_source(task, pact):
     params = ", ".join(f"{n} ~ {t}" for n, t in task["parameters"])
-    return ("realm custom_m2\\n"
-            f"act {task['name']} [{params}] give {task['return_type']}\\n"
-            f"    {pact.strip()}\\n"
-            "{\\n    " + task["body"] + "\\n}\\n")
+    return ("realm custom_m2\n"
+            f"act {task['name']} [{params}] give {task['return_type']}\n"
+            f"    {pact.strip()}\n"
+            "{\n    " + task["body"] + "\n}\n")
 
 def evaluate(task, pact):
     row = {"parse":"NOT_RUN","typecheck":"NOT_RUN","required_contracts":"NOT_RUN",
