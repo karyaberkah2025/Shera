@@ -3,8 +3,6 @@
 Fixtures exercise validation mechanics only; they are not empirical model or
 baseline evidence and must never be reported as an M2 measurement.
 """
-import copy
-import hashlib
 import unittest
 
 from bench.sheraBench import collect_v2
