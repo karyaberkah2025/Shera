@@ -138,3 +138,12 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 - Protocol and collection instructions are in `bench/sheraBench/README.md`; regression coverage is in `tests/test_sherabench_g4.py`; CI runs a dedicated G4 evidence-protocol acceptance step.
 - **No independent model submissions or comparator results were collected or fabricated during this implementation.** There is no `submissions.json` evidence bundle in the repository. M2 remains `NOT_RUN`; G4 remains `INCOMPLETE`; release remains `BLOCKED`.
 - The four-task corpus is small and measures only the declared task rubric. Even a future PASS would not establish general superiority, broad LLM usability, or performance against all verified-programming languages.
+
+
+### Runner evidence — G4 protocol implementation
+
+- GitHub Actions #58 (51963676345) on tested head 0d901b67a49316a84e1d6a369851ead8ff68b55b: **SUCCESS**.
+- Full unit suite: **86 tests passed**. Dedicated G4 evidence-protocol suite: **11 tests passed**. G3 acceptance, compileall, examples parse/check, DSA positive/negative cases, interpreter/SGR/mutation/ledger/build, benchmark harness, truthful release-readiness assertions, and benchmark artifact upload all succeeded.
+- Existing SheraBench single-submission API compatibility is preserved. The M2 aggregate path exclusively uses the strict evidence-bundle validator.
+- Benchmark report still correctly records M2 NOT_RUN, G4 INCOMPLETE, and release BLOCKED; this Runner proves the evidence protocol implementation, not the empirical comparison.
+- M3 remained at 1% rework for 2/200 changed acts and 3% for 6/200 changed acts on the controlled fixture.
