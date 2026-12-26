@@ -30,8 +30,13 @@ def valid_bundle():
             "raw_response_uri": f"https://evidence.example/submission-{index}.json",
             "task_set_sha256": DIGEST,
             "answers": [
-                {"id": task_id, "source": "fixture source",
-                 "prompt_sha256": PROMPT_DIGESTS[task_id]}
+                {
+                    "id": task_id,
+                    "source": "fixture source",
+                    "prompt_sha256": PROMPT_DIGESTS[task_id],
+                    "session_id": f"session-{index}-{task_id}",
+                    "collected_at": "2026-12-26T10:01:00+00:00",
+                }
                 for task_id in TASK_IDS
             ],
         })
@@ -91,6 +96,26 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
         bundle = valid_bundle()
         del bundle["submissions"][0]["answers"][0]["prompt_sha256"]
         self.assert_invalid(bundle, "does not match canonical rendered prompt")
+
+    def test_task_session_id_is_required_on_direct_scorer_path(self):
+        bundle = valid_bundle()
+        del bundle["submissions"][0]["answers"][0]["session_id"]
+        self.assert_invalid(bundle, "missing session_id")
+
+    def test_task_session_ids_must_be_distinct_within_submission(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["answers"][1]["session_id"] = bundle["submissions"][0]["answers"][0]["session_id"]
+        self.assert_invalid(bundle, "task sessions must be distinct")
+
+    def test_task_timestamp_is_required_on_direct_scorer_path(self):
+        bundle = valid_bundle()
+        del bundle["submissions"][0]["answers"][0]["collected_at"]
+        self.assert_invalid(bundle, "missing collected_at")
+
+    def test_timezone_naive_task_timestamp_is_rejected(self):
+        bundle = valid_bundle()
+        bundle["submissions"][0]["answers"][0]["collected_at"] = "2026-12-26T10:01:00"
+        self.assert_invalid(bundle, "explicit UTC offset")
 
     def test_empty_source_records_failure_without_dropping_task(self):
         bundle = valid_bundle()
