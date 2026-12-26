@@ -14,6 +14,7 @@ from . import score as engine
 TASK_PATH = Path(__file__).with_name("tasks-v2.json")
 TASKS = json.loads(TASK_PATH.read_text(encoding="utf-8"))
 PROTOCOL_VERSION = "sherabench-m2-v2"
+TEMPLATE_PATH = Path(__file__).with_name("prompt_template_v2.txt")
 
 
 def task_set_sha256():
@@ -28,9 +29,12 @@ def validate_bundle(bundle):
     submissions, baseline = engine.validate_bundle(
         bundle, tasks=TASKS, protocol_version=PROTOCOL_VERSION, require_complete_answers=True
     )
-    # The submission-level digest identifies the shared prompt template. Each
-    # answer carries the digest of its exact, task-rendered prompt bytes.
+    # The submission-level digest identifies the checked-in prompt template.
+    # Each answer carries the digest of its exact, task-rendered prompt bytes.
+    template_digest = hashlib.sha256(TEMPLATE_PATH.read_bytes()).hexdigest()
     for submission in submissions:
+        if submission["prompt_sha256"] != template_digest:
+            raise ValueError("submission prompt_sha256 must match the checked-in v2 prompt template")
         for answer in submission["answers"]:
             prompt_digest = answer.get("prompt_sha256")
             if not isinstance(prompt_digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", prompt_digest):
