@@ -161,6 +161,8 @@ def validate_bundle(bundle, tasks=None, protocol_version=None):
     if not isinstance(task_results, list) or any(not isinstance(x, dict) for x in task_results):
         raise ValueError("baseline task_results must contain one result per task")
     result_ids = [x.get("id") for x in task_results]
+    if any(not isinstance(task_id, str) for task_id in result_ids):
+        raise ValueError("baseline task result IDs must be strings")
     if len(result_ids) != len(tasks) or len(result_ids) != len(set(result_ids)) or set(result_ids) != expected_ids:
         raise ValueError("baseline task_results must cover each task exactly once")
     if any(not isinstance(x.get("correct"), bool) for x in task_results):
