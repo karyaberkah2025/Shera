@@ -1,4 +1,4 @@
-realm g2.foreign
+realm g2.external
 act native_echo [x ~ Int] give Int
     pact
         vow result == x

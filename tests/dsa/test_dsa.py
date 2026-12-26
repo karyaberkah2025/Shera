@@ -62,7 +62,7 @@ act bad [x ~ Bool] give Bool
         self.assertEqual(direct.solver,"checker-gate")
 
     def test_foreign_act_is_never_proven_from_its_declaration_body(self):
-        p=parse("""realm foreign.boundary
+        p=parse("""realm external.boundary
 act native_echo [x ~ Int] give Int
     pact
         vow result == x
@@ -77,7 +77,7 @@ act native_echo [x ~ Int] give Int
 
     def test_foreign_act_cannot_reuse_cached_proven_verdict(self):
         from src.cli.main import verify_with_cache
-        p=parse("""realm foreign.cache
+        p=parse("""realm external.cache
 act native_echo [x ~ Int] give Int
     pact
         vow result == x

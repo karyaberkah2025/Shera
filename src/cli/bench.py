@@ -133,7 +133,7 @@ def run_benchmarks():
         "bond_leak.sx": "bond_leak",
     }
     for filename, expectation in g1_fixtures.items():
-        path=ROOT/"tests"/"golden"/filename
+        path=ROOT/"tests"/"dsa"/"fixtures"/filename
         try:
             program=parse(path.read_text(encoding="utf-8"))
             result=check(program)
@@ -158,7 +158,7 @@ def run_benchmarks():
     }
     g2_blockers=[]
     for filename,expected in g2_expectations.items():
-        path=ROOT/"tests"/"golden"/filename
+        path=ROOT/"tests"/"dsa"/"fixtures"/filename
         try:
             reports=verify_program(load(path),2)
             if len(reports)!=1 or reports[0].verdict!=expected:
