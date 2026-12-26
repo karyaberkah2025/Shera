@@ -93,6 +93,20 @@ act bad [x ~ Bool] give Bool
         self.assertEqual(reports[0]["verdict"],"UNKNOWN")
         self.assertIn("type-check failed before DSA",reports[0]["explanation"])
 
+    def test_parameter_seal_collision_cannot_be_proven(self):
+        p=parse("""realm invalid.shadow
+seal LIMIT ~ Int = 10
+act bad [LIMIT ~ Int] give Int
+    pact
+        ask LIMIT == 10
+        vow result == LIMIT
+{
+    give LIMIT
+}""")
+        report=verify_program(p,2)[0]
+        self.assertEqual(report.verdict,"UNKNOWN")
+        self.assertIn("cannot shadow a seal",report.explanation)
+
     def test_unsupported_proof_bounds_never_claim_proven(self):
         p=parse('''realm x\nact bounded [x ~ Int] give Int\n    proof bounds { alloc = 0 }\n    pact\n        vow result == x\n{\n    give x\n}''')
         self.assertEqual(verify_program(p,2)[0].verdict,'UNKNOWN')

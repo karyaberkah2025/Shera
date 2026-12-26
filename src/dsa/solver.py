@@ -150,7 +150,7 @@ class SMTEncoder:
         k=e.kind; b=self.backend; c=self.ctx
         if k=="number": return self.num(e.value,t_hint)
         if k=="bool": return b.mk_true(c) if e.value else b.mk_false(c)
-        if k=="ident" and e.value in self.constants:
+        if k=="ident" and e.value in self.constants and e.value not in env:
             return self.translate(self.constants[e.value],env,t_hint)
         if k in ("ident","old"):
             return self.var(e.value,env.get(e.value,t_hint))
