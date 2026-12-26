@@ -133,7 +133,8 @@ def run_benchmarks():
         "bond_leak.sx": "bond_leak",
     }
     for filename, expectation in g1_fixtures.items():
-        path=ROOT/"tests"/"dsa"/"fixtures"/filename
+        path=(ROOT/"tests"/"dsa"/"fixtures"/filename if filename.startswith("g2_")
+              else ROOT/"tests"/"golden"/filename)
         try:
             program=parse(path.read_text(encoding="utf-8"))
             result=check(program)
