@@ -85,7 +85,10 @@ act native_echo [x ~ Int] give Int
 {
     give x
 }""")
+        from src.cache.proof_cache import ProofCache
         class PoisonCache:
+            @staticmethod
+            def key(*args): return ProofCache.key(*args)
             def get(self,key): raise AssertionError("foreign acts must bypass cached verdicts")
             def put(self,key,value): self.saved=value
         cache=PoisonCache()
