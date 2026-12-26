@@ -1,9 +1,0 @@
-realm std.list
-
-act length [items ~ List<Int>] give Int
-    pact
-        ask items.len >= 0
-        vow result == items.len
-{
-    give items.len
-}
