@@ -99,3 +99,18 @@ def program_context_hash(program) -> str:
     }
     data=json.dumps(context,ensure_ascii=False,sort_keys=True,separators=(",",":"))
     return hashlib.sha3_256(data.encode("utf-8")).hexdigest()
+
+def act_context_hash(program, act: ActDecl) -> str:
+    """Fingerprint only the semantic context on which this act's proof depends."""
+    constants={seal.name:seal for seal in program.seals}
+    context={
+        "realm":program.realm,
+        "brings":list(program.brings),
+        "forms":_stable_ast(program.forms),
+        "bonds":_stable_ast(program.bonds),
+        "shapes":_stable_ast(program.shapes),
+        "seals":_stable_ast(program.seals),
+        "act":canonical_act(act,constants),
+    }
+    data=json.dumps(context,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    return hashlib.sha3_256(data.encode("utf-8")).hexdigest()
