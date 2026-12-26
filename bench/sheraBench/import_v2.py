@@ -63,7 +63,7 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
             raise ValueError(f"duplicate provider submission: {provider}")
         seen_providers.add(provider)
 
-        for field in ("submission_id", "model", "model_version", "collected_at", "raw_response_uri"):
+        for field in ("submission_id", "model", "model_version", "collected_at"):
             if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ValueError(f"{provider} submission missing {field}")
         if item["submission_id"] in seen_submission_ids:
@@ -79,9 +79,13 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
             raise ValueError(f"{provider} collected_at must be ISO-8601") from None
         if collected_at.tzinfo is None or collected_at.utcoffset() is None:
             raise ValueError(f"{provider} collected_at must include an explicit UTC offset")
-        parsed_uri = urlparse(item["raw_response_uri"])
-        if parsed_uri.scheme not in ("http", "https") or not parsed_uri.netloc:
-            raise ValueError(f"{provider} raw_response_uri must be an http(s) archive URL")
+        raw_uri = item.get("raw_response_uri")
+        if raw_uri is not None:
+            if not isinstance(raw_uri, str) or not raw_uri.strip():
+                raise ValueError(f"{provider} raw_response_uri must be a non-empty URL when supplied")
+            parsed_uri = urlparse(raw_uri)
+            if parsed_uri.scheme not in ("http", "https") or not parsed_uri.netloc:
+                raise ValueError(f"{provider} raw_response_uri must be an http(s) archive URL")
 
         answers_in = item.get("answers")
         if not isinstance(answers_in, list) or len(answers_in) != len(prompts):
