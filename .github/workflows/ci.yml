@@ -33,6 +33,8 @@ jobs:
         run: python -m unittest tests.test_sherabench_m2_v2_bundle -v
       - name: M2 v2 reproducible collection packet tests
         run: python -m unittest tests.test_sherabench_m2_v2_collection -v
+      - name: M2 v2 authentic response importer tests
+        run: python -m unittest tests.test_sherabench_m2_v2_import -v
       - name: Custom M2 five-model parser and DSA evaluation
         run: |
           python -m unittest discover -s tests -p 'test_sherabench_custom_m2.py' -v
