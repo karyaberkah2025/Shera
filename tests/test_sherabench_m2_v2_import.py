@@ -123,6 +123,23 @@ class M2V2EvidenceImporterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "raw_response and source"):
                 import_v2.build_evidence(manifest, Path(temp) / "raw")
 
+    def test_source_not_grounded_in_raw_response_is_rejected(self):
+        manifest = valid_manifest()
+        answer = manifest["submissions"][0]["answers"][0]
+        answer["source"] = "act fabricated() -> Int { return 0 }"
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "source is not present verbatim"):
+                import_v2.build_evidence(manifest, Path(temp) / "raw")
+
+    def test_rejected_late_submission_does_not_leave_partial_raw_archive(self):
+        manifest = valid_manifest()
+        manifest["submissions"][-1]["answers"][0]["source"] = "not in its raw response"
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "raw"
+            with self.assertRaisesRegex(ValueError, "source is not present verbatim"):
+                import_v2.build_evidence(manifest, archive)
+            self.assertFalse(archive.exists())
+
     def test_timezone_naive_timestamp_is_rejected_even_before_baseline(self):
         manifest = valid_manifest()
         del manifest["baseline"]

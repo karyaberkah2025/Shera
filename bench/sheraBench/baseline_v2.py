@@ -64,6 +64,10 @@ def build_baseline(manifest: dict) -> dict:
         source = answer.get("source")
         if not isinstance(raw, str) or not isinstance(source, str):
             raise ValueError(f"{task_id} requires string raw_response and source")
+        if source and source not in raw:
+            raise ValueError(
+                f"{task_id} source is not present verbatim in raw_response"
+            )
         normalized_answers.append({"id": task_id, "source": source})
     if len(answer_ids) != len(expected_ids) or len(answer_ids) != len(set(answer_ids)) or set(answer_ids) != expected_ids:
         raise ValueError("baseline answers must cover each canonical task exactly once")
