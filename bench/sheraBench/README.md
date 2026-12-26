@@ -40,7 +40,7 @@ Place the collected evidence at `bench/sheraBench/submissions.json` only after r
 - `submissions`: at least three records; each record contains `submission_id`, `provider`, `model`, `model_version`, `collected_at`, `prompt_sha256`, `raw_response_uri`, `task_set_sha256`, and `answers`
 - `baseline`: `system`, `version`, `method`, `evaluated_by`, `evaluated_at`, task-level `task_results` (one boolean result per task), consistent `correct`/`total` aggregates, `evidence_uri`, `protocol_version`, and `task_set_sha256`
 
-Each answer is `{"id":"M2-001","source":"<complete Shera source>"}`. IDs must match the task set exactly: missing, duplicate, and extra answers are invalid.
+Each answer is `{"id":"M2-001","source":"<complete Shera source>"}`. IDs must match the task set exactly: missing, duplicate, and extra answers are invalid. For a refusal, malformed response, or response with no extractable Shera source, record `"source": ""`; the scorer marks that task incorrect while retaining it in the denominator. Never omit a failed task.
 
 ## Reproduction
 
@@ -63,6 +63,6 @@ Generate the model-neutral prompt packet from the checked-in task set and exact 
 python -m bench.sheraBench.collect_v2 --output m2-v2-collection-packet.json
 ```
 
-The packet records the v2 task-set digest and SHA-256 of the exact prompt-template bytes. Submit each task prompt in a separate fresh session to each participating provider, using identical prompt text. Do not show one model another model's answer. Preserve complete raw responses (including refusals, malformed output, and failures), provider/model/version, timezone-aware collection timestamp, and a stable raw-response archive URI.
+The packet records the v2 task-set digest, SHA-256 of the exact prompt-template bytes, and a separate `prompt_sha256` for each fully rendered prompt. The per-task digest is computed from the exact UTF-8 prompt bytes to submit to the provider; use that value in the corresponding submission record only if those bytes are sent unchanged. Submit each task prompt in a separate fresh session to each participating provider, using identical prompt text. Do not show one model another model's answer. Preserve complete raw responses (including refusals, malformed output, and failures), provider/model/version, timezone-aware collection timestamp, and a stable raw-response archive URI. If no usable Shera source can be extracted from a response, record an answer with an empty `source` string so the failed task remains in the denominator.
 
-The packet is only a prompt-generation artifact. It contains no model submissions or baseline and cannot make M2 measured or PASS. Use the emitted template digest as each submission's `prompt_sha256` only if the exact template is what the provider received without edits. If prompts are modified or wrapped by a provider-specific harness, hash and archive the exact submitted prompt instead.
+The packet is only a prompt-generation artifact. It contains no model submissions or baseline and cannot make M2 measured or PASS. Use the per-task rendered `prompt_sha256` as the submission record digest. If a prompt is modified or wrapped by a provider-specific harness, hash and archive the exact final bytes actually submitted instead; do not substitute the template digest.
