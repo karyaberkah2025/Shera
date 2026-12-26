@@ -1,9 +1,8 @@
-"""Import authentic SheraBench M2 v2 responses into an auditable evidence bundle.
+"""Import authentic SheraBench M2 v2 responses into an auditable evidence record.
 
-Input is an operator-prepared JSON manifest. This tool preserves every raw
-response as UTF-8 bytes, validates canonical prompt provenance and the measured
-baseline, then emits the exact bundle consumed by score_v2. It never contacts
-providers, invents responses, or uploads evidence.
+The importer preserves raw response bytes and validates canonical prompt
+provenance. A real baseline is optional during collection; scoring remains
+blocked until a measured, same-task-set baseline is attached.
 """
 from __future__ import annotations
 
@@ -30,7 +29,6 @@ def _read_manifest(path: Path) -> dict:
 def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
     if manifest.get("protocol_version") != score_v2.PROTOCOL_VERSION:
         raise ValueError("input protocol_version must be sherabench-m2-v2")
-
     packet = collect_v2.build_packet()
     if manifest.get("task_set_sha256") != packet["task_set_sha256"]:
         raise ValueError("input task_set_sha256 does not match checked-in tasks-v2.json")
@@ -83,8 +81,7 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
                 "raw_response": raw,
                 "source": source,
             }
-        expected_ids = set(prompts)
-        if set(answers_by_id) != expected_ids:
+        if set(answers_by_id) != set(prompts):
             raise ValueError(f"{provider} must cover every canonical task exactly once")
 
         answers = []
@@ -123,40 +120,45 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
     if seen_providers != set(PROVIDER_ORDER):
         raise ValueError("input must include exactly one submission from each provider family")
 
-    bundle = {
+    collection = {
         "protocol_version": score_v2.PROTOCOL_VERSION,
         "task_set_sha256": packet["task_set_sha256"],
         "submissions": submissions,
-        "baseline": manifest.get("baseline"),
     }
-    # Validate the final scoring bundle before publishing it.
-    score_v2.validate_bundle(bundle)
+    baseline = manifest.get("baseline")
+    if baseline is not None:
+        result = {**collection, "baseline": baseline}
+        score_v2.validate_bundle(result)
+    else:
+        result = {**collection, "status": "COLLECTED_PENDING_BASELINE"}
+
     archive_index["files"].sort(key=lambda x: (x["provider"], x["task_id"]))
-    return bundle, archive_index
+    return result, archive_index
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", type=Path, help="JSON manifest containing authentic responses and measured baseline")
-    parser.add_argument("--output", type=Path, default=Path("m2-v2-evidence-bundle.json"))
+    parser.add_argument("manifest", type=Path, help="JSON manifest containing authentic model responses")
+    parser.add_argument("--output", type=Path, default=Path("m2-v2-evidence-record.json"))
     parser.add_argument("--archive-dir", type=Path, default=None)
     args = parser.parse_args()
 
     archive_dir = args.archive_dir or args.output.with_suffix(".raw")
     manifest = _read_manifest(args.manifest)
-    bundle, archive_index = build_evidence(manifest, archive_dir)
+    record, archive_index = build_evidence(manifest, archive_dir)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     index_path = archive_dir / "archive-index.json"
-    index_path.write_text(json.dumps(archive_index, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    index_path.write_text(json.dumps(archive_index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    status = "VALIDATED_FOR_SCORING" if "baseline" in record else "COLLECTED_PENDING_BASELINE"
     print(json.dumps({
-        "status": "VALIDATED_FOR_SCORING",
-        "bundle": str(args.output),
+        "status": status,
+        "record": str(args.output),
         "raw_archive_dir": str(archive_dir),
         "archive_index": str(index_path),
-        "model_submissions": len(bundle["submissions"]),
+        "model_submissions": len(record["submissions"]),
         "task_responses": len(archive_index["files"]),
-        "baseline": "validated" if "baseline" in bundle else "not supplied; scoring is blocked",
+        "baseline": "validated" if "baseline" in record else "not supplied; scoring is blocked",
         "note": "No provider authentication or evidence upload is performed by this tool.",
     }, indent=2))
     return 0
