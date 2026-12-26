@@ -192,7 +192,10 @@ class Interpreter:
             elif s.kind=="assumed": continue
             elif s.kind=="loop":
                 while self.eval_expr(s.expr,env,types,"Bool"):
-                    self.exec_block(s.body,env,types)
+                    nested=dict(env); nested_types=dict(types)
+                    self.exec_block(s.body,nested,nested_types)
+                    for name in env:
+                        if name in nested: env[name]=nested[name]
             elif s.kind=="iter":
                 collection_type=self.expr_type(s.expr,types)
                 item_type=collection_type[5:-1] if collection_type.startswith("List<") else "Unknown"
