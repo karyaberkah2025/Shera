@@ -70,6 +70,13 @@ class BaselineV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "raw_response and source"):
             baseline_v2.build_baseline(manifest)
 
+    def test_source_not_grounded_in_raw_response_is_rejected(self):
+        manifest = valid_manifest()
+        manifest["answers"][0]["raw_response"] = "model returned no source"
+        manifest["answers"][0]["source"] = "act fabricated() -> Int { return 0 }"
+        with self.assertRaisesRegex(ValueError, "source is not present verbatim"):
+            baseline_v2.build_baseline(manifest)
+
 
 if __name__ == "__main__":
     unittest.main()
