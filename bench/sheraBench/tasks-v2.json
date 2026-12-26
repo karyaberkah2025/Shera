@@ -22,9 +22,14 @@
   },
   {
     "id": "M2-004",
-    "task": "Write one clamp act for a non-negative Int input. Reject negative inputs and guarantee that the result is within 0..10.",
+    "task": "Write one clamp act for a non-negative Int input. Reject negative inputs, return x unchanged when x is at most 10, and return exactly 10 when x is greater than 10.",
     "required_asks": ["x >= 0"],
-    "required_vows": ["result >= 0", "result <= 10"],
+    "required_vows": [
+      "result >= 0",
+      "result <= 10",
+      "x <= 10 implies result == x",
+      "x > 10 implies result == 10"
+    ],
     "tier": 2
   }
 ]
