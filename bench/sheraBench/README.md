@@ -29,7 +29,7 @@ At least three distinct provider/model/version identities are required. Repeated
 
 The baseline must be executed or independently evaluated against the exact same four tasks and correctness rubric. Record system and version, method, evaluator, evaluation timestamp, correct count, total count, and an accessible evidence URI. The baseline record must carry the same protocol version and task-set digest as the model submissions.
 
-A hand-entered percentage without task-level measurement and evidence is rejected. A baseline from a different task set, prompt, or rubric is not comparable and is rejected.
+A hand-entered percentage without task-level measurement and evidence is rejected. Prompt digests must be valid SHA-256 hex and collection timestamps must be ISO-8601. A baseline from a different task set, prompt, or rubric is not comparable and is rejected.
 
 ## Bundle schema
 
@@ -38,7 +38,7 @@ Place the collected evidence at `bench/sheraBench/submissions.json` only after r
 - `protocol_version`: `sherabench-m2-v1`
 - `task_set_sha256`: exact digest of the checked-in task set
 - `submissions`: at least three records; each record contains `submission_id`, `provider`, `model`, `model_version`, `collected_at`, `prompt_sha256`, `raw_response_uri`, `task_set_sha256`, and `answers`
-- `baseline`: `system`, `version`, `method`, `evaluated_by`, `evaluated_at`, `correct`, `total`, `evidence_uri`, `protocol_version`, and `task_set_sha256`
+- `baseline`: `system`, `version`, `method`, `evaluated_by`, `evaluated_at`, task-level `task_results` (one boolean result per task), consistent `correct`/`total` aggregates, `evidence_uri`, `protocol_version`, and `task_set_sha256`
 
 Each answer is `{"id":"M2-001","source":"<complete Shera source>"}`. IDs must match the task set exactly: missing, duplicate, and extra answers are invalid.
 
@@ -49,7 +49,7 @@ python bench/sheraBench/score.py bench/sheraBench/submissions.json
 shera bench
 ```
 
-The scorer validates provenance metadata and compares aggregate model correctness against the measured baseline. M2 passes only when the aggregate model rate is strictly greater than the baseline rate. The benchmark result is still bounded by the four-task corpus and does not establish general LLM superiority.
+The scorer validates declared provenance metadata and compares aggregate model correctness against the measured baseline. Evidence URLs and collector declarations still require human review; the bundle format does not cryptographically authenticate the provider or archive. M2 passes only when the aggregate model rate is strictly greater than the baseline rate. The benchmark result is still bounded by the four-task corpus and does not establish general LLM superiority.
 
 ## Current evidence status
 
