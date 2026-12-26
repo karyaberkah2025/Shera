@@ -101,6 +101,22 @@ class M2V2EvidenceImporterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "raw_response and source"):
                 import_v2.build_evidence(manifest, Path(temp) / "raw")
 
+    def test_timezone_naive_timestamp_is_rejected_even_before_baseline(self):
+        manifest = valid_manifest()
+        del manifest["baseline"]
+        manifest["submissions"][0]["collected_at"] = "2026-12-26T10:00:00"
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "explicit UTC offset"):
+                import_v2.build_evidence(manifest, Path(temp) / "raw")
+
+    def test_missing_archive_uri_is_rejected_even_before_baseline(self):
+        manifest = valid_manifest()
+        del manifest["baseline"]
+        manifest["submissions"][0]["raw_response_uri"] = "file:///tmp/raw.zip"
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "http(s) archive URL"):
+                import_v2.build_evidence(manifest, Path(temp) / "raw")
+
     def test_wrong_task_set_digest_is_rejected(self):
         manifest = valid_manifest()
         manifest["task_set_sha256"] = "f" * 64
