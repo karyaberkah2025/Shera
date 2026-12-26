@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 
 from src.parser.parser import parse
-from src.cache.essence import program_context_hash
+from src.cache.essence import act_context_hash
 from src.cli.main import verify_with_cache
 from src.cache.proof_cache import ProofCache
 from src.ledger.ledger import Ledger
@@ -26,26 +26,26 @@ class G3ProgramContextTests(unittest.TestCase):
     def test_source_locations_do_not_change_context_fingerprint(self):
         first=parse(BASE)
         shifted=parse("\n\n"+BASE)
-        self.assertEqual(program_context_hash(first),program_context_hash(shifted))
+        self.assertEqual(act_context_hash(first,first.acts[0]),act_context_hash(shifted,shifted.acts[0]))
 
     def test_realm_changes_context_fingerprint(self):
         first=parse(BASE)
         second=parse(BASE.replace("research.alpha","research.beta"))
-        self.assertNotEqual(program_context_hash(first),program_context_hash(second))
+        self.assertNotEqual(act_context_hash(first,first.acts[0]),act_context_hash(second,second.acts[0]))
 
     def test_seal_value_changes_context_fingerprint(self):
         first=parse(BASE)
         second=parse(BASE.replace("= 10","= 11"))
-        self.assertNotEqual(program_context_hash(first),program_context_hash(second))
+        self.assertNotEqual(act_context_hash(first,first.acts[0]),act_context_hash(second,second.acts[0]))
 
     def test_import_changes_context_fingerprint(self):
         first=parse(BASE)
         second=parse(BASE.replace("realm research.alpha","realm research.alpha\nbring std.math"))
-        self.assertNotEqual(program_context_hash(first),program_context_hash(second))
+        self.assertNotEqual(act_context_hash(first,first.acts[0]),act_context_hash(second,second.acts[0]))
 
     def test_alpha_renaming_preserves_context_fingerprint(self):
         renamed=BASE.replace("identity","renamed").replace("[x ~ Int]","[y ~ Int]").replace("result == x","result == y").replace("give x","give y")
-        self.assertEqual(program_context_hash(parse(BASE)),program_context_hash(parse(renamed)))
+        self.assertEqual(act_context_hash(parse(BASE),parse(BASE).acts[0]),act_context_hash(parse(renamed),parse(renamed).acts[0]))
 
     def test_alpha_renaming_reuses_cache_within_same_realm(self):
         import tempfile
@@ -56,6 +56,19 @@ class G3ProgramContextTests(unittest.TestCase):
             reports,hits=verify_with_cache(parse(renamed),2,cache)
         self.assertEqual(hits,1)
         self.assertEqual(reports[0]["act"],"renamed")
+
+    def test_unrelated_act_edit_does_not_invalidate_this_act(self):
+        extended=BASE+"""
+act unrelated [n ~ Int] give Int
+    pact
+        vow result == n
+{
+    give n
+}
+"""
+        first=parse(BASE)
+        second=parse(extended)
+        self.assertEqual(act_context_hash(first,first.acts[0]),act_context_hash(second,second.acts[0]))
 
     def test_proof_cache_key_is_scoped_to_program_context(self):
         class HitCache:
