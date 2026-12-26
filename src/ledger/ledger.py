@@ -36,7 +36,7 @@ def _expr_text(e):
 
 class Ledger:
     SCHEMA_VERSION=2
-    def __init__(self,path=".shera/ledger.json",project="shera",spec_version="0.1.0"):
+    def __init__(self,path=".shera/ledger.json",project="shera",spec_version="0.1.1"):
         self.path=Path(path); self.project=project; self.spec_version=spec_version
 
     @staticmethod
