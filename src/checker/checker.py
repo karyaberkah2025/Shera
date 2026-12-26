@@ -169,7 +169,9 @@ class Checker:
                     self._bond_check_reads(stmt.expr, live, types, act)
                 elif stmt.kind == "match":
                     self._bond_check_reads(stmt.expr, live, types, act)
-                    exhaustive = any(pat == "_" for pat, _ in stmt.arms)
+                    patterns = [pat for pat, _ in stmt.arms]
+                    bool_cases = {pat.value for pat in patterns if isinstance(pat, Expr) and pat.kind == "bool"}
+                    exhaustive = any(pat == "_" for pat in patterns) or bool_cases == {True, False}
                     for _, arm in stmt.arms:
                         if isinstance(arm, list): next_paths.extend(self._bond_analyze_block(arm, [set(live)], dict(types), act, report))
                         elif isinstance(arm, Expr): self._bond_check_reads(arm, live, types, act); next_paths.append(set(live))

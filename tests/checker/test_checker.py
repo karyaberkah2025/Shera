@@ -100,14 +100,32 @@ act owner [h ~ Handle] give Int {
 bond Handle { path ~ Text, }
 act close [h ~ Handle] give Int { give 0 }
 act owner [h ~ Handle, flag ~ Bool] give Int {
-    flow flag {
-        true -> { close[h] }
-        false -> { give 0 }
-    }
+    flow flag
+        | true -> { close[h] }
+        | false -> { give 0 }
     give 0
 }
 """)
         self.assertTrue(check(p).errors)
+    def test_bond_must_be_consumed_on_each_boolean_branch(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act close [h ~ Handle] give Int { give 0 }
+act owner [h ~ Handle, flag ~ Bool] give Int {
+    flow flag
+        | true -> { close[h] }
+        | false -> { close[h] }
+    give 0
+}
+""")
+        self.assertEqual(check(p).errors, [])
+
+    def test_bond_can_be_returned_to_caller(self):
+        p = parse("""realm x
+bond Handle { path ~ Text, }
+act relay [h ~ Handle] give Handle { give h }
+""")
+        self.assertEqual(check(p).errors, [])
     def test_type_mismatch_rejected(self):
         p=parse('realm x\nact f [x ~ Int] give Bool { give x }')
         self.assertTrue(any('give expected Bool' in e for e in check(p).errors))
