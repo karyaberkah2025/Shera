@@ -30,6 +30,7 @@ class Param:
 class Bound:
     name: str
     expr: Expr
+    op: str = "="
 
 @dataclass
 class Stmt:
