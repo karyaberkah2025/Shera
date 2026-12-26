@@ -1,6 +1,0 @@
-realm std.option
-
-shape MaybeInt {
-    None,
-    Some[value ~ Int],
-}
