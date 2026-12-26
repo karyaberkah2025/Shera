@@ -14,6 +14,7 @@ TASKS = json.loads(TASK_PATH.read_text(encoding="utf-8"))
 PROTOCOL_VERSION = "sherabench-m2-v2"
 TEMPLATE_PATH = Path(__file__).with_name("prompt_template_v2.txt")
 EXPECTED_MODEL_COUNT = 5
+EXPECTED_PROVIDER_FAMILIES = {"xai", "deepseek", "alibaba", "anthropic", "google"}
 
 
 def task_set_sha256():
@@ -37,6 +38,12 @@ def validate_bundle(bundle):
     expected_prompt_digests = {
         item["task_id"]: item["prompt_sha256"] for item in packet["prompts"]
     }
+    observed_providers = {submission["provider"].strip().casefold() for submission in submissions}
+    if observed_providers != EXPECTED_PROVIDER_FAMILIES:
+        raise ValueError(
+            "M2 v2 requires one submission from each provider family: "
+            + ", ".join(sorted(EXPECTED_PROVIDER_FAMILIES))
+        )
     for submission in submissions:
         if submission["prompt_sha256"] != template_digest:
             raise ValueError("submission prompt_sha256 must match the checked-in v2 prompt template")
