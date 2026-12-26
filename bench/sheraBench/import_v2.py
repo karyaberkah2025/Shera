@@ -28,6 +28,14 @@ def _read_manifest(path: Path) -> dict:
     return value
 
 
+def _validate_source_grounding(provider: str, task_id: str, raw: str, source: str) -> None:
+    """Reject scored source that cannot be found verbatim in its preserved raw response."""
+    if source and source not in raw:
+        raise ValueError(
+            f"{provider}/{task_id} source is not present verbatim in raw_response"
+        )
+
+
 def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
     if manifest.get("protocol_version") != score_v2.PROTOCOL_VERSION:
         raise ValueError("input protocol_version must be sherabench-m2-v2")
@@ -49,6 +57,7 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
         "prompt_template_sha256": packet["prompt_template_sha256"],
         "files": [],
     }
+    raw_files = []
     seen_providers = set()
     seen_submission_ids = set()
     seen_model_identities = set()
@@ -119,6 +128,7 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
             source = answer.get("source")
             if not isinstance(raw, str) or not isinstance(source, str):
                 raise ValueError(f"{provider}/{task_id} requires string raw_response and source fields")
+            _validate_source_grounding(provider, task_id, raw, source)
             answers_by_id[task_id] = {
                 "id": task_id,
                 "prompt_sha256": answer["prompt_sha256"],
@@ -135,9 +145,7 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
             answer = answers_by_id[task_id]
             raw_bytes = answer["raw_response"].encode("utf-8")
             relative = Path(provider) / f"{task_id}.txt"
-            destination = archive_dir / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(raw_bytes)
+            raw_files.append((relative, raw_bytes))
             archive_index["files"].append({
                 "provider": provider,
                 "task_id": task_id,
@@ -181,6 +189,13 @@ def build_evidence(manifest: dict, archive_dir: Path) -> tuple[dict, dict]:
         score_v2.validate_bundle(result)
     else:
         result = {**collection, "status": "COLLECTED_PENDING_BASELINE"}
+
+    # Write raw files only after the entire manifest has passed validation. This
+    # prevents a rejected late submission from leaving a misleading partial archive.
+    for relative, raw_bytes in raw_files:
+        destination = archive_dir / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(raw_bytes)
 
     archive_index["files"].sort(key=lambda x: (x["provider"], x["task_id"]))
     return result, archive_index
