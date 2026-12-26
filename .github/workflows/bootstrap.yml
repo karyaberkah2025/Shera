@@ -55,10 +55,15 @@ jobs:
           print(f"verified {len(chunks)} chunks; extracted {len(members)} archive entries")
           PY
           rm -rf .bootstrap
-          rm -f .github/workflows/bootstrap.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          # GitHub Actions token cannot write workflow files; publish source first.
+          git reset -- .github/workflows/ci.yml
+          if git diff --cached --name-only | grep -q '^\.github/workflows/'; then
+            echo 'Refusing to push workflow-file changes with the Actions token.' >&2
+            exit 1
+          fi
           git commit -m "feat(core): bootstrap Shera v0.1 implementation [gate G1]" \
             -m "G1 remains BLOCKED: Bab 6 omits the required bond declaration, assignment statement, and steps <= bound form. Later-stage metrics remain diagnostic; no grammar expansion was made."
           git push origin "HEAD:${GITHUB_REF_NAME}"
