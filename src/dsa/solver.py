@@ -274,9 +274,21 @@ def str_expr(e):
     if e.kind=="ite": return f"flow {str_expr(e.children[0])} then {str_expr(e.children[1])} else {str_expr(e.children[2])}"
     return e.kind
 
-def verify_act(program,act,tier=2,essence=None):
+def verify_act(program,act,tier=2,essence=None,_validated=False):
     start=time.perf_counter()
     try:
+        # Public DSA entry point: never let SMT prove a program that the Shera
+        # type system rejects. Callers that validate a whole program once may
+        # pass _validated=True to avoid repeating the check for every act.
+        if not _validated:
+            from src.checker.checker import check
+            validation=check(program)
+            if validation.errors:
+                report=VerificationReport("UNKNOWN",act.name,program.realm,tier,
+                    explanation="type-check failed before DSA: "+"; ".join(validation.errors),
+                    essence=essence,solver="checker-gate")
+                report.elapsed_ms=round((time.perf_counter()-start)*1000)
+                return report
         if essence is None:
             from src.cache.essence import essence_hash
             essence=essence_hash(act,{s.name:s for s in program.seals})
@@ -295,4 +307,10 @@ def verify_act(program,act,tier=2,essence=None):
     return report
 
 def verify_program(program,tier=2,essences=None):
-    return [verify_act(program,a,tier,(essences or {}).get(a.name)) for a in program.acts]
+    from src.checker.checker import check
+    validation=check(program)
+    if validation.errors:
+        return [VerificationReport("UNKNOWN",a.name,program.realm,tier,
+            explanation="type-check failed before DSA: "+"; ".join(validation.errors),
+            essence=(essences or {}).get(a.name),solver="checker-gate") for a in program.acts]
+    return [verify_act(program,a,tier,(essences or {}).get(a.name),_validated=True) for a in program.acts]
