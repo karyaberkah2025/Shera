@@ -63,7 +63,7 @@ act leak [h ~ Handle] give Int {
     def test_bond_transfer_to_act_consumes_source(self):
         p = parse("""realm x
 bond Handle { path ~ Text, }
-act close [h ~ Handle] give Int { give 0 }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
 act owner [h ~ Handle] give Int {
     close[h]
     give 0

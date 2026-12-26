@@ -113,6 +113,9 @@ class Checker:
                     t=self.infer(q.expr,local)
                     if t and t!="Bool": self.error(f"{act}: proof assertion must be Bool")
     def check_bond_ownership(self, act):
+        # A foreign act is an explicit ownership boundary: bond inputs leave Shera here.
+        if act.foreign:
+            return
         bond_types = set(self.bonds)
         local_types = {p.name: str(p.type) for p in act.params}
         live = {p.name for p in act.params if str(p.type) in bond_types}
