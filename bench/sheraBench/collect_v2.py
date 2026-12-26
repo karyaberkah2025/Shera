@@ -48,7 +48,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("m2-v2-collection-packet.json"))
     args = parser.parse_args()
     packet = build_packet()
-    args.output.write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({
         "output": str(args.output),
         "protocol_version": packet["protocol_version"],
