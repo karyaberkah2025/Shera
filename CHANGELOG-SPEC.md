@@ -17,3 +17,12 @@ No specification version change has been made. `SHERA-SPEC-v0.1.0` remains the c
 - DSA returns `UNKNOWN` for bodies containing statements outside its single-direct-`give` encoding; it no longer skips preceding `hold` statements and risks certifying a body it did not model.
 - The checker requires a wildcard arm before a match with block-returning arms can establish total return coverage; a partial match no longer satisfies the one-return-on-all-paths rule.
 - Packaged `bench*` modules so the installed `shera bench` console entry point can import the SheraBench scorer outside an in-tree Python invocation.
+
+
+## 2026-12-26 — SHERA v0.1.1: revisi kontrak grammar
+
+- Menerbitkan `spec/SHERA-SPEC-v0.1.1.md` sebagai kontrak kanonik baru; v0.1.0 dipertahankan tanpa perubahan sebagai rekaman historis.
+- Menambahkan `bond_decl` ke `top_decl` dan menetapkan aturan linear: konsumsi tepat sekali, move melalui argumen/return, serta larangan alias/use-after-move/leak pada jalur keluar.
+- Menambahkan `assign_stmt`; hanya binding local yang dideklarasikan oleh `hold` mutable. Parameter, seal, dan binding lain immutable. Assignment wajib mempertahankan tipe.
+- Memperluas operator proof/budget bounds menjadi `=`, `<`, `<=`, `>`, `>=` dan menetapkan disambiguasi block opener pada posisi flow statement.
+- Perubahan dokumen mengotorisasi implementasi parser/checker/interpreter; **tidak** menyatakan fitur runtime sudah selesai atau G1 sudah lulus.

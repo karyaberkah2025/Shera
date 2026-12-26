@@ -3,8 +3,9 @@ realm_decl     ::= "realm" dotted_name ;
 bring_decl     ::= "bring" dotted_name [ "." "{" ident ("," ident)* "}" ] ;
 dotted_name    ::= ident ("." ident)* ;
 
-top_decl       ::= form_decl | shape_decl | seal_decl | act_decl ;
+top_decl       ::= form_decl | shape_decl | bond_decl | seal_decl | act_decl ;
 form_decl      ::= "form" ident "{" [ field ("," field)* [","] ] "}" ;
+bond_decl      ::= "bond" ident "{" [ field ("," field)* [","] ] "}" ;
 field          ::= ident "~" type ;
 shape_decl     ::= "shape" ident "{" [ variant ("," variant)* [","] ] "}" ;
 variant        ::= ident [ "[" field ("," field)* "]" ] ;
@@ -19,14 +20,16 @@ contract_line  ::= ("ask" | "vow") expr ;
 touch_clause   ::= "touch" "[" [ effect ("," effect)* ] "]" ;
 effect         ::= ident [ "<" type ">" ] ;
 proof_bounds   ::= "proof" "bounds" "{" bound ("," bound)* "}" ;
-budget_bounds ::= "budget" "bounds" "{" bound ("," bound)* "}" ;
-bound          ::= ident "=" expr ;
+budget_bounds  ::= "budget" "bounds" "{" bound ("," bound)* "}" ;
+bound          ::= ident bound_op expr ;
+bound_op       ::= "=" | "<=" | ">=" | "<" | ">" ;
 foreign_mark   ::= "foreign" text_literal ;
 assumed_stmt   ::= "assumed" text_literal ;
 
 block          ::= "{" stmt* "}" ;
-stmt           ::= hold_stmt | give_stmt | flow_stmt | proof_stmt | assumed_stmt | expr_stmt ;
+stmt           ::= hold_stmt | assign_stmt | give_stmt | flow_stmt | proof_stmt | assumed_stmt | expr_stmt ;
 hold_stmt      ::= "hold" ident [ "~" type ] "=" expr ;
+assign_stmt    ::= ident "=" expr ;
 give_stmt      ::= "give" expr ;
 expr_stmt      ::= expr ;
 proof_stmt     ::= "proof" "{" ("assert" expr)* "}" ;
@@ -59,3 +62,7 @@ field_init     ::= ident "=" expr ;
 type           ::= "Bool" | "Int" | "Int8" | "Int16" | "Int32" | "Int64" | "Text"
                  | "List" "<" type ">" | "Option" "<" type ">"
                  | "Result" "<" type "," type ">" | ident ;
+
+(* In statement position after FLOW, the first brace after the condition opens
+   the flow block; it is not a form literal. Form literals remain valid in
+   ordinary expression position. *)

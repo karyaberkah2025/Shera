@@ -73,3 +73,10 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 - GitHub Actions run #7 (`51922670635`) mengeksekusi **44 tests**; seluruh test lulus dalam 1.415 detik. `compileall`, parse/check semua contoh, positive/negative DSA golden cases, interpreter/SGR/mutation/ledger/build, dan benchmark harness juga selesai sukses.
 - Regression coverage baru yang lulus Runner: Int8 unary negation pada solver bit-vector, wrapping Int8 di ekspresi antara, wrapping unary negation Int8, serta kelanjutan act setelah expression arm pada match.
 - Langkah `Enforce truthful release gate` tetap gagal secara disengaja dan benar: G1 `BLOCKED`, G4 `INCOMPLETE`, M2 `NOT_RUN`, keseluruhan `gate_status=BLOCKED`. Run ini bukan release PASS.
+
+
+## Revisi kontrak SHERA v0.1.1 — 26 Desember 2026
+
+- Kontrak v0.1.1 diterbitkan di `spec/SHERA-SPEC-v0.1.1.md`; dokumen v0.1.0 dipertahankan sebagai sejarah dan tidak ditimpa.
+- G1 grammar-level authorization: bond declaration, assignment statement, comparison operators for bounds, and flow-statement brace disambiguation are now specified.
+- **Implementation status remains INCOMPLETE.** Parser, checker, interpreter, DSA/bounds handling, acceptance fixtures, SheraBench expansion, CLI acceptance orchestration, and CI integration still require code changes and local verification. This spec revision alone does not clear G1/G4 and does not change M2 from NOT_RUN.
