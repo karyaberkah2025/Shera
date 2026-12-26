@@ -72,3 +72,8 @@
 - Reject incomplete or non-comparable evidence; M2 passes only when aggregate independently collected model submissions strictly outperform the measured comparator.
 - Added eight G4 protocol tests, a dedicated CI acceptance step, and collection/reproduction documentation.
 - No model submissions or baseline results were fabricated. Until independent collection is performed, M2 remains NOT_RUN, G4 remains INCOMPLETE, and release remains BLOCKED.
+
+### Runner evidence — G4 protocol
+
+- GitHub Actions #58 (51963676345) on head 0d901b67a49316a84e1d6a369851ead8ff68b55b: SUCCESS; 86 full-suite tests and 11 G4-specific tests passed; all CI stages and artifact upload succeeded.
+- M2 remains NOT_RUN because no independently collected model submissions or measured comparator were supplied. G4 remains INCOMPLETE and release remains BLOCKED.
