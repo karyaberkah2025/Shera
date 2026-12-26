@@ -6,7 +6,7 @@ baseline evidence and must never be reported as an M2 measurement.
 import copy
 import unittest
 
-from bench.sheraBench import score_v2
+from bench.sheraBench import score as v1_score\nfrom bench.sheraBench import score_v2
 
 DIGEST = score_v2.task_set_sha256()
 TASK_IDS = ["M2-001", "M2-002", "M2-003", "M2-004"]
@@ -57,6 +57,37 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
         submissions, baseline = score_v2.validate_bundle(valid_bundle())
         self.assertEqual(len(submissions), 3)
         self.assertEqual(baseline["total"], 4)
+
+    def test_v1_protocol_keeps_legacy_partial_answer_bundle_compatibility(self):
+        legacy = {
+            "protocol_version": v1_score.PROTOCOL_VERSION,
+            "task_set_sha256": v1_score.task_set_sha256(),
+            "submissions": [{
+                "submission_id": f"legacy-{index}",
+                "provider": f"legacy-provider-{index}",
+                "model": f"legacy-model-{index}",
+                "model_version": "1.0",
+                "collected_at": "2026-12-26T10:00:00Z",
+                "prompt_sha256": "b" * 64,
+                "raw_response_uri": f"https://evidence.example/legacy-{index}.json",
+                "task_set_sha256": v1_score.task_set_sha256(),
+                "answers": [],
+            } for index in range(3)],
+            "baseline": {
+                "system": "legacy baseline", "version": "1.0",
+                "method": "legacy compatibility test", "evaluated_by": "test",
+                "evaluated_at": "2026-12-26T10:00:00Z",
+                "evidence_uri": "https://evidence.example/legacy-baseline.json",
+                "protocol_version": v1_score.PROTOCOL_VERSION,
+                "task_set_sha256": v1_score.task_set_sha256(),
+                "task_results": [
+                    {"id": task["id"], "correct": False} for task in v1_score.TASKS
+                ],
+                "correct": 0, "total": len(v1_score.TASKS),
+            },
+        }
+        submissions, _ = v1_score.validate_bundle(legacy)
+        self.assertEqual(len(submissions), 3)
 
     def test_non_object_root_is_rejected_with_value_error(self):
         self.assert_invalid([], "bundle must be an object")
