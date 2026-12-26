@@ -38,7 +38,7 @@ def conjuncts(expr):
         return conjuncts(expr.children[0])+conjuncts(expr.children[1])
     return [canonical(expr)]
 
-def score_submission(submission):
+def score_submission(submission, require_complete=True):
     from src.parser.parser import parse
     from src.checker.checker import check
     from src.dsa.solver import verify_program
@@ -48,12 +48,14 @@ def score_submission(submission):
     if len(answer_ids)!=len(answers): raise ValueError("each answer must be an object")
     if len(answer_ids)!=len(set(answer_ids)): raise ValueError("duplicate task answer IDs")
     expected_ids={t["id"] for t in TASKS}
-    if set(answer_ids)!=expected_ids:
-        raise ValueError(f"answer IDs must exactly match task set; missing={sorted(expected_ids-set(answer_ids))}, extra={sorted(set(answer_ids)-expected_ids)}")
+    extra=set(answer_ids)-expected_ids
+    missing=expected_ids-set(answer_ids)
+    if extra or (require_complete and missing):
+        raise ValueError(f"answer IDs must match task set; missing={sorted(missing)}, extra={sorted(extra)}")
     by_id={x["id"]:x for x in answers}
     rows=[]
     for task in TASKS:
-        answer=by_id[task["id"]]
+        answer=by_id.get(task["id"],{})
         row={"id":task["id"],"correct":False,"missing":[],"parse":"NOT_RUN","typecheck":"NOT_RUN","verdict":"NOT_RUN"}
         source=answer.get("source")
         if not isinstance(source,str) or not source.strip():
@@ -82,7 +84,7 @@ def score_submission(submission):
 
 def score(submission):
     """Backward-compatible single-submission scorer; never establishes M2/G4."""
-    result=score_submission(submission)
+    result=score_submission(submission,require_complete=False)
     return {**result,"baseline_rate":None,"above_baseline":None}
 
 def validate_bundle(bundle):
