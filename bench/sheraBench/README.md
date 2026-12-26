@@ -80,8 +80,10 @@ After collecting the four canonical prompts in separate fresh sessions for each 
 
 - `protocol_version`, `task_set_sha256`, and `prompt_template_sha256` copied from the generated collection packet;
 - exactly five `submissions`, one each for `xai`, `deepseek`, `alibaba`, `anthropic`, and `google`;
-- for each submission: `submission_id`, exact `model`, `model_version`, timezone-aware `collected_at`, and (once externally archived) a stable `raw_response_uri`;
-- exactly four `answers` per submission. Each answer has `id`, canonical rendered `prompt_sha256`, the complete unmodified `raw_response`, and `source` containing the extracted Shera program. Use an empty `source` for refusal, malformed output, or no extractable program; never omit the task.
+- for each submission: `submission_id`, exact `model`, `model_version`, timezone-aware submission-level `collected_at`, and (once externally archived) a stable `raw_response_uri`;
+- exactly four `answers` per submission. Each answer has `id`, canonical rendered `prompt_sha256`, a distinct `session_id`, timezone-aware task-level `collected_at`, the complete unmodified `raw_response`, and `source` containing the extracted Shera program.
+
+Each task-level `session_id` must be unique within its provider submission. The task-level timestamp records when that individual fresh-session response was collected; the submission-level timestamp remains the provider collection envelope timestamp. The importer copies both task-level provenance fields into the evidence record and raw archive index. These declarations improve auditability but do not cryptographically authenticate the provider or prove session isolation. Use an empty `source` for refusal, malformed output, or no extractable program; never omit the task.
 
 The importer preserves each raw response as a UTF-8 file under a provider/task directory and writes an `archive-index.json` containing byte counts and SHA-256 digests. It also emits the scoring record:
 

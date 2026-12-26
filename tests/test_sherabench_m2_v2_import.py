@@ -26,6 +26,8 @@ def valid_manifest():
                 {
                     "id": task_id,
                     "prompt_sha256": prompts[task_id]["prompt_sha256"],
+                    "session_id": f"session-{provider}-{task_id}",
+                    "collected_at": f"2026-12-26T10:{task_ids.index(task_id):02d}:00+00:00",
                     "raw_response": f"raw response {provider} {task_id}\n",
                     "source": "",
                 }
@@ -71,7 +73,27 @@ class M2V2EvidenceImporterTests(unittest.TestCase):
             self.assertEqual(saved.read_bytes(), first["raw_response"].encode("utf-8"))
             record = next(x for x in index["files"] if x["provider"] == "xai" and x["task_id"] == first["id"])
             self.assertEqual(record["sha256"], hashlib.sha256(saved.read_bytes()).hexdigest())
+            self.assertEqual(record["session_id"], first["session_id"])
+            self.assertEqual(record["collected_at"], first["collected_at"])
+            imported_answer = bundle["submissions"][0]["answers"][0]
+            self.assertEqual(imported_answer["session_id"], first["session_id"])
+            self.assertEqual(imported_answer["collected_at"], first["collected_at"])
             score_v2.validate_bundle(bundle)
+
+    def test_duplicate_task_session_is_rejected(self):
+        manifest = valid_manifest()
+        answers = manifest["submissions"][0]["answers"]
+        answers[1]["session_id"] = answers[0]["session_id"]
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "task sessions must be distinct"):
+                import_v2.build_evidence(manifest, Path(temp) / "raw")
+
+    def test_timezone_naive_task_timestamp_is_rejected(self):
+        manifest = valid_manifest()
+        manifest["submissions"][0]["answers"][0]["collected_at"] = "2026-12-26T10:00:00"
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "explicit UTC offset"):
+                import_v2.build_evidence(manifest, Path(temp) / "raw")
 
     def test_wrong_canonical_prompt_hash_is_rejected(self):
         manifest = valid_manifest()
