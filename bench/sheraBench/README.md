@@ -54,3 +54,15 @@ The scorer validates declared provenance metadata and compares aggregate model c
 ## Current evidence status
 
 No independently collected submission bundle or baseline is checked into this repository. Therefore M2 remains `NOT_RUN` and G4 remains `INCOMPLETE`. This is intentional; engineering the measurement protocol is not the same as collecting its empirical evidence.
+
+## Reproducible M2 v2 collection packet
+
+Generate the model-neutral prompt packet from the checked-in task set and exact prompt template:
+
+```bash
+python -m bench.sheraBench.collect_v2 --output m2-v2-collection-packet.json
+```
+
+The packet records the v2 task-set digest and SHA-256 of the exact prompt-template bytes. Submit each task prompt in a separate fresh session to each participating provider, using identical prompt text. Do not show one model another model's answer. Preserve complete raw responses (including refusals, malformed output, and failures), provider/model/version, timezone-aware collection timestamp, and a stable raw-response archive URI.
+
+The packet is only a prompt-generation artifact. It contains no model submissions or baseline and cannot make M2 measured or PASS. Use the emitted template digest as each submission's `prompt_sha256` only if the exact template is what the provider received without edits. If prompts are modified or wrapped by a provider-specific harness, hash and archive the exact submitted prompt instead.
