@@ -1,0 +1,9 @@
+realm g2.seal_shadow
+seal LIMIT ~ Int = 10
+act bad [LIMIT ~ Int] give Int
+    pact
+        ask LIMIT == 10
+        vow result == LIMIT
+{
+    give LIMIT
+}

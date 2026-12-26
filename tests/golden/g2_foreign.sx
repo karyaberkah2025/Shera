@@ -1,0 +1,8 @@
+realm g2.foreign
+act native_echo [x ~ Int] give Int
+    pact
+        vow result == x
+    foreign "native.echo"
+{
+    give x
+}

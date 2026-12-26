@@ -1,0 +1,6 @@
+realm g2.duplicate_seal
+seal LIMIT ~ Int = 10
+seal LIMIT ~ Int = 20
+act bad [] give Int {
+    give LIMIT
+}

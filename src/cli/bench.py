@@ -145,16 +145,41 @@ def run_benchmarks():
             g1_blockers.append(f"{filename} failed to parse/check: {exc}")
     if not (ROOT/"spec"/"SHERA-SPEC-v0.1.1.md").exists():
         g1_blockers.append("canonical SHERA-SPEC-v0.1.1.md is missing")
+    # G2 semantic-integrity acceptance: positive, negative, unsupported, invalid-type,
+    # seal-shadowing and foreign-boundary cases must retain their exact verdict class.
+    g2_expectations={
+        "max_ok.sx":"PROVEN",
+        "max_bug.sx":"BREACH",
+        "unknown_case.sx":"UNKNOWN",
+        "g2_invalid_types.sx":"UNKNOWN",
+        "g2_foreign.sx":"UNKNOWN",
+        "g2_seal_shadow.sx":"UNKNOWN",
+        "g2_duplicate_seal.sx":"UNKNOWN",
+    }
+    g2_blockers=[]
+    for filename,expected in g2_expectations.items():
+        path=ROOT/"tests"/"golden"/filename
+        try:
+            reports=verify_program(load(path),2)
+            if len(reports)!=1 or reports[0].verdict!=expected:
+                actual=[r.verdict for r in reports]
+                g2_blockers.append(f"{filename}: expected {expected}, got {actual}")
+        except Exception as exc:
+            g2_blockers.append(f"{filename}: DSA acceptance raised {exc}")
+    if out["metrics"]["M4"]["gate"]!="PASS":
+        g2_blockers.append("M4 planted-bug corpus did not reach 100% BREACH detection")
+    g2_status="PASS" if not g2_blockers else "BLOCKED"
     g2_diag="PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL"
     g3_diag="PASS" if all(out["metrics"][k]["gate"]=="PASS" for k in ("M1","M3","M5")) else "FAIL"
     g4="INCOMPLETE" if out["metrics"]["M2"].get("status")=="NOT_RUN" or out["metrics"]["M2"].get("gate")=="INCOMPLETE" else ("PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL")
     out["gates"]={
         "G1":{"status":"PASS" if not g1_blockers else "BLOCKED","blockers":g1_blockers},
+        "G2":{"status":g2_status,"blockers":g2_blockers,"basis":"DSA positive/negative/unknown and fail-closed semantic fixtures plus M4"},
         "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; diagnostic evidence for G2"},
         "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; diagnostic evidence for G3"},
         "G4":{"status":g4,"reason":"M2 requires independent LLM submissions and a Dafny-like baseline rate" if g4=="INCOMPLETE" else None},
     }
-    out["gate_status"]="BLOCKED" if g1_blockers or g4=="INCOMPLETE" else out["gate_status"]
+    out["gate_status"]="BLOCKED" if g1_blockers or g2_blockers or g4=="INCOMPLETE" else out["gate_status"]
     out["notes"]=[
         "G1 is evaluated against the canonical v0.1.1 grammar and executable bond/assignment/bounds fixtures.",
         "G2/G3 metrics remain diagnostic and do not substitute for independent product evidence.",
