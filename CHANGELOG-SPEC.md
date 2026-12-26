@@ -57,3 +57,8 @@
 - Trust ledger schema v2 adds a SHA3-256 integrity checksum over its semantic payload. Audit fails closed for unsupported/legacy schemas, missing metadata, checksum mismatches, and malformed ledger structures.
 - The checksum detects edits that are not accompanied by a recomputed digest; it is not a signature, MAC, or authenticity proof. A separate trust anchor is still required against a writer able to recompute the digest.
 - Added G3 regression coverage for context invalidation, stable source locations, cache separation across realms, and ledger tampering/legacy/malformed data.
+
+### Runner evidence — G3
+
+- GitHub Actions #52 (`51962647660`) on tested head `c541ef12ff3b2430e6cb70eff7bf09462fd405ea`: SUCCESS; 75 full-suite tests and 12 dedicated G3 tests passed.
+- M3 measured 1% rework for 2/200 changed acts and 3% rework for 6/200 changed acts; both below the 5% target. G3 acceptance passed. G4/M2 remains incomplete and release remains blocked.
