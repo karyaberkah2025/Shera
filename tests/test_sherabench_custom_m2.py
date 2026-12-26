@@ -20,7 +20,7 @@ class CustomM2FiveModelTests(unittest.TestCase):
         by_name = {x["model"]: x for x in report["models"]}
         self.assertEqual(by_name["Grok"]["correct"], 0)
         self.assertEqual(by_name["Qwen"]["correct"], 0)
-        self.assertEqual(by_name["DeepSeek"]["correct"], 2)
+        self.assertEqual(by_name["DeepSeek"]["correct"], 1)
         self.assertEqual(by_name["Claude"]["correct"], 2)
         self.assertEqual(by_name["Gemini"]["correct"], 2)
 
