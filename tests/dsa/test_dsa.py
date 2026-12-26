@@ -75,6 +75,25 @@ act native_echo [x ~ Int] give Int
         self.assertEqual(report.solver,"foreign-boundary")
         self.assertIn("external",report.explanation)
 
+    def test_foreign_act_cannot_reuse_cached_proven_verdict(self):
+        from src.cli.main import verify_with_cache
+        p=parse("""realm foreign.cache
+act native_echo [x ~ Int] give Int
+    pact
+        vow result == x
+    foreign "native.echo"
+{
+    give x
+}""")
+        class PoisonCache:
+            def get(self,key): raise AssertionError("foreign acts must bypass cached verdicts")
+            def put(self,key,value): self.saved=value
+        cache=PoisonCache()
+        reports,hits=verify_with_cache(p,2,cache)
+        self.assertEqual(hits,0)
+        self.assertEqual(reports[0]["verdict"],"UNKNOWN")
+        self.assertEqual(cache.saved["solver"],"foreign-boundary")
+
     def test_invalid_program_cannot_reuse_cached_proven_verdict(self):
         from src.cli.main import verify_with_cache
         p=parse("""realm invalid.cache

@@ -53,7 +53,12 @@ def verify_with_cache(program,tier=2,cache=None):
                       "explanation":"type-check failed before DSA: "+"; ".join(validation.errors),
                       "solver":"checker-gate"} for a in program.acts],0)
     for act in program.acts:
-        h=essence_hash(act,{s.name:s for s in program.seals}); key=cache.key(h,tier,solver_version(),"0.1.1",{})
+        h=essence_hash(act,{s.name:s for s in program.seals})
+        key=cache.key(h,tier,solver_version(),"0.1.1",{"dsa_semantics":"g2-integrity-1"})
+        if tier>=2 and act.foreign:
+            from src.dsa.solver import verify_act
+            report=verify_act(program,act,tier,h,_validated=True).to_dict()
+            cache.put(key,report); reports.append(report); continue
         cached=cache.get(key)
         if cached:
             hits+=1
