@@ -125,7 +125,7 @@ def validate_bundle(bundle, tasks=None, protocol_version=None):
             raise ValueError(f"baseline missing {field}")
     if not _is_evidence_uri(baseline["evidence_uri"]):
         raise ValueError("baseline evidence_uri must be an http(s) evidence URL")
-    if baseline.get("protocol_version")!=PROTOCOL_VERSION or baseline.get("task_set_sha256")!=digest:
+    if baseline.get("protocol_version")!=protocol_version or baseline.get("task_set_sha256")!=digest:
         raise ValueError("baseline must use the identical protocol version and task-set digest")
     task_results=baseline.get("task_results")
     if not isinstance(task_results,list) or any(not isinstance(x,dict) for x in task_results):
