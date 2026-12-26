@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SpecContractTests(unittest.TestCase):
     def test_grammar_file_is_exact_bab6_copy(self):
-        spec = (ROOT / "spec" / "SHERA-SPEC-v0.1.md").read_text(encoding="utf-8")
+        spec = (ROOT / "spec" / "SHERA-SPEC-v0.1.1.md").read_text(encoding="utf-8")
         match = re.search(r"## 6\. GRAMMAR EBNF v0\.1.*?```ebnf\n(.*?)\n```", spec, re.S)
         self.assertIsNotNone(match)
         grammar = (ROOT / "grammar" / "shera.ebnf").read_text(encoding="utf-8").rstrip("\n")
