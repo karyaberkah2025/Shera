@@ -43,6 +43,20 @@ class G3ProgramContextTests(unittest.TestCase):
         second=parse(BASE.replace("realm research.alpha","realm research.alpha\nbring std.math"))
         self.assertNotEqual(program_context_hash(first),program_context_hash(second))
 
+    def test_alpha_renaming_preserves_context_fingerprint(self):
+        renamed=BASE.replace("identity","renamed").replace("[x ~ Int]","[y ~ Int]").replace("result == x","result == y").replace("give x","give y")
+        self.assertEqual(program_context_hash(parse(BASE)),program_context_hash(parse(renamed)))
+
+    def test_alpha_renaming_reuses_cache_within_same_realm(self):
+        import tempfile
+        renamed=BASE.replace("identity","renamed").replace("[x ~ Int]","[y ~ Int]").replace("result == x","result == y").replace("give x","give y")
+        with tempfile.TemporaryDirectory() as tmp:
+            cache=ProofCache(Path(tmp))
+            verify_with_cache(parse(BASE),2,cache)
+            reports,hits=verify_with_cache(parse(renamed),2,cache)
+        self.assertEqual(hits,1)
+        self.assertEqual(reports[0]["act"],"renamed")
+
     def test_proof_cache_key_is_scoped_to_program_context(self):
         class HitCache:
             def __init__(self): self.keys=[]
