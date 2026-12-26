@@ -131,8 +131,10 @@ def validate_bundle(bundle, tasks=None, protocol_version=None, require_complete_
         for answer in item["answers"]:
             if not isinstance(answer, dict) or not isinstance(answer.get("id"), str):
                 raise ValueError("each answer must be an object with a string task id")
-            if not isinstance(answer.get("source"), str) or not answer["source"].strip():
-                raise ValueError("each answer must contain non-empty Shera source")
+            # Empty source explicitly records a refusal, malformed response, or extraction failure.
+            # It remains a task-level failure in score_submission and stays in the denominator.
+            if not isinstance(answer.get("source"), str):
+                raise ValueError("each answer source must be a string; use empty string for no usable source")
             answer_ids.append(answer["id"])
         if len(answer_ids) != len(set(answer_ids)):
             raise ValueError("duplicate task answer IDs")
