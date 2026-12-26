@@ -13,6 +13,16 @@ class CheckerTests(unittest.TestCase):
             with self.subTest(file=str(f)):
                 result=check(parse(f.read_text()))
                 self.assertEqual(result.errors,[])
+    def test_duplicate_seal_declarations_are_rejected(self):
+        p=parse("""realm x
+seal LIMIT ~ Int = 10
+seal LIMIT ~ Int = 20
+act f [] give Int {
+    give LIMIT
+}
+""")
+        self.assertTrue(any("duplicate seal declaration LIMIT" in e for e in check(p).errors))
+
     def test_parameter_cannot_shadow_seal(self):
         p=parse("""realm x
 seal LIMIT ~ Int = 10

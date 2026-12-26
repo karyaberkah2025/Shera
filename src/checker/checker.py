@@ -36,7 +36,10 @@ class Checker:
         for a in self.p.acts:
             if a.name in self.acts: self.error(f"duplicate act {a.name}")
             self.acts[a.name]=a
-        for s in self.p.seals: self.seals[s.name]=str(s.type)
+        for s in self.p.seals:
+            if s.name in self.seals:
+                self.error(f"duplicate seal declaration {s.name}")
+            self.seals[s.name]=str(s.type)
         for s in self.p.seals:
             inferred=self.infer(s.value,{})
             if inferred and not compatible(inferred,str(s.type)): self.error(f"seal {s.name}: expected {s.type}, got {inferred}")
