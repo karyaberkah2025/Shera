@@ -102,3 +102,37 @@ python -m bench.sheraBench.score_v2 m2-v2-evidence-record.json
 ```
 
 Tests use fixtures only to exercise importer behavior. Fixture records are not benchmark evidence and must never be submitted as actual M2 results.
+
+
+## Measuring an independent M2 v2 comparator baseline
+
+The baseline evaluator applies the same checked-in M2 v2 scorer used for model submissions. It does not call a provider and does not establish independence: collect the comparator's four responses in separate fresh sessions, preserve each complete raw response, and archive the exact manifest before evaluation.
+
+The manifest schema is:
+
+```json
+{
+  "protocol_version": "sherabench-m2-v2",
+  "task_set_sha256": "<exact digest from collect_v2>",
+  "system": "<comparator system>",
+  "version": "<exact model or tool version>",
+  "method": "<collection and evaluation method>",
+  "evaluated_by": "<evaluator>",
+  "evaluated_at": "<ISO-8601 timestamp with UTC offset>",
+  "evidence_uri": "https://<durable-archive>/baseline-manifest.json",
+  "answers": [
+    {"id": "M2-001", "raw_response": "<complete response>", "source": "<extracted Shera source>"},
+    {"id": "M2-002", "raw_response": "<complete response>", "source": "<extracted Shera source>"},
+    {"id": "M2-003", "raw_response": "<complete response>", "source": "<extracted Shera source>"},
+    {"id": "M2-004", "raw_response": "<complete response>", "source": "<extracted Shera source>"}
+  ]
+}
+```
+
+Run:
+
+```bash
+python -m bench.sheraBench.baseline_v2 comparator-manifest.json --output m2-v2-baseline-record.json
+```
+
+The command reports a task-level result for all four tasks and emits the exact baseline record expected by the v2 evidence bundle. Empty source is retained as an incorrect task. The evaluator checks the canonical task-set digest and applies parse, type-check, required-contract, and DSA PROVEN checks. It does not authenticate the comparator, timestamp, evaluator, or archive URI; those remain provenance claims that must be audited. Unit-test fixtures are not empirical baseline evidence.
