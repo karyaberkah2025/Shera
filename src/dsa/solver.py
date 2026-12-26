@@ -62,6 +62,7 @@ class Z3Ctypes:
         for n in ("lt","le","gt","ge","div","mod","unary_minus"):
             arity=1 if n=="unary_minus" else 2
             self.__dict__["mk_"+n]=bind("Z3_mk_"+n,[P]+[P]*arity)
+        self.mk_bvneg=bind("Z3_mk_bvneg",[P,P])
         for n in ("bvadd","bvsub","bvmul","bvsdiv","bvsrem","bvslt","bvsle","bvsgt","bvsge"):
             self.__dict__["mk_"+n]=bind("Z3_mk_"+n,[P,P,P])
         self.solver_assert=bind("Z3_solver_assert",[P,P,P],None)
@@ -155,8 +156,12 @@ class SMTEncoder:
             return self.var(e.value,env.get(e.value,t_hint))
         if k=="result": return self.var("result",str(self.act.return_type))
         if k=="unary":
-            x=self.translate(e.children[0],env,t_hint)
-            return b.mk_not(c,x) if e.value=="!" else b.mk_unary_minus(c,x)
+            operand_type=self.expr_type(e.children[0],env,t_hint)
+            x=self.translate(e.children[0],env,operand_type)
+            if e.value=="!": return b.mk_not(c,x)
+            if operand_type.startswith("Int") and operand_type!="Int":
+                return b.mk_bvneg(c,x)
+            return b.mk_unary_minus(c,x)
         if k=="ite":
             cond=self.translate(e.children[0],env,"Bool"); a=self.translate(e.children[1],env,t_hint); d=self.translate(e.children[2],env,t_hint)
             return b.mk_ite(c,cond,a,d)

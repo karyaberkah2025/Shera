@@ -43,7 +43,7 @@
 | M4 | 4/4 bug tertanam tertangkap | **PASS** pada empat fixture representatif (`max_bug`, `inc_overflow`, `safe_div`, `div_zero_unchecked`), bukan klaim atas semua kelas bug. |
 | M5 | 26 file `.sx` berhasil diparse; 9 event trust diharapkan dan 9 tercatat; 0 mismatch | **PASS** pada korpus yang dipindai. `bond_leak.sx` sengaja tidak dapat diparse karena konflik grammar dan dicatat sebagai pengecualian. |
 
-**Validasi lokal 26 Desember 2026:** 40/40 unit test lulus; `compileall` lulus; sembilan subcommand CLI terdaftar; enam contoh di `examples/` lulus parse/check; tiga proof fixture positif menghasilkan `PROVEN`; empat fixture negatif menghasilkan `BREACH` (exit 4); Tier 3 yang belum memiliki certificate tetap `UNKNOWN` (exit 5); interpreter, SGR JSON, mutation, build Tier 1, production audit (FAIL yang diharapkan, exit 8), dan `shera bench` berhasil dieksekusi. Hasil tersebut adalah bukti lokal, bukan hasil GitHub Actions.
+**Validasi lokal 26 Desember 2026:** 44/44 unit test lulus; `compileall` lulus; sembilan subcommand CLI terdaftar; enam contoh di `examples/` lulus parse/check; tiga proof fixture positif menghasilkan `PROVEN`; empat fixture negatif menghasilkan `BREACH` (exit 4); Tier 3 yang belum memiliki certificate tetap `UNKNOWN` (exit 5); interpreter, SGR JSON, mutation, build Tier 1, production audit (FAIL yang diharapkan, exit 8), dan `shera bench` berhasil dieksekusi. Hasil tersebut adalah bukti lokal, bukan hasil GitHub Actions.
 
 **Status keseluruhan gate: BLOCKED pada G1; G4 juga INCOMPLETE.** Konflik Bab 6 dengan deklarasi bond, assignment, dan `steps <=` mencegah G1 dinyatakan hijau. M2 juga belum dijalankan karena tidak ada submission LLM independen dan baseline Dafny-like. M1/M3/M4/M5 tetap ditampilkan sebagai hasil diagnostik, bukan alasan untuk melewati G1. `shera bench` tidak mengarang hasilnya. Exit code CLI `bench` tetap 0 sesuai tabel Bab 20; pipeline CI secara terpisah menahan gate sampai `gate_status` menjadi `PASS`.
 
@@ -57,3 +57,12 @@ Tidak ada angka kinerja atau klaim keunggulan umum yang dipublikasikan di README
 - **Bootstrap satu-kali:** run #4 `51921785500` sempat terpicu lagi ketika workflow bootstrap masih terpasang setelah arsip sumber sudah diekstrak dan dihapus. Run tersebut gagal karena manifest bootstrap sudah tidak ada; workflow satu-kali kemudian dihapus pada commit `0106e5d24dd5fedb00a2638af09c34742427bc3b`. Workflow permanen `.github/workflows/ci.yml` menggantikannya dan hanya berjalan pada `main`.
 
 Kesimpulan yang boleh diambil: source tree kini terpasang dan pemeriksaan implementasi yang dijalankan Runner lulus; **release Shera v0.1 tetap BLOCKED**, bukan GREEN, sampai konflik grammar Bab 6 diselesaikan melalui revisi spesifikasi eksplisit dan bukti G4 tersedia.
+
+
+## Audit hardening — 26 Desember 2026
+
+- Interpreter kini menerapkan wrapping two's-complement pada setiap operasi aritmetika Int8/16/32/64, termasuk hasil antara dan unary minus. Sebelumnya wrapping hanya dijamin pada beberapa titik penyimpanan/pengembalian.
+- DSA kini memakai Z3_mk_bvneg untuk unary minus pada bit-vector. Binding sebelumnya memanggil operasi sort Int terhadap BitVec, yang menghasilkan Z3 sort mismatch pada kasus unary minus Int8.
+- Expression arm pada statement flow match kini dievaluasi dalam scope arm dan tidak menghentikan eksekusi act secara tidak sengaja.
+
+Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbaikan ini menunggu validasi Runner pada commit setelah perubahan ini. Gate rilis tetap BLOCKED oleh konflik grammar G1 dan bukti G4 yang belum tersedia.

@@ -15,6 +15,16 @@ class DSATests(unittest.TestCase):
         self.assertEqual(r.counter_example.get('x'),127)
         self.assertEqual(r.counter_example.get('result'),-128)
     def test_int8_safe_increment_proven(self): self.assertEqual(self.verify('inc_safe.sx').verdict,'PROVEN')
+    def test_int8_unary_negation_uses_signed_bitvector_semantics(self):
+        p=parse('''realm x
+act negate_nonnegative [x ~ Int8] give Int8
+    pact
+        ask x >= 0
+        vow result <= 0
+{
+    give -x
+}''')
+        self.assertEqual(verify_program(p,2)[0].verdict,'PROVEN')
     def test_safe_div_breach(self): self.assertEqual(self.verify('safe_div.sx').verdict,'BREACH')
     def test_division_without_nonzero_precondition_breaches(self): self.assertEqual(self.verify('div_zero_unchecked.sx').verdict,'BREACH')
     def test_safe_div_fixed_proven(self): self.assertEqual(self.verify('safe_div_fixed.sx').verdict,'PROVEN')

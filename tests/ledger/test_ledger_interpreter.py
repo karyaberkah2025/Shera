@@ -29,5 +29,31 @@ class LedgerInterpreterTests(unittest.TestCase):
     def test_runtime_vow_guard_catches_overflow(self):
         p=parse((ROOT/'examples/inc_overflow.sx').read_text())
         with self.assertRaises(RuntimeGuardError): Interpreter(p).call('inc',[127])
+    def test_int8_wraps_intermediate_arithmetic_before_comparison(self):
+        p=parse("""realm runtime
+act wraps [x ~ Int8] give Bool {
+    give x + 1 > x
+}""")
+        interpreter=Interpreter(p)
+        self.assertFalse(interpreter.call('wraps',[127]))
+        self.assertTrue(interpreter.call('wraps',[126]))
+    def test_int8_unary_negation_uses_twos_complement_wrapping(self):
+        p=parse("""realm runtime
+act negates [x ~ Int8] give Bool {
+    give -x > 0
+}""")
+        interpreter=Interpreter(p)
+        self.assertFalse(interpreter.call('negates',[-128]))
+        self.assertTrue(interpreter.call('negates',[-1]))
+    def test_match_expression_arm_does_not_terminate_act(self):
+        p=parse("""realm runtime
+act after_match [x ~ Int] give Int {
+    flow x
+        | 1 -> 7
+        | _ -> 8
+    give 42
+}""")
+        self.assertEqual(Interpreter(p).call('after_match',[1]),42)
+        self.assertEqual(Interpreter(p).call('after_match',[2]),42)
 
 if __name__=='__main__': unittest.main()

@@ -9,125 +9,212 @@ class ReturnSignal(Exception):
 class Interpreter:
     def __init__(self,program:Program,max_steps=100000):
         self.program=program; self.max_steps=max_steps; self.steps=0
-        self.acts={a.name:a for a in program.acts}; self.seals={s.name:self.eval_expr(s.value,{}) for s in program.seals}
-        self.forms={f.name:[x.name for x in f.fields] for f in program.forms}
+        self.acts={a.name:a for a in program.acts}
+        self.seal_types={s.name:str(s.type) for s in program.seals}
+        self.seals={s.name:self.wrap(self.eval_expr(s.value,{},self.seal_types,str(s.type)),str(s.type)) for s in program.seals}
+        self.forms={f.name:{x.name:str(x.type) for x in f.fields} for f in program.forms}
+
     def tick(self):
         self.steps+=1
         if self.steps>self.max_steps: raise RuntimeGuardError("runtime guard: step limit exceeded")
+
     @staticmethod
     def wrap(value,typ):
         if typ and typ.startswith("Int") and typ!="Int":
             bits=int(typ[3:]); modulus=1<<bits; value%=modulus
             if value >= 1<<(bits-1): value-=modulus
         return value
+
+    def expr_type(self,e,types,hint=None):
+        """Infer only the runtime type information needed for IntN semantics."""
+        if e is None: return hint or "Unknown"
+        if e.kind=="number": return hint or "Int"
+        if e.kind=="text": return "Text"
+        if e.kind=="bool": return "Bool"
+        if e.kind=="ident": return types.get(e.value,"Unknown")
+        if e.kind=="old": return types.get("old_"+e.value,types.get(e.value,"Unknown"))
+        if e.kind=="result": return types.get("result",hint or "Unknown")
+        if e.kind=="unary": return "Bool" if e.value=="!" else self.expr_type(e.children[0],types,hint)
+        if e.kind=="binary":
+            if e.value in ("&&","||","implies","==","!=","<","<=",">",">="): return "Bool"
+            return self.numeric_operand_type(e.children[0],e.children[1],types,hint)
+        if e.kind=="ite":
+            return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
+        if e.kind=="call":
+            target=e.children[0]
+            if target.kind=="ident" and target.value in self.acts:
+                return str(self.acts[target.value].return_type)
+        if e.kind=="list":
+            item=self.expr_type(e.children[0],types) if e.children else "Unknown"
+            return f"List<{item}>"
+        if e.kind=="member" and e.value=="len": return "Int"
+        return hint or "Unknown"
+
+    @staticmethod
+    def is_integer_literal(expr):
+        return expr.kind=="number" or (
+            expr.kind=="unary" and expr.value=="-" and len(expr.children)==1
+            and expr.children[0].kind=="number"
+        )
+
+    def numeric_operand_type(self,left,right,types,hint=None):
+        left_is_literal=self.is_integer_literal(left)
+        right_is_literal=self.is_integer_literal(right)
+        if left_is_literal and not right_is_literal:
+            return self.expr_type(right,types,hint)
+        if right_is_literal and not left_is_literal:
+            return self.expr_type(left,types,hint)
+        lt=self.expr_type(left,types,hint)
+        if lt not in ("Unknown",None): return lt
+        rt=self.expr_type(right,types,hint)
+        return rt if rt not in ("Unknown",None) else (hint or "Int")
+
     def call(self,name,args):
         if name not in self.acts: raise RuntimeGuardError(f"unknown act {name}")
         act=self.acts[name]
         if len(args)!=len(act.params): raise RuntimeGuardError(f"{name}: wrong argument count")
-        env=dict(self.seals)
+        env=dict(self.seals); types=dict(self.seal_types)
         for p,v in zip(act.params,args):
-            env[p.name]=self.wrap(v,str(p.type)); env["old_"+p.name]=env[p.name]
+            typ=str(p.type); env[p.name]=self.wrap(v,typ); types[p.name]=typ
+            env["old_"+p.name]=env[p.name]; types["old_"+p.name]=typ
         start=time.monotonic()
         for ask in act.asks:
-            if not self.eval_expr(ask,env): raise RuntimeGuardError(f"ask guard failed in {name}: {ask.kind}")
+            if not self.eval_expr(ask,env,types,"Bool"):
+                raise RuntimeGuardError(f"ask guard failed in {name}: {ask.kind}")
         try:
-            self.exec_block(act.body,env)
+            self.exec_block(act.body,env,types)
         except ReturnSignal as ret:
             value=self.wrap(ret.value,str(act.return_type))
         else: raise RuntimeGuardError(f"{name}: missing return")
-        postenv=dict(env); postenv["result"]=value
+        postenv=dict(env); posttypes=dict(types)
+        postenv["result"]=value; posttypes["result"]=str(act.return_type)
         for vow in act.vows:
-            if not self.eval_expr(vow,postenv): raise RuntimeGuardError(f"vow guard failed in {name}")
+            if not self.eval_expr(vow,postenv,posttypes,"Bool"):
+                raise RuntimeGuardError(f"vow guard failed in {name}")
         for b in act.budget_bounds:
             if b.name in ("millis","ms"):
-                limit=self.eval_expr(b.expr,env)
+                limit=self.eval_expr(b.expr,env,types,"Int")
                 elapsed=(time.monotonic()-start)*1000
                 if elapsed>limit: raise RuntimeGuardError(f"RUNTIME-MONITORED budget {b.name} exceeded")
         return value
-    def eval_expr(self,e,env):
-        self.tick()
+
+    def eval_expr(self,e,env,types=None,hint=None):
+        self.tick(); types=types or {}
         k=e.kind
-        if k in ("number","text","bool"): return e.value
+        if k=="number": return self.wrap(e.value,hint or "Int")
+        if k in ("text","bool"): return e.value
         if k=="ident":
             if e.value not in env: raise RuntimeGuardError(f"unbound name {e.value}")
             return env[e.value]
-        if k=="result": return env["result"]
-        if k=="old": return env.get("old_"+e.value,env[e.value])
+        if k=="result":
+            if "result" not in env: raise RuntimeGuardError("result is only available in vow")
+            return env["result"]
+        if k=="old":
+            key="old_"+e.value
+            if key not in env: raise RuntimeGuardError(f"old({e.value}) is unavailable")
+            return env[key]
         if k=="unary":
-            v=self.eval_expr(e.children[0],env)
-            return not v if e.value=="!" else -v
+            operand_type=self.expr_type(e.children[0],types,hint)
+            value=self.eval_expr(e.children[0],env,types,operand_type)
+            return not value if e.value=="!" else self.wrap(-value,operand_type)
         if k=="binary":
-            op=e.value; a=self.eval_expr(e.children[0],env)
-            if op=="&&" and not a: return False
-            if op=="||" and a: return True
-            b=self.eval_expr(e.children[1],env)
-            if op=="+": return a+b
-            if op=="-": return a-b
-            if op=="*": return a*b
+            op=e.value
+            if op in ("&&","||","implies"):
+                left=self.eval_expr(e.children[0],env,types,"Bool")
+                if op=="&&" and not left: return False
+                if op=="||" and left: return True
+                right=self.eval_expr(e.children[1],env,types,"Bool")
+                if op=="&&": return bool(left and right)
+                if op=="||": return bool(left or right)
+                return (not left) or bool(right)
+            operand_type=self.numeric_operand_type(e.children[0],e.children[1],types,hint)
+            a=self.eval_expr(e.children[0],env,types,operand_type)
+            b=self.eval_expr(e.children[1],env,types,operand_type)
+            if op=="+": return self.wrap(a+b,operand_type)
+            if op=="-": return self.wrap(a-b,operand_type)
+            if op=="*": return self.wrap(a*b,operand_type)
             if op=="/":
                 if b==0: raise RuntimeGuardError("division by zero")
-                q=abs(a)//abs(b); return -q if (a<0) != (b<0) else q
+                q=abs(a)//abs(b); value=-q if (a<0)!=(b<0) else q
+                return self.wrap(value,operand_type)
             if op=="%":
                 if b==0: raise RuntimeGuardError("modulo by zero")
-                q=abs(a)//abs(b); q=-q if (a<0)!=(b<0) else q; return a-q*b
+                q=abs(a)//abs(b); q=-q if (a<0)!=(b<0) else q
+                return self.wrap(a-q*b,operand_type)
             if op=="==": return a==b
             if op=="!=": return a!=b
             if op=="<": return a<b
             if op=="<=": return a<=b
             if op==">": return a>b
             if op==">=": return a>=b
-            if op=="&&": return bool(a and b)
-            if op=="||": return bool(a or b)
-            if op=="implies": return (not a) or bool(b)
-        if k=="ite": return self.eval_expr(e.children[1] if self.eval_expr(e.children[0],env) else e.children[2],env)
-        if k=="list": return [self.eval_expr(x,env) for x in e.children]
+        if k=="ite":
+            branch_type=self.numeric_operand_type(e.children[1],e.children[2],types,hint)
+            condition=self.eval_expr(e.children[0],env,types,"Bool")
+            branch=e.children[1] if condition else e.children[2]
+            return self.eval_expr(branch,env,types,branch_type)
+        if k=="list": return [self.eval_expr(x,env,types) for x in e.children]
         if k=="member":
-            obj=self.eval_expr(e.children[0],env)
+            obj=self.eval_expr(e.children[0],env,types)
             if e.value=="len": return len(obj)
             if isinstance(obj,dict): return obj[e.value]
             raise RuntimeGuardError(f"member {e.value} not available")
         if k=="call":
-            target=e.children[0]; args=[self.eval_expr(x,env) for x in e.children[1:]]
+            target=e.children[0]
             if target.kind=="ident" and target.value in self.acts:
+                act=self.acts[target.value]
+                args=[self.eval_expr(x,env,types,str(p.type)) for x,p in zip(e.children[1:],act.params)]
                 return self.call(target.value,args)
-            value=self.eval_expr(target,env)
+            args=[self.eval_expr(x,env,types,"Int") for x in e.children[1:]]
+            value=self.eval_expr(target,env,types)
             if len(args)==1 and isinstance(value,list):
                 idx=args[0]
                 if idx<0 or idx>=len(value): raise RuntimeGuardError("list index out of bounds")
                 return value[idx]
-        if k=="form": return {x.value:self.eval_expr(x.children[0],env) for x in e.children}
-        if k=="variant": return {"tag":e.value,"values":[self.eval_expr(x,env) for x in e.children]}
+        if k=="form": return {x.value:self.eval_expr(x.children[0],env,types) for x in e.children}
+        if k=="variant": return {"tag":e.value,"values":[self.eval_expr(x,env,types) for x in e.children]}
         raise RuntimeGuardError(f"unsupported expression {k}")
-    def exec_block(self,body,env):
+
+    def exec_block(self,body,env,types):
         for s in body:
             self.tick()
             if s.kind=="hold":
                 if s.name in env: raise RuntimeGuardError(f"duplicate binding {s.name}")
-                env[s.name]=self.wrap(self.eval_expr(s.expr,env),str(s.type) if s.type else None)
-            elif s.kind=="give": raise ReturnSignal(self.eval_expr(s.expr,env))
+                typ=str(s.type) if s.type else self.expr_type(s.expr,types)
+                env[s.name]=self.wrap(self.eval_expr(s.expr,env,types,typ),typ); types[s.name]=typ
+            elif s.kind=="give": raise ReturnSignal(self.eval_expr(s.expr,env,types))
             elif s.kind=="proof":
                 for q in s.body:
-                    if not self.eval_expr(q.expr,env): raise RuntimeGuardError("proof assertion failed")
+                    if not self.eval_expr(q.expr,env,types,"Bool"): raise RuntimeGuardError("proof assertion failed")
             elif s.kind=="assumed": continue
             elif s.kind=="loop":
-                while self.eval_expr(s.expr,env): self.exec_block(s.body,dict(env))
+                while self.eval_expr(s.expr,env,types,"Bool"):
+                    self.exec_block(s.body,dict(env),dict(types))
             elif s.kind=="iter":
-                for item in self.eval_expr(s.expr,env):
-                    nested=dict(env); nested[s.name]=item; self.exec_block(s.body,nested)
+                collection_type=self.expr_type(s.expr,types)
+                item_type=collection_type[5:-1] if collection_type.startswith("List<") else "Unknown"
+                for item in self.eval_expr(s.expr,env,types):
+                    nested=dict(env); nested_types=dict(types)
+                    nested[s.name]=item; nested_types[s.name]=item_type
+                    self.exec_block(s.body,nested,nested_types)
             elif s.kind=="match":
-                val=self.eval_expr(s.expr,env)
-                for pat,arm in s.arms:
-                    if self.match_pattern(pat,val,env):
-                        if isinstance(arm,list): self.exec_block(arm,dict(env))
-                        else: return self.eval_expr(arm,env)
+                value=self.eval_expr(s.expr,env,types)
+                scrutinee_type=self.expr_type(s.expr,types)
+                for pattern,arm in s.arms:
+                    nested=dict(env); nested_types=dict(types)
+                    if self.match_pattern(pattern,value,nested,nested_types,scrutinee_type):
+                        if isinstance(arm,list): self.exec_block(arm,nested,nested_types)
+                        else: self.eval_expr(arm,nested,nested_types)
                         break
-            elif s.kind in ("expr","flow_expr"): self.eval_expr(s.expr,env)
-    def match_pattern(self,p,val,env):
-        if p=="_": return True
-        if isinstance(p,Expr):
-            if p.kind=="binding": env[p.value]=val; return True
-            if p.kind=="variant": return isinstance(val,dict) and val.get("tag")==p.value
-            return self.eval_expr(p,env)==val
+            elif s.kind in ("expr","flow_expr") and s.expr:
+                self.eval_expr(s.expr,env,types)
+
+    def match_pattern(self,pattern,value,env,types,scrutinee_type="Unknown"):
+        if pattern=="_": return True
+        if isinstance(pattern,Expr):
+            if pattern.kind=="binding":
+                env[pattern.value]=value; types[pattern.value]=scrutinee_type; return True
+            if pattern.kind=="variant": return isinstance(value,dict) and value.get("tag")==pattern.value
+            return self.eval_expr(pattern,env,types)==value
         return False
 
 def run_program(program,act_name=None,args=None):
