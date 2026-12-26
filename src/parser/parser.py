@@ -7,7 +7,7 @@ class ParseError(ValueError): pass
 class Parser:
     PRECEDENCE = {"implies":1, "||":2, "&&":3, "==":4, "!=":4, "<":4, "<=":4, ">":4, ">=":4, "+":5, "-":5, "*":6, "/":6, "%":6}
     def __init__(self, source: str):
-        self.source=source; self.tokens=Lexer(source).tokenize(); self.i=0
+        self.source=source; self.tokens=Lexer(source).tokenize(); self.i=0; self.suppress_form_literal=False
     def t(self): return self.tokens[self.i]
     def at(self, *k): return self.t().kind in k or self.t().value in k
     def take(self): x=self.t(); self.i+=1; return x
@@ -42,6 +42,7 @@ class Parser:
         p=Program(realm,brings)
         while not self.at("EOF"):
             if self.at("FORM"): p.forms.append(self.parse_form())
+            elif self.at("BOND"): p.bonds.append(self.parse_bond())
             elif self.at("SHAPE"): p.shapes.append(self.parse_shape())
             elif self.at("SEAL"): p.seals.append(self.parse_seal())
             elif self.at("ACT"): p.acts.append(self.parse_act())
@@ -69,6 +70,10 @@ class Parser:
         return fields
     def parse_form(self):
         self.expect("FORM"); name=self.name(); self.expect("{"); fields=self.parse_fields(); self.skip_lines(); self.expect("}"); return FormDecl(name,fields)
+    def parse_bond(self):
+        self.expect("BOND"); name=self.name(); self.expect("{")
+        fields=self.parse_fields(); self.skip_lines(); self.expect("}")
+        return BondDecl(name,fields)
     def parse_shape(self):
         self.expect("SHAPE"); name=self.name(); self.expect("{"); variants=[]; self.skip_lines()
         if not self.at("}"):
@@ -117,7 +122,12 @@ class Parser:
     def parse_bounds(self):
         out=[]
         while not self.at("}"):
-            n=self.name(); self.expect("="); out.append(Bound(n,self.expr()))
+            n=self.name()
+            op=self.t().value
+            if op not in ("=","<=",">=","<",">"):
+                raise ParseError(f"expected bounds comparison operator, got {self.t().value or self.t().kind} at {self.t().line}:{self.t().column}")
+            self.take()
+            out.append(Bound(n,Expr("binary",op,[Expr("ident",n),self.expr()])))
             if not self.accept(","): break
         return out
     def parse_block_body(self):
@@ -140,9 +150,14 @@ class Parser:
                 asserts.append(self.expr()); self.skip_lines()
             self.expect("}"); return Stmt("proof",body=[Stmt("assert",expr=x) for x in asserts],line=tok.line)
         if self.accept("FLOW"): return self.parse_flow_stmt(tok)
+        if self.at("IDENT") and self.tokens[self.i+1].kind == "=":
+            name=self.take().value; self.take()
+            return Stmt("assign",name=name,expr=self.expr(),line=tok.line)
         return Stmt("expr",expr=self.expr(),line=tok.line)
     def parse_flow_stmt(self,tok):
-        scrutinee=self.expr()
+        self.suppress_form_literal=True
+        try: scrutinee=self.expr()
+        finally: self.suppress_form_literal=False
         self.skip_lines()
         if self.accept("THEN"):
             yes=self.expr(); self.expect("ELSE"); no=self.expr()
@@ -220,7 +235,7 @@ class Parser:
             return Expr("ite",children=[cond,yes,no],line=tok.line,column=tok.column)
         if self.at("IDENT"):
             n=self.take().value
-            if self.accept("{"):
+            if not self.suppress_form_literal and self.accept("{"):
                 fields={}
                 if not self.at("}"):
                     while True:
