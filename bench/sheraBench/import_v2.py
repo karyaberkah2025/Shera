@@ -156,7 +156,7 @@ def main() -> int:
         "archive_index": str(index_path),
         "model_submissions": len(bundle["submissions"]),
         "task_responses": len(archive_index["files"]),
-        "baseline": "validated",
+        "baseline": "validated" if "baseline" in bundle else "not supplied; scoring is blocked",
         "note": "No provider authentication or evidence upload is performed by this tool.",
     }, indent=2))
     return 0
