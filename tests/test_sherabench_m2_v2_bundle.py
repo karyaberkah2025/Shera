@@ -90,7 +90,7 @@ class SheraBenchM2V2BundleValidationTests(unittest.TestCase):
     def test_each_task_requires_its_rendered_prompt_digest(self):
         bundle = valid_bundle()
         del bundle["submissions"][0]["answers"][0]["prompt_sha256"]
-        self.assert_invalid(bundle, "each v2 answer requires")
+        self.assert_invalid(bundle, "does not match canonical rendered prompt")
 
     def test_empty_source_records_failure_without_dropping_task(self):
         bundle = valid_bundle()
