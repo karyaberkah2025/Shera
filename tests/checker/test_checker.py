@@ -74,7 +74,7 @@ act owner [h ~ Handle] give Int {
     def test_bond_use_after_move_is_rejected(self):
         p = parse("""realm x
 bond Handle { path ~ Text, }
-act close [h ~ Handle] give Int { give 0 }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
 act owner [h ~ Handle] give Int {
     close[h]
     h.path
@@ -86,7 +86,7 @@ act owner [h ~ Handle] give Int {
     def test_bond_double_transfer_is_rejected(self):
         p = parse("""realm x
 bond Handle { path ~ Text, }
-act close [h ~ Handle] give Int { give 0 }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
 act owner [h ~ Handle] give Int {
     close[h]
     close[h]
@@ -98,7 +98,7 @@ act owner [h ~ Handle] give Int {
     def test_bond_must_be_consumed_on_every_match_path(self):
         p = parse("""realm x
 bond Handle { path ~ Text, }
-act close [h ~ Handle] give Int { give 0 }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
 act owner [h ~ Handle, flag ~ Bool] give Int {
     flow flag
         | true -> { close[h] }
@@ -110,7 +110,7 @@ act owner [h ~ Handle, flag ~ Bool] give Int {
     def test_bond_must_be_consumed_on_each_boolean_branch(self):
         p = parse("""realm x
 bond Handle { path ~ Text, }
-act close [h ~ Handle] give Int { give 0 }
+act close [h ~ Handle] give Int foreign "native.close_handle" { give 0 }
 act owner [h ~ Handle, flag ~ Bool] give Int {
     flow flag
         | true -> { close[h] }
