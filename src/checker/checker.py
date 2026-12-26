@@ -116,9 +116,7 @@ class Checker:
         bond_types = set(self.bonds)
         local_types = {p.name: str(p.type) for p in act.params}
         live = {p.name for p in act.params if str(p.type) in bond_types}
-        self._bond_analyze_block(act.body, [live], local_types, act.name)
-        # Every path reaching the end must have consumed all owned resources.
-        outcomes = self._bond_analyze_block(act.body, [set(p.name for p in act.params if str(p.type) in bond_types)], local_types, act.name, report=False)
+        outcomes = self._bond_analyze_block(act.body, [live], local_types, act.name)
         for state in outcomes:
             if state:
                 self.error(f"{act.name}: bond(s) not consumed on every exit path: {', '.join(sorted(state))}")
@@ -129,6 +127,7 @@ class Checker:
         for stmt in body:
             next_paths = []
             for live in paths:
+                terminated = False
                 if stmt.kind == "hold":
                     typ = str(stmt.type) if stmt.type else self.infer(stmt.expr, types)
                     if typ in bond_types:
@@ -158,6 +157,7 @@ class Checker:
                     else:
                         self._bond_check_reads(stmt.expr, live, types, act)
                     if live: self.error(f"{act}: live bond(s) at exit: {', '.join(sorted(live))}")
+                    terminated = True
                 elif stmt.kind == "assign":
                     if types.get(stmt.name) in bond_types:
                         self.error(f"{act}: assignment to bond {stmt.name} is forbidden; use explicit act transfer")
@@ -174,9 +174,13 @@ class Checker:
                         if isinstance(arm, list): next_paths.extend(self._bond_analyze_block(arm, [set(live)], dict(types), act, report))
                         elif isinstance(arm, Expr): self._bond_check_reads(arm, live, types, act); next_paths.append(set(live))
                     if not exhaustive: next_paths.append(set(live))
+                elif stmt.kind in ("expr", "flow_expr") and stmt.expr and stmt.expr.kind == "call":
+                    returned = self._bond_consume_call(stmt.expr, live, types, act)
+                    if returned in self.bonds:
+                        self.error(f"{act}: returned bond from {stmt.expr.children[0].value} is discarded")
                 else:
                     self._bond_check_reads(stmt.expr, live, types, act)
-                if stmt.kind != "match": next_paths.append(live)
+                if stmt.kind != "match" and not terminated: next_paths.append(live)
             paths = next_paths
         return paths
 
