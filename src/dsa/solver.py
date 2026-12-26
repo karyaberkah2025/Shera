@@ -289,6 +289,12 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
                     essence=essence,solver="checker-gate")
                 report.elapsed_ms=round((time.perf_counter()-start)*1000)
                 return report
+        if act.foreign:
+            report=VerificationReport("UNKNOWN",act.name,program.realm,tier,
+                explanation="foreign implementation is external; its pact cannot be proved from the Shera declaration body",
+                essence=essence,solver="foreign-boundary")
+            report.elapsed_ms=round((time.perf_counter()-start)*1000)
+            return report
         if essence is None:
             from src.cache.essence import essence_hash
             essence=essence_hash(act,{s.name:s for s in program.seals})

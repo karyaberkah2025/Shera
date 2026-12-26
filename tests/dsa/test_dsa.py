@@ -61,6 +61,38 @@ act bad [x ~ Bool] give Bool
         self.assertEqual(direct.verdict,"UNKNOWN")
         self.assertEqual(direct.solver,"checker-gate")
 
+    def test_foreign_act_is_never_proven_from_its_declaration_body(self):
+        p=parse("""realm foreign.boundary
+act native_echo [x ~ Int] give Int
+    pact
+        vow result == x
+    foreign "native.echo"
+{
+    give x
+}""")
+        report=verify_program(p,2)[0]
+        self.assertEqual(report.verdict,"UNKNOWN")
+        self.assertEqual(report.solver,"foreign-boundary")
+        self.assertIn("external",report.explanation)
+
+    def test_invalid_program_cannot_reuse_cached_proven_verdict(self):
+        from src.cli.main import verify_with_cache
+        p=parse("""realm invalid.cache
+act bad [x ~ Bool] give Bool
+    pact
+        ask x == 1
+        vow result == x
+{
+    give x
+}""")
+        class PoisonCache:
+            def get(self,key): return {"verdict":"PROVEN","act":"bad","realm":"invalid.cache","tier":2}
+            def put(self,key,value): raise AssertionError("invalid program must not write proof cache")
+        reports,hits=verify_with_cache(p,2,PoisonCache())
+        self.assertEqual(hits,0)
+        self.assertEqual(reports[0]["verdict"],"UNKNOWN")
+        self.assertIn("type-check failed before DSA",reports[0]["explanation"])
+
     def test_unsupported_proof_bounds_never_claim_proven(self):
         p=parse('''realm x\nact bounded [x ~ Int] give Int\n    proof bounds { alloc = 0 }\n    pact\n        vow result == x\n{\n    give x\n}''')
         self.assertEqual(verify_program(p,2)[0].verdict,'UNKNOWN')
