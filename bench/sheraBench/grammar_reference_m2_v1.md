@@ -12,14 +12,13 @@ uses square brackets for parameters, `~` between each parameter name and
 type, and the keyword `give` before its return type:
 
 ```shera
-realm benchmark.example
+realm syntax.identity
 
-act function_name [a ~ Int, b ~ Int] give Int
+act identity [value ~ Int] give Int
     pact
-        ask b != 0
-        vow result * b == a
+        vow result == value
 {
-    give a / b
+    give value
 }
 ```
 
