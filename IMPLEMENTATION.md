@@ -18,4 +18,4 @@ shera check examples/hello.sx
 shera verify --tier=2 examples/max.sx
 ```
 
-The compiler implementation language is not part of Shera source syntax. All checked-in `.sx` source fixtures use Shera syntax. `tests/golden/bond_leak.sx` is a required negative fixture and intentionally demonstrates that the Bab 6 EBNF currently cannot parse the Bab 8.3 bond declaration form.
+The compiler implementation language is not part of Shera source syntax. All checked-in `.sx` source fixtures use Shera syntax. `tests/golden/bond_leak.sx` is a required negative G1 fixture: the v0.1.1 grammar accepts its bond declaration and the checker rejects the program for leaking a linear resource. It is not a parser-negative fixture; the earlier note describing it as an EBNF parser mismatch is superseded by v0.1.1.
