@@ -43,6 +43,8 @@ jobs:
         run: python -m unittest tests.test_sherabench_grammar_informed -v
       - name: Paired grammar-informed intake and scorer acceptance
         run: python -m unittest tests.test_sherabench_grammar_informed_evaluation -v
+      - name: Active M2 v2 release dashboard protocol acceptance
+        run: python -m unittest tests.test_bench_m2_protocol_status -v
       - name: Generate grammar-informed M2 v1 prompt packet
         run: python -m bench.sheraBench.collect_grammar_informed_v1 --output m2-grammar-informed-v1-prompt-packet.json
       - name: Parse and type-check examples
