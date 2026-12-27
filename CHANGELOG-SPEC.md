@@ -77,3 +77,10 @@
 
 - GitHub Actions #58 (51963676345) on head 0d901b67a49316a84e1d6a369851ead8ff68b55b: SUCCESS; 86 full-suite tests and 11 G4-specific tests passed; all CI stages and artifact upload succeeded.
 - M2 remains NOT_RUN because no independently collected model submissions or measured comparator were supplied. G4 remains INCOMPLETE and release remains BLOCKED.
+
+
+## 2026-12-27 — Audit follow-up: reconcile historical grammar notes
+
+The first section dated 2026-12-26 records mismatches found against an earlier specification snapshot. It must not be read as the current v0.1.1 state: the current `grammar/shera.ebnf` and parser now include `bond_decl`, `assign_stmt`, and comparison operators (`=`, `<`, `<=`, `>`, `>=`) for proof/budget bounds. The corresponding v0.1.1 implementation and G1 acceptance evidence supersede those earlier parser-blocker statements.
+
+In particular, `tests/golden/bond_leak.sx` is expected to parse and then fail the checker because ownership is not consumed on every exit path. The unresolved public/export visibility declaration and the contextual handling of `result` in import paths remain separate specification/design questions; this correction does not claim they are solved.
