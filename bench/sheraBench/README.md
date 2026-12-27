@@ -1,8 +1,8 @@
 # SheraBench M2 — independent evidence protocol
 
-> **Active collection: `sherabench-m2-v2`.** The active measurement uses exactly 20 task responses: four canonical prompts from each of five provider families (xAI/Grok, DeepSeek, Alibaba/Qwen, Anthropic/Claude, Google/Gemini). Only the latest owner-collected 20-response set is eligible for the new score. Earlier custom-M2 diagnostic responses and earlier M2 collection attempts are excluded from this measurement and must never be mixed into its denominator.
+> **Active protocol: `sherabench-m2-v2`.** The formal evidence bundle requires exactly 20 task responses: four canonical v2 prompts from each of five provider families (xAI/Grok, DeepSeek, Alibaba/Qwen, Anthropic/Claude, Google/Gemini). The owner-submitted 20 sources archived by PR #20 are retained separately as the zero-shot prompt-condition diagnostic; they are not yet an authenticated official v2 evidence bundle because per-task provenance and a measured comparator are missing.
 >
-> The superseded `custom_m2/responses.json` fixture and its evaluator/tests have been removed. The v1 task set and scorer remain as historical protocol compatibility; they are not a substitute for the new v2 collection. No score is published until the authentic latest 20 responses and a same-task-set independent comparator baseline have been imported and evaluated.
+> The superseded `custom_m2/responses.json` fixture and its evaluator/tests have been removed. The v1 task set and scorer remain for historical protocol compatibility only. Do not mix old custom-M2 data, the zero-shot diagnostic and a future grammar-informed collection into one denominator.
 
 Historical compatibility: `sherabench-m2-v1`; active measurement target: `sherabench-m2-v2`.
 
@@ -35,12 +35,12 @@ The baseline must be executed or independently evaluated against the exact same 
 
 A hand-entered percentage without task-level measurement and evidence is rejected. Prompt digests must be valid SHA-256 hex and collection timestamps must be ISO-8601. A baseline from a different task set, prompt, or rubric is not comparable and is rejected.
 
-## Bundle schema
+## Historical v1 bundle schema (compatibility only)
 
-Place the collected evidence at `bench/sheraBench/submissions.json` only after real collection. The top-level object has:
+The following schema and the `score.py` CLI belong to historical `sherabench-m2-v1`; they are not the active v2 submission format. Do not use this legacy bundle to score the active v2 task set. Place v1 evidence at `bench/sheraBench/submissions.json` only for explicit v1 reproduction. The top-level object has:
 
-- `protocol_version`: `sherabench-m2-v1`
-- `task_set_sha256`: exact digest of the checked-in task set
+- `protocol_version`: `sherabench-m2-v1` (historical only)
+- `task_set_sha256`: exact digest of the historical v1 task set
 - `submissions`: at least three records; each record contains `submission_id`, `provider`, `model`, `model_version`, `collected_at`, `prompt_sha256`, `raw_response_uri`, `task_set_sha256`, and `answers`
 - `baseline`: `system`, `version`, `method`, `evaluated_by`, `evaluated_at`, task-level `task_results` (one boolean result per task), consistent `correct`/`total` aggregates, `evidence_uri`, `protocol_version`, and `task_set_sha256`
 
