@@ -39,6 +39,10 @@ jobs:
         run: python -m bench.sheraBench.evaluate_owner_intake_v2 --output owner-m2-v2-source-evaluation.json
       - name: Test owner-submitted M2 v2 source intake
         run: python -m unittest tests.test_sherabench_owner_intake_v2 -v
+      - name: Grammar-informed M2 prompt and reference-proof acceptance
+        run: python -m unittest tests.test_sherabench_grammar_informed -v
+      - name: Generate grammar-informed M2 v1 prompt packet
+        run: python -m bench.sheraBench.collect_grammar_informed_v1 --output m2-grammar-informed-v1-prompt-packet.json
       - name: Parse and type-check examples
         run: |
           set -euo pipefail
@@ -52,6 +56,7 @@ jobs:
           shera verify --tier=2 tests/golden/max_ok.sx
           shera verify --tier=2 tests/golden/inc_safe.sx
           shera verify --tier=2 tests/golden/safe_div_fixed.sx
+          shera verify --tier=2 tests/golden/clamp_strong.sx
           for fixture in max_bug inc_overflow safe_div div_zero_unchecked; do
             set +e
             shera verify --tier=2 "tests/golden/${fixture}.sx" >/dev/null
@@ -112,4 +117,11 @@ jobs:
         with:
           name: shera-owner-m2-v2-source-evaluation
           path: owner-m2-v2-source-evaluation.json
+          if-no-files-found: warn
+      - name: Preserve grammar-informed M2 prompt packet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shera-m2-grammar-informed-v1-prompt-packet
+          path: m2-grammar-informed-v1-prompt-packet.json
           if-no-files-found: warn
