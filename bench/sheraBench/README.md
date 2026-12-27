@@ -4,7 +4,7 @@
 >
 > The superseded `custom_m2/responses.json` fixture and its evaluator/tests have been removed. The v1 task set and scorer remain as historical protocol compatibility; they are not a substitute for the new v2 collection. No score is published until the authentic latest 20 responses and a same-task-set independent comparator baseline have been imported and evaluated.
 
-Protocol: `sherabench-m2-v1`
+Historical compatibility: `sherabench-m2-v1`; active measurement target: `sherabench-m2-v2`.
 
 ## What M2 measures
 
@@ -140,3 +140,23 @@ python -m bench.sheraBench.baseline_v2 comparator-manifest.json --output m2-v2-b
 ```
 
 The command reports a task-level result for all four tasks and emits the exact baseline record expected by the v2 evidence bundle. Empty source is retained as an incorrect task. The evaluator checks the canonical task-set digest and applies parse, type-check, required-contract, and DSA PROVEN checks. It does not authenticate the comparator, timestamp, evaluator, or archive URI; those remain provenance claims that must be audited. Unit-test fixtures are not empirical baseline evidence.
+
+
+## Latest owner-submitted 20-source intake
+
+The owner's latest five-model × four-task source set is preserved in
+`owner_intake_m2_v2.json`. The exact source strings are evaluated by
+`python -m bench.sheraBench.evaluate_owner_intake_v2` using the checked-in v2
+parser, type checker, required-contract rubric, and Tier-2 DSA verifier. No
+syntax is repaired before scoring. GitHub Actions stores the complete
+task-by-task report as the `shera-owner-m2-v2-source-evaluation` artifact.
+
+This intake is deliberately separate from the canonical `import_v2` evidence
+bundle. The supplied message does not contain per-task fresh-session IDs,
+original collection timestamps, rendered-prompt hashes, or an external raw
+archive URI. Those fields remain null; the intake date is not represented as a
+collection timestamp. The model/version labels are owner-reported. Therefore
+the resulting 20-source score is a real technical diagnostic, not an
+authenticated independent M2 measurement, and it does not change official M2
+from `NOT_RUN` or G4 from `INCOMPLETE`. An independent same-task-set baseline
+is also still required.
