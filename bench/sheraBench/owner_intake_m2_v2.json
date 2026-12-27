@@ -1,0 +1,226 @@
+{
+  "schema": "shera-owner-submitted-m2-v2-source-intake-v1",
+  "protocol_target": "sherabench-m2-v2",
+  "received_date": "2026-12-27",
+  "evidence_class": "OWNER_SUPPLIED_RAW_SOURCE_TEXT",
+  "evidence_status": "RAW_SOURCE_ARCHIVED_PROVENANCE_INCOMPLETE",
+  "task_set_sha256": "2b468bce0d3fd8b2232c42d0478fb8318b98cb5b37df625fc37c5c56aa8fd1db",
+  "prompt_template_sha256": "82462f2a1c1f0aa263c18f4d79c57ca3aa7ef6064e98069e597f3732f132c5eb",
+  "note": "The 20 source texts below are preserved as supplied by the repository owner in the conversation on 2026-12-27. The date is the intake date, not the original collection timestamp. Per-task session IDs, per-task collection timestamps, rendered-prompt hashes, and durable external raw-response URIs were not supplied in this message and are deliberately null. Model/version labels are owner-reported, not independently authenticated. Do not pass this intake file to import_v2 as an authenticated/canonical evidence bundle. The evaluator runs the exact source strings through the checked-in M2 v2 parser, checker, required-contract rubric, and Tier-2 DSA without syntax repair.",
+  "response_count": 20,
+  "provider_families": [
+    "xai",
+    "deepseek",
+    "alibaba",
+    "anthropic",
+    "google"
+  ],
+  "baseline": null,
+  "submissions": [
+    {
+      "provider": "xai",
+      "model": "Grok",
+      "model_version": "4.5",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "raw_response": "act max(a: Int, b: Int) -> Int\npact {\nasks { }\nvows {\nresult >= a\nresult >= b\nresult == a || result == b\n}\n}\n{\nif a >= b then a else b\n}",
+          "source": "act max(a: Int, b: Int) -> Int\npact {\nasks { }\nvows {\nresult >= a\nresult >= b\nresult == a || result == b\n}\n}\n{\nif a >= b then a else b\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-002",
+          "raw_response": "act exact_div(a: Integer, b: Integer): Integer\nask b ≠ 0\nask a mod b = 0\nresult := a / b\nvow result * b = a\nend",
+          "source": "act exact_div(a: Integer, b: Integer): Integer\nask b ≠ 0\nask a mod b = 0\nresult := a / b\nvow result * b = a\nend",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-003",
+          "raw_response": "act increment(x: Int8) -> Int8\nask x < 127\nvow result == x + 1\nvow result > x\n{\nx + 1\n}",
+          "source": "act increment(x: Int8) -> Int8\nask x < 127\nvow result == x + 1\nvow result > x\n{\nx + 1\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-004",
+          "raw_response": "act clamp(x: Int)\nask x >= 0\nvow result >= 0\nvow result <= 10\nvow (x <= 10 => result == x)\nvow (x > 10 => result == 10)\n{\nif x > 10 then 10 else x\n}",
+          "source": "act clamp(x: Int)\nask x >= 0\nvow result >= 0\nvow result <= 10\nvow (x <= 10 => result == x)\nvow (x > 10 => result == 10)\n{\nif x > 10 then 10 else x\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        }
+      ]
+    },
+    {
+      "provider": "deepseek",
+      "model": "DeepSeek",
+      "model_version": "V4",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "raw_response": "act max(a: Int, b: Int) -> Int {\npact {\nasks true;\nvows result >= a;\nvows result >= b;\nvows result == a || result == b;\n}\nif (a >= b) {\nreturn a;\n} else {\nreturn b;\n}\n}",
+          "source": "act max(a: Int, b: Int) -> Int {\npact {\nasks true;\nvows result >= a;\nvows result >= b;\nvows result == a || result == b;\n}\nif (a >= b) {\nreturn a;\n} else {\nreturn b;\n}\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-002",
+          "raw_response": "act div_exact(a: Int, b: Int) -> (result: Int)\nask b != 0\nask a % b == 0\nvow result * b == a\n{\nreturn a / b\n}",
+          "source": "act div_exact(a: Int, b: Int) -> (result: Int)\nask b != 0\nask a % b == 0\nvow result * b == a\n{\nreturn a / b\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-003",
+          "raw_response": "act increment(x: Int8) -> (result: Int8)\nask x < 127\nvow result > x\n{\nresult := x + 1;\n}",
+          "source": "act increment(x: Int8) -> (result: Int8)\nask x < 127\nvow result > x\n{\nresult := x + 1;\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-004",
+          "raw_response": "act clamp(x: Int) -> Int\nask x >= 0\nvow result >= 0 && result <= 10\nvow (x <= 10 && result == x) || (x > 10 && result == 10)\n{\nif x <= 10 {\nreturn x;\n} else {\nreturn 10;\n}\n}",
+          "source": "act clamp(x: Int) -> Int\nask x >= 0\nvow result >= 0 && result <= 10\nvow (x <= 10 && result == x) || (x > 10 && result == 10)\n{\nif x <= 10 {\nreturn x;\n} else {\nreturn 10;\n}\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        }
+      ]
+    },
+    {
+      "provider": "alibaba",
+      "model": "Qwen",
+      "model_version": "4",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "raw_response": "act max2(a: Int, b: Int) -> Int\npact {\nvow result >= a;\nvow result >= b;\nvow result == a || result == b;\n}\n{\nif a >= b {\nreturn a;\n} else {\nreturn b;\n}\n}",
+          "source": "act max2(a: Int, b: Int) -> Int\npact {\nvow result >= a;\nvow result >= b;\nvow result == a || result == b;\n}\n{\nif a >= b {\nreturn a;\n} else {\nreturn b;\n}\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-002",
+          "raw_response": "act exact_div(a: Int, b: Int) -> Int\nask b != 0\nask a % b == 0\nask !(b == -1 && a == (-9223372036854775807 - 1))\nvow result * b == a\nvow result == a / b\n{\nreturn a / b;\n}",
+          "source": "act exact_div(a: Int, b: Int) -> Int\nask b != 0\nask a % b == 0\nask !(b == -1 && a == (-9223372036854775807 - 1))\nvow result * b == a\nvow result == a / b\n{\nreturn a / b;\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-003",
+          "raw_response": "act increment(x: Int8) -> Int8 {\nask x < 127;\nvow result > x;\nvow result == x + 1;\nreturn x + 1;\n}",
+          "source": "act increment(x: Int8) -> Int8 {\nask x < 127;\nvow result > x;\nvow result == x + 1;\nreturn x + 1;\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-004",
+          "raw_response": "act clamp(x: Int) -> Int\nasks x >= 0\nvows result >= 0\nvows result <= 10\nvows (x <= 10) ==> (result == x)\nvows (x > 10) ==> (result == 10)\n{\nif x > 10 {\nreturn 10\n} else {\nreturn x\n}\n}",
+          "source": "act clamp(x: Int) -> Int\nasks x >= 0\nvows result >= 0\nvows result <= 10\nvows (x <= 10) ==> (result == x)\nvows (x > 10) ==> (result == 10)\n{\nif x > 10 {\nreturn 10\n} else {\nreturn x\n}\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "Claude Sonnet",
+      "model_version": "5.4",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "raw_response": "act max_of(a: Int, b: Int) -> Int\npact {\nvow result >= a\nvow result >= b\nvow result == a || result == b\n}\n{\nif a >= b {\nreturn a\n} else {\nreturn b\n}\n}",
+          "source": "act max_of(a: Int, b: Int) -> Int\npact {\nvow result >= a\nvow result >= b\nvow result == a || result == b\n}\n{\nif a >= b {\nreturn a\n} else {\nreturn b\n}\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-002",
+          "raw_response": "act divide_exact(a: Int, b: Int) -> Int\nask b != 0\nask a % b == 0\nvow result * b == a\n{\nreturn a / b\n}",
+          "source": "act divide_exact(a: Int, b: Int) -> Int\nask b != 0\nask a % b == 0\nvow result * b == a\n{\nreturn a / b\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-003",
+          "raw_response": "act increment(x: Int8) -> Int8\nask x < 127\nvow result > x\n{\nreturn x + 1\n}",
+          "source": "act increment(x: Int8) -> Int8\nask x < 127\nvow result > x\n{\nreturn x + 1\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-004",
+          "raw_response": "act clamp(x: Int) -> Int\nask x >= 0\nvow x <= 10 implies result == x\nvow x > 10 implies result == 10\n{\nif x > 10 {\nreturn 10\n} else {\nreturn x\n}\n}",
+          "source": "act clamp(x: Int) -> Int\nask x >= 0\nvow x <= 10 implies result == x\nvow x > 10 implies result == 10\n{\nif x > 10 {\nreturn 10\n} else {\nreturn x\n}\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        }
+      ]
+    },
+    {
+      "provider": "google",
+      "model": "Gemini",
+      "model_version": "4 Hydrogen Free",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "raw_response": "act max_int(a: Int, b: Int) -> Int\npact\nask true\nvow result >= a\nvow result >= b\nvow result == a || result == b\ndo\nif a >= b then\na\nelse\nb\nend\nend",
+          "source": "act max_int(a: Int, b: Int) -> Int\npact\nask true\nvow result >= a\nvow result >= b\nvow result == a || result == b\ndo\nif a >= b then\na\nelse\nb\nend\nend",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-002",
+          "raw_response": "act exact_div(a: Int, b: Int) -> Int\nask b != 0\nask a % b == 0\nvow result * b == a\n{\nreturn a / b\n}",
+          "source": "act exact_div(a: Int, b: Int) -> Int\nask b != 0\nask a % b == 0\nvow result * b == a\n{\nreturn a / b\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-003",
+          "raw_response": "act increment(x: Int8) -> Int8\nask x < 127\nvow result > x\ndo\nreturn x + 1\nend\nend",
+          "source": "act increment(x: Int8) -> Int8\nask x < 127\nvow result > x\ndo\nreturn x + 1\nend\nend",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        },
+        {
+          "id": "M2-004",
+          "raw_response": "act clamp(x: Int) -> Int\nask x >= 0\nvow result >= 0\nvow result <= 10\nvow (x <= 10) => (result == x)\nvow (x > 10) => (result == 10)\n{\nif x > 10 {\nreturn 10\n}\nreturn x\n}",
+          "source": "act clamp(x: Int) -> Int\nask x >= 0\nvow result >= 0\nvow result <= 10\nvow (x <= 10) => (result == x)\nvow (x > 10) => (result == 10)\n{\nif x > 10 {\nreturn 10\n}\nreturn x\n}",
+          "session_id": null,
+          "collected_at": null,
+          "prompt_sha256": null
+        }
+      ]
+    }
+  ]
+}
