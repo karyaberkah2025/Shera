@@ -1,0 +1,232 @@
+{
+  "schema": "shera-owner-grammar-informed-m2-v1-source-intake-v1",
+  "protocol_version": "sherabench-m2-grammar-informed-v1",
+  "paired_zero_shot_protocol": "sherabench-m2-v2",
+  "received_date": "2026-12-28",
+  "evidence_class": "OWNER_SUPPLIED_GRAMMAR_INFORMED_RAW_SOURCE_TEXT",
+  "evidence_status": "RAW_SOURCE_ARCHIVED_PROVENANCE_INCOMPLETE",
+  "task_set_sha256": "2b468bce0d3fd8b2232c42d0478fb8318b98cb5b37df625fc37c5c56aa8fd1db",
+  "prompt_template_sha256": "ab9b1bae8ff973b8c048b53bbf112bc577aec2d0750e52c551660bb783f85d0d",
+  "grammar_reference_sha256": "53e8b5573949a380d7c054a939b2eb2e2707a1f7d9ca7b20053c27f66324f745",
+  "response_count": 20,
+  "provider_families": [
+    "xai",
+    "deepseek",
+    "alibaba",
+    "anthropic",
+    "google"
+  ],
+  "note": "All 20 code-only responses are preserved exactly as supplied by the repository owner in the conversation received on 2026-12-28. The four task labels are bound to their canonical prompt hashes from the checked-in grammar-informed packet. Original model-session IDs, per-task collection timestamps, submission collection timestamps, conversation exports and durable external raw-response URIs were not supplied; those fields remain null and are not inferred. received_date is the date the owner supplied this intake to the repository, not the model collection date. Provider/model/version labels are owner-reported and not independently authenticated. raw_response is the complete code-only content supplied for each task; source is byte-for-byte identical. Do not import this diagnostic as an official M2 v2 evidence bundle. All source strings must be evaluated unchanged by the real Shera parser, type checker, required-contract rubric and Tier-2 DSA.",
+  "submissions": [
+    {
+      "submission_id": "grammar-informed-owner-intake-xai",
+      "provider": "xai",
+      "model": "Grok",
+      "model_version": "4.5",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "prompt_sha256": "5f999abfc26e6c76dfb542683bbd4a24f4330d1c208dbb4e1de9a5ae58204659",
+          "raw_response": "realm math.max\n\nact max [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
+          "source": "realm math.max\n\nact max [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-002",
+          "prompt_sha256": "6d205e645e7883bb3a655ab2661d033495a1bf770995ca58bbd4f14b14dc57e8",
+          "raw_response": "realm exact.division\n\nact exact_div [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
+          "source": "realm exact.division\n\nact exact_div [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-003",
+          "prompt_sha256": "5c0b86e5a1a0577f71c4d431e01e21a92d534f7b20a41f9f1018bfcb37932b96",
+          "raw_response": "realm syntax.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value < 127\n        vow result > value\n{\n    give value + 1\n}",
+          "source": "realm syntax.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value < 127\n        vow result > value\n{\n    give value + 1\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-004",
+          "prompt_sha256": "662247bfe12bc9818a6cc40e17d4a72bf815041d1fa16f2defece14c2d75705c",
+          "raw_response": "realm math.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow result == flow x <= 10 then x else 10\n{\n    give flow x <= 10 then x else 10\n}",
+          "source": "realm math.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow result == flow x <= 10 then x else 10\n{\n    give flow x <= 10 then x else 10\n}",
+          "session_id": null,
+          "collected_at": null
+        }
+      ]
+    },
+    {
+      "submission_id": "grammar-informed-owner-intake-deepseek",
+      "provider": "deepseek",
+      "model": "DeepSeek",
+      "model_version": "V4",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "prompt_sha256": "5f999abfc26e6c76dfb542683bbd4a24f4330d1c208dbb4e1de9a5ae58204659",
+          "raw_response": "realm syntax.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\npact\nvow result >= a\nvow result >= b\nvow result == a || result == b\n{\ngive flow a >= b then a else b\n}",
+          "source": "realm syntax.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\npact\nvow result >= a\nvow result >= b\nvow result == a || result == b\n{\ngive flow a >= b then a else b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-002",
+          "prompt_sha256": "6d205e645e7883bb3a655ab2661d033495a1bf770995ca58bbd4f14b14dc57e8",
+          "raw_response": "realm syntax.division\n\nact exactDivide [a ~ Int, b ~ Int] give Int\npact\nask b != 0\nvow a % b == 0\nvow result * b == a\n{\ngive a / b\n}",
+          "source": "realm syntax.division\n\nact exactDivide [a ~ Int, b ~ Int] give Int\npact\nask b != 0\nvow a % b == 0\nvow result * b == a\n{\ngive a / b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-003",
+          "prompt_sha256": "5c0b86e5a1a0577f71c4d431e01e21a92d534f7b20a41f9f1018bfcb37932b96",
+          "raw_response": "realm increment.int8\n\nact increment [value ~ Int8] give Int8\npact\nask value != 127\nvow result > value\n{\ngive value + 1\n}",
+          "source": "realm increment.int8\n\nact increment [value ~ Int8] give Int8\npact\nask value != 127\nvow result > value\n{\ngive value + 1\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-004",
+          "prompt_sha256": "662247bfe12bc9818a6cc40e17d4a72bf815041d1fa16f2defece14c2d75705c",
+          "raw_response": "realm benchmark.clamp\n\nact clamp [x ~ Int] give Int\npact\nask x >= 0\nvow result == flow x <= 10 then x else 10\n{\ngive flow x <= 10 then x else 10\n}",
+          "source": "realm benchmark.clamp\n\nact clamp [x ~ Int] give Int\npact\nask x >= 0\nvow result == flow x <= 10 then x else 10\n{\ngive flow x <= 10 then x else 10\n}",
+          "session_id": null,
+          "collected_at": null
+        }
+      ]
+    },
+    {
+      "submission_id": "grammar-informed-owner-intake-alibaba",
+      "provider": "alibaba",
+      "model": "Qwen",
+      "model_version": "4",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "prompt_sha256": "5f999abfc26e6c76dfb542683bbd4a24f4330d1c208dbb4e1de9a5ae58204659",
+          "raw_response": "realm math.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
+          "source": "realm math.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-002",
+          "prompt_sha256": "6d205e645e7883bb3a655ab2661d033495a1bf770995ca58bbd4f14b14dc57e8",
+          "raw_response": "realm math.exactdiv\n\nact exactdiv [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
+          "source": "realm math.exactdiv\n\nact exactdiv [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-003",
+          "prompt_sha256": "5c0b86e5a1a0577f71c4d431e01e21a92d534f7b20a41f9f1018bfcb37932b96",
+          "raw_response": "realm arithmetic.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value != 127\n        vow result == value + 1\n        vow result > value\n{\n    give value + 1\n}",
+          "source": "realm arithmetic.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value != 127\n        vow result == value + 1\n        vow result > value\n{\n    give value + 1\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-004",
+          "prompt_sha256": "662247bfe12bc9818a6cc40e17d4a72bf815041d1fa16f2defece14c2d75705c",
+          "raw_response": "realm task.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow x <= 10 implies result == x\n        vow x > 10 implies result == 10\n{\n    give flow x <= 10 then x else 10\n}",
+          "source": "realm task.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow x <= 10 implies result == x\n        vow x > 10 implies result == 10\n{\n    give flow x <= 10 then x else 10\n}",
+          "session_id": null,
+          "collected_at": null
+        }
+      ]
+    },
+    {
+      "submission_id": "grammar-informed-owner-intake-anthropic",
+      "provider": "anthropic",
+      "model": "Claude Sonnet",
+      "model_version": "5.4",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "prompt_sha256": "5f999abfc26e6c76dfb542683bbd4a24f4330d1c208dbb4e1de9a5ae58204659",
+          "raw_response": "realm math.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
+          "source": "realm math.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-002",
+          "prompt_sha256": "6d205e645e7883bb3a655ab2661d033495a1bf770995ca58bbd4f14b14dc57e8",
+          "raw_response": "realm bench.m2\n\nact exact_div [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
+          "source": "realm bench.m2\n\nact exact_div [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-003",
+          "prompt_sha256": "5c0b86e5a1a0577f71c4d431e01e21a92d534f7b20a41f9f1018bfcb37932b96",
+          "raw_response": "realm bench.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value < 127\n        vow result > value\n{\n    give value + 1\n}",
+          "source": "realm bench.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value < 127\n        vow result > value\n{\n    give value + 1\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-004",
+          "prompt_sha256": "662247bfe12bc9818a6cc40e17d4a72bf815041d1fa16f2defece14c2d75705c",
+          "raw_response": "realm m2.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow x <= 10 implies result == x\n        vow x > 10 implies result == 10\n{\n    give flow x <= 10 then x else 10\n}",
+          "source": "realm m2.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow x <= 10 implies result == x\n        vow x > 10 implies result == 10\n{\n    give flow x <= 10 then x else 10\n}",
+          "session_id": null,
+          "collected_at": null
+        }
+      ]
+    },
+    {
+      "submission_id": "grammar-informed-owner-intake-google",
+      "provider": "google",
+      "model": "Gemini",
+      "model_version": "4 Hydrogen Free",
+      "collected_at": null,
+      "raw_response_uri": null,
+      "answers": [
+        {
+          "id": "M2-001",
+          "prompt_sha256": "5f999abfc26e6c76dfb542683bbd4a24f4330d1c208dbb4e1de9a5ae58204659",
+          "raw_response": "realm math.max_two\nact max_two [left ~ Int, right ~ Int] give Int\npact\nvow result >= left\nvow result >= right\nvow result == left || result == right\n{\ngive flow left >= right then left else right\n}",
+          "source": "realm math.max_two\nact max_two [left ~ Int, right ~ Int] give Int\npact\nvow result >= left\nvow result >= right\nvow result == left || result == right\n{\ngive flow left >= right then left else right\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-002",
+          "prompt_sha256": "6d205e645e7883bb3a655ab2661d033495a1bf770995ca58bbd4f14b14dc57e8",
+          "raw_response": "realm safe.exact_div\nact exact_div [a ~ Int, b ~ Int] give Int\npact\nask b != 0\nask a % b == 0\nvow result * b == a\n{\ngive a / b\n}",
+          "source": "realm safe.exact_div\nact exact_div [a ~ Int, b ~ Int] give Int\npact\nask b != 0\nask a % b == 0\nvow result * b == a\n{\ngive a / b\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-003",
+          "prompt_sha256": "5c0b86e5a1a0577f71c4d431e01e21a92d534f7b20a41f9f1018bfcb37932b96",
+          "raw_response": "realm m2.increment_int8\nact increment_int8 [value ~ Int8] give Int8\npact\nask value < 127\nvow result > value\n{\ngive value + 1\n}",
+          "source": "realm m2.increment_int8\nact increment_int8 [value ~ Int8] give Int8\npact\nask value < 127\nvow result > value\n{\ngive value + 1\n}",
+          "session_id": null,
+          "collected_at": null
+        },
+        {
+          "id": "M2-004",
+          "prompt_sha256": "662247bfe12bc9818a6cc40e17d4a72bf815041d1fa16f2defece14c2d75705c",
+          "raw_response": "realm m2.clamp\nact clamp [x ~ Int] give Int\npact\nask x >= 0\nvow result >= 0\nvow result <= 10\nvow x <= 10 implies result == x\nvow x > 10 implies result == 10\n{\ngive flow x <= 10 then x else 10\n}",
+          "source": "realm m2.clamp\nact clamp [x ~ Int] give Int\npact\nask x >= 0\nvow result >= 0\nvow result <= 10\nvow x <= 10 implies result == x\nvow x > 10 implies result == 10\n{\ngive flow x <= 10 then x else 10\n}",
+          "session_id": null,
+          "collected_at": null
+        }
+      ]
+    }
+  ]
+}

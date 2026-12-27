@@ -1,0 +1,57 @@
+"""Acceptance tests for the actual owner-submitted grammar-informed response set."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from bench.sheraBench import evaluate_grammar_informed_owner_intake_v1 as evaluator
+
+INTAKE = Path(__file__).resolve().parents[1] / "bench" / "sheraBench" / "owner_grammar_informed_intake_v1.json"
+
+
+class GrammarInformedOwnerIntakeTests(unittest.TestCase):
+    def load_data(self):
+        return json.loads(INTAKE.read_text(encoding="utf-8"))
+
+    def test_actual_twenty_sources_are_scored_archived_and_kept_separate_from_official_m2(self):
+        data = self.load_data()
+        with tempfile.TemporaryDirectory() as directory:
+            archive_dir = Path(directory) / "raw"
+            report, index = evaluator.build_report(data, archive_dir)
+
+            self.assertEqual(report["grammar_informed"]["summary"]["total"], 20)
+            self.assertEqual(len(index["files"]), 20)
+            self.assertEqual(report["official_m2"]["status"], "NOT_RUN")
+            self.assertFalse(report["provenance"]["complete"])
+            self.assertFalse(report["comparison"]["session_level_independence_verified"])
+            self.assertEqual(report["provenance"]["missing_fields"]["task_session_id"], 20)
+            self.assertEqual(report["provenance"]["missing_fields"]["task_collected_at"], 20)
+            self.assertTrue((archive_dir / "archive-index.json").is_file())
+
+            for submission in data["submissions"]:
+                for answer in submission["answers"]:
+                    raw_path = archive_dir / submission["provider"] / f'{answer["id"]}.txt'
+                    self.assertEqual(raw_path.read_text(encoding="utf-8"), answer["raw_response"])
+                    self.assertEqual(answer["raw_response"], answer["source"])
+
+    def test_tampered_canonical_prompt_hash_is_rejected(self):
+        data = self.load_data()
+        data["submissions"][0]["answers"][0]["prompt_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "prompt_sha256"):
+            evaluator.validate_intake(data)
+
+    def test_source_must_remain_byte_for_byte_identical_to_raw_response(self):
+        data = self.load_data()
+        data["submissions"][0]["answers"][0]["source"] += "\n"
+        with self.assertRaisesRegex(ValueError, "byte-for-byte"):
+            evaluator.validate_intake(data)
+
+    def test_missing_task_is_rejected_instead_of_silently_reducing_denominator(self):
+        data = self.load_data()
+        data["submissions"][0]["answers"].pop()
+        with self.assertRaisesRegex(ValueError, "exactly four"):
+            evaluator.validate_intake(data)
+
+
+if __name__ == "__main__":
+    unittest.main()

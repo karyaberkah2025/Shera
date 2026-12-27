@@ -43,6 +43,13 @@ jobs:
         run: python -m unittest tests.test_sherabench_grammar_informed -v
       - name: Paired grammar-informed intake and scorer acceptance
         run: python -m unittest tests.test_sherabench_grammar_informed_evaluation -v
+      - name: Grammar-informed owner source intake acceptance
+        run: python -m unittest tests.test_sherabench_grammar_informed_owner_intake -v
+      - name: Score and archive owner-submitted grammar-informed responses with real Shera tooling
+        run: |
+          python -m bench.sheraBench.evaluate_grammar_informed_owner_intake_v1 \
+            --output m2-grammar-informed-v1-owner-evaluation.json \
+            --archive-dir m2-grammar-informed-v1-owner.raw
       - name: Active M2 v2 release dashboard protocol acceptance
         run: python -m unittest tests.test_bench_m2_protocol_status -v
       - name: Generate grammar-informed M2 v1 prompt packet
@@ -128,4 +135,13 @@ jobs:
         with:
           name: shera-m2-grammar-informed-v1-prompt-packet
           path: m2-grammar-informed-v1-prompt-packet.json
+          if-no-files-found: warn
+      - name: Preserve grammar-informed owner evaluation and verbatim raw responses
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shera-m2-grammar-informed-v1-owner-evaluation
+          path: |
+            m2-grammar-informed-v1-owner-evaluation.json
+            m2-grammar-informed-v1-owner.raw/
           if-no-files-found: warn

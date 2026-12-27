@@ -206,3 +206,34 @@ The repository-level `shera bench` report reads only the root-level
 retained for explicit historical reproduction only; it cannot make active M2
 measured or satisfy G4. With no v2 bundle, the dashboard reports protocol
 `sherabench-m2-v2`, the five required provider families, and `NOT_RUN`.
+
+
+## 2026-12-28 — Owner-submitted grammar-informed responses
+
+The owner supplied 20 code-only grammar-informed responses (Grok 4.5, DeepSeek V4,
+Qwen 4, Claude Sonnet 5.4, Gemini 4 Hydrogen Free), four tasks per provider.
+They are stored verbatim in owner_grammar_informed_intake_v1.json; the source
+strings are not normalized, rewritten, or repaired.
+
+Run the source-level diagnostic and raw archive writer:
+
+\`\`\`bash
+python -m bench.sheraBench.evaluate_grammar_informed_owner_intake_v1 \\
+  --output m2-grammar-informed-v1-owner-evaluation.json \\
+  --archive-dir m2-grammar-informed-v1-owner.raw
+\`\`\`
+
+This path scores the 20 received source strings through the real score_v2
+parser, type checker, required-contract rubric and Tier-2 DSA engine. It also
+writes 20 raw .txt files and an SHA-256 archive index. The canonical per-task
+prompt digests are checked against the generated prompt packet.
+
+The owner message did not contain original model session IDs, per-task
+collection timestamps, model-session exports, or durable external raw-response
+URIs. Those fields remain null. The date received by the repository is not
+substituted for the collection date. The resulting report is explicitly
+DIAGNOSTIC_SCORED_PROVENANCE_INCOMPLETE; stage-count deltas against the frozen
+zero-shot set are descriptive only because fresh-session independence cannot
+be verified. Official M2 remains NOT_RUN, and this intake must not be imported
+as an official M2 v2 evidence bundle. Synthetic reference programs remain
+separate engineering fixtures and are not included in the 20-model denominator.
