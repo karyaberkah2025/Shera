@@ -196,3 +196,13 @@ python -m bench.sheraBench.evaluate_grammar_informed_v1 grammar-informed-manifes
 The evaluator checks the five providers, all 20 task IDs, exact task/template/reference and rendered-prompt hashes, fresh-session IDs, timezone-aware timestamps, source-to-raw-response grounding, and the same owner-reported model/version labels as the frozen zero-shot diagnostic. It scores all responses through `score_v2`, stores every raw response with SHA-256 in an archive index, and reports parser, type-checker, contract, DSA-`PROVEN`, and fully-correct counts separately for each condition. If any model/version differs, it still scores the grammar-informed condition but suppresses the paired delta instead of claiming a controlled prompt comparison.
 
 The test fixtures use reference solutions solely to test the evaluator mechanics; they are not empirical model results. This diagnostic remains separate from official M2/G4 and does not replace the independent baseline requirement.
+
+
+## Release dashboard protocol
+
+The repository-level `shera bench` report reads only the root-level
+`evaluation_bundle_v2.json` for the active M2 gate and delegates scoring to
+`score_v2.py`. A legacy `bench/sheraBench/submissions.json` v1 bundle is
+retained for explicit historical reproduction only; it cannot make active M2
+measured or satisfy G4. With no v2 bundle, the dashboard reports protocol
+`sherabench-m2-v2`, the five required provider families, and `NOT_RUN`.
