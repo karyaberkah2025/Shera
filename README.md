@@ -1,4 +1,4 @@
-# Shera v0.1
+# Shera v0.1.1
 
 Shera is a semantic-contract programming language for critical logic written with AI assistance and subject to machine checking. Each `act` states a pact; the compiler either establishes the supported obligations, reports a counter-example, or returns `UNKNOWN`.
 
@@ -33,7 +33,7 @@ The human-readable meaning specified for the complete example is:
 - “Tindakan `diskon` menerima harga `x`, berjanji hasilnya tidak negatif dan tidak melebihi harga, dan bila harga di atas ambang maka hasilnya tepat harga dikurangi potongan. Tidak menyentuh dunia luar, tidak mengalokasikan memori.”
 - “Tindakan `total_belanja` menjumlahkan harga setelah diskon, berjanji hasilnya tidak negatif, dengan batas langkah sebanyak jumlah item dan tanpa alokasi.”
 
-This is the specified intent, not a claim that the full Bab 28 source currently parses: the assignment statements and `steps <= ...` clause conflict with the canonical Bab 6 EBNF. See [CHANGELOG-SPEC.md](CHANGELOG-SPEC.md).
+This is an intent summary, not a claim that the entire Bab 28 source has a dedicated end-to-end acceptance fixture. The v0.1.1 grammar now includes assignment statements and comparison operators in proof/budget bounds; historical mismatches and their resolution are recorded in [CHANGELOG-SPEC.md](CHANGELOG-SPEC.md).
 
 ## Non-goals of v0.1
 
