@@ -140,6 +140,50 @@ class SheraBenchM2V2ScorerTests(unittest.TestCase):
         )
         self.assertFalse(row["correct"])
 
+    def test_required_ask_cannot_be_satisfied_by_declaring_it_as_a_vow(self):
+        source = """realm tests.division_wrong_direction
+act exact_div [a ~ Int, b ~ Int] give Int
+    pact
+        ask b != 0
+        vow a % b == 0
+        vow result * b == a
+{
+    give a / b
+}
+"""
+        result = score_v2.score_submission({
+            "answers": [{"id": "M2-002", "source": source}]
+        }, require_complete=False)
+        row = next(item for item in result["rows"] if item["id"] == "M2-002")
+        self.assertEqual(row["parse"], "PASS")
+        self.assertEqual(row["typecheck"], "PASS")
+        self.assertEqual(row["missing_asks"], ["a % b == 0"])
+        self.assertEqual(row["missing_vows"], [])
+        self.assertEqual(row["missing"], ["a % b == 0"])
+        self.assertEqual(row["verdict"], "BREACH")
+        self.assertFalse(row["correct"])
+
+    def test_exact_division_requires_divisibility_as_an_ask(self):
+        source = """realm tests.division_correct
+act exact_div [a ~ Int, b ~ Int] give Int
+    pact
+        ask b != 0
+        ask a % b == 0
+        vow result * b == a
+{
+    give a / b
+}
+"""
+        result = score_v2.score_submission({
+            "answers": [{"id": "M2-002", "source": source}]
+        }, require_complete=False)
+        row = next(item for item in result["rows"] if item["id"] == "M2-002")
+        self.assertEqual(row["parse"], "PASS")
+        self.assertEqual(row["typecheck"], "PASS")
+        self.assertEqual(row["missing"], [])
+        self.assertEqual(row["verdict"], "PROVEN")
+        self.assertTrue(row["correct"])
+
     def test_v2_call_does_not_mutate_shared_v1_engine_configuration(self):
         before_tasks = v1_engine.TASKS
         before_protocol = v1_engine.PROTOCOL_VERSION

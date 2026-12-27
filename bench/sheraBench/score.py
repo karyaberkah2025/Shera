@@ -58,7 +58,7 @@ def score_submission(submission, require_complete=True, tasks=None):
     rows=[]
     for task in tasks:
         answer=by_id.get(task["id"],{})
-        row={"id":task["id"],"correct":False,"missing":[],"parse":"NOT_RUN","typecheck":"NOT_RUN","verdict":"NOT_RUN"}
+        row={"id":task["id"],"correct":False,"missing":[],"missing_asks":[],"missing_vows":[],"parse":"NOT_RUN","typecheck":"NOT_RUN","verdict":"NOT_RUN"}
         source=answer.get("source")
         if not isinstance(source,str) or not source.strip():
             row["error"]="missing Shera source"; rows.append(row); continue
@@ -75,8 +75,14 @@ def score_submission(submission, require_complete=True, tasks=None):
         act=program.acts[0]
         actual_asks={canonical(x) for x in act.asks}
         actual_vows={part for x in act.vows for part in conjuncts(x)}
-        required=set(task.get("required_asks",[])+task.get("required_vows",[]))
-        row["missing"]=sorted(required-(actual_asks|actual_vows))
+        required_asks=set(task.get("required_asks",[]))
+        required_vows=set(task.get("required_vows",[]))
+        # Preconditions and postconditions are different contract directions.
+        # A vow cannot satisfy a required ask: asks restrict accepted inputs,
+        # while vows promise outputs for every input admitted by those asks.
+        row["missing_asks"]=sorted(required_asks-actual_asks)
+        row["missing_vows"]=sorted(required_vows-actual_vows)
+        row["missing"]=sorted(set(row["missing_asks"]+row["missing_vows"]))
         reports=verify_program(program,task["tier"])
         row["verdict"]=reports[0].verdict if reports else "UNKNOWN"
         row["correct"]=not row["missing"] and row["verdict"]=="PROVEN"
