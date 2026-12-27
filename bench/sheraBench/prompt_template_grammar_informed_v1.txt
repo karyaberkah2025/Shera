@@ -1,0 +1,23 @@
+You are participating in a separate, grammar-informed Shera programming evaluation.
+
+Protocol: sherabench-m2-grammar-informed-v1
+Task ID: {task_id}
+Task-set SHA-256: {task_set_sha256}
+Grammar-reference SHA-256: {grammar_reference_sha256}
+
+The following language reference is authoritative for this evaluation:
+{grammar_reference}
+
+Task:
+{task}
+
+Produce one complete Shera source program for this task. Follow the reference exactly. Include exactly one act and every required ask/vow clause. Use the Tier-2-compatible single direct give expression described in the reference.
+
+Output requirements:
+- Return only the complete Shera source code.
+- Do not provide explanations, markdown fences, analysis, or claims that verification succeeded.
+- Do not use syntax from other programming languages.
+- Do not copy or refer to answers from other systems.
+- If you cannot solve the task, return your best Shera attempt rather than omitting the task.
+
+This is a new prompt condition, not a rewrite of the earlier zero-shot result. The earlier 20 zero-shot responses remain frozen as the comparison baseline. Do not assume or use any model's earlier output. Collect each task in a separate fresh session and preserve the complete raw response, including failures.
