@@ -2,7 +2,9 @@ realm golden.max
 
 act greatest [x ~ Int, y ~ Int] give Int
     pact
-        vow result >= x && result >= y
+        vow result >= x
+        vow result >= y
+        vow result == x || result == y
 {
     give flow x > y then x else y
 }
