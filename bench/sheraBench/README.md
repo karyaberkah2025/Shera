@@ -1,8 +1,8 @@
 # SheraBench M2 — independent evidence protocol
 
-> **Active collection: `sherabench-m2-v2`.** The active measurement uses exactly 20 task responses: four canonical prompts from each of five provider families (xAI/Grok, DeepSeek, Alibaba/Qwen, Anthropic/Claude, Google/Gemini). Only the latest owner-collected 20-response set is eligible for the new score. Earlier custom-M2 diagnostic responses and earlier M2 collection attempts are excluded from this measurement and must never be mixed into its denominator.
+> **Active protocol: `sherabench-m2-v2`.** The formal evidence bundle requires exactly 20 task responses: four canonical v2 prompts from each of five provider families (xAI/Grok, DeepSeek, Alibaba/Qwen, Anthropic/Claude, Google/Gemini). The owner-submitted 20 sources archived by PR #20 are retained separately as the zero-shot prompt-condition diagnostic; they are not yet an authenticated official v2 evidence bundle because per-task provenance and a measured comparator are missing.
 >
-> The superseded `custom_m2/responses.json` fixture and its evaluator/tests have been removed. The v1 task set and scorer remain as historical protocol compatibility; they are not a substitute for the new v2 collection. No score is published until the authentic latest 20 responses and a same-task-set independent comparator baseline have been imported and evaluated.
+> The superseded `custom_m2/responses.json` fixture and its evaluator/tests have been removed. The v1 task set and scorer remain for historical protocol compatibility only. Do not mix old custom-M2 data, the zero-shot diagnostic and a future grammar-informed collection into one denominator.
 
 Historical compatibility: `sherabench-m2-v1`; active measurement target: `sherabench-m2-v2`.
 
@@ -27,7 +27,7 @@ Do not create or commit synthetic model answers as benchmark evidence. Collect e
 - the generated Shera source for every task;
 - the exact task-set SHA-256 returned by `task_set_sha256()`.
 
-At least three distinct provider/model/version identities are required. Repeated runs of the same model/version do not count as independent systems. Record failures and malformed outputs; do not omit them from the denominator.
+For active M2 v2, exactly five distinct provider/model/version identities are required: one submission from each of xAI, DeepSeek, Alibaba, Anthropic, and Google. Repeated runs of the same model/version do not count as independent systems. Record failures and malformed outputs; do not omit them from the denominator. The minimum-three rule belongs only to historical v1 compatibility.
 
 ## Comparator / Dafny-like baseline
 
@@ -35,12 +35,12 @@ The baseline must be executed or independently evaluated against the exact same 
 
 A hand-entered percentage without task-level measurement and evidence is rejected. Prompt digests must be valid SHA-256 hex and collection timestamps must be ISO-8601. A baseline from a different task set, prompt, or rubric is not comparable and is rejected.
 
-## Bundle schema
+## Historical v1 bundle schema (compatibility only)
 
-Place the collected evidence at `bench/sheraBench/submissions.json` only after real collection. The top-level object has:
+The following schema and the `score.py` CLI belong to historical `sherabench-m2-v1`; they are not the active v2 submission format. Do not use this legacy bundle to score the active v2 task set. Place v1 evidence at `bench/sheraBench/submissions.json` only for explicit v1 reproduction. The top-level object has:
 
-- `protocol_version`: `sherabench-m2-v1`
-- `task_set_sha256`: exact digest of the checked-in task set
+- `protocol_version`: `sherabench-m2-v1` (historical only)
+- `task_set_sha256`: exact digest of the historical v1 task set
 - `submissions`: at least three records; each record contains `submission_id`, `provider`, `model`, `model_version`, `collected_at`, `prompt_sha256`, `raw_response_uri`, `task_set_sha256`, and `answers`
 - `baseline`: `system`, `version`, `method`, `evaluated_by`, `evaluated_at`, task-level `task_results` (one boolean result per task), consistent `correct`/`total` aggregates, `evidence_uri`, `protocol_version`, and `task_set_sha256`
 
@@ -57,7 +57,7 @@ The scorer validates declared provenance metadata and compares aggregate model c
 
 ## Current evidence status
 
-No independently collected submission bundle or baseline is checked into this repository. Therefore M2 remains `NOT_RUN` and G4 remains `INCOMPLETE`. This is intentional; engineering the measurement protocol is not the same as collecting its empirical evidence.
+The latest owner-submitted 20-source set is archived as a technical diagnostic, but it lacks required task-level collection provenance and a same-task-set independent baseline. It is not an official evidence bundle. Therefore official M2 remains `NOT_RUN`, G4 remains `INCOMPLETE`, and release readiness remains blocked.
 
 ## Reproducible M2 v2 collection packet
 
@@ -160,3 +160,49 @@ the resulting 20-source score is a real technical diagnostic, not an
 authenticated independent M2 measurement, and it does not change official M2
 from `NOT_RUN` or G4 from `INCOMPLETE`. An independent same-task-set baseline
 is also still required.
+
+
+## Zero-shot baseline and grammar-informed evaluation
+
+The 20 owner-submitted responses are retained as the frozen zero-shot diagnostic baseline. The exact sources remain unchanged. All 20 stopped at lexical parsing because the zero-shot prompt required Shera syntax without supplying the mandatory `realm` declaration or the actual act/parameter/return syntax. In particular, the responses used colon annotations that the Shera lexer does not accept. This result measures the zero-shot prompt's syntax discoverability; it does not measure contract completeness or DSA reasoning because those stages were never reached.
+
+A separate grammar-informed prompt condition is generated by:
+
+```bash
+python -m bench.sheraBench.collect_grammar_informed_v1 --output m2-grammar-informed-v1-prompt-packet.json
+```
+
+It uses the identical `tasks-v2.json` task-set digest and the same `score_v2` parser/checker/contract/DSA pipeline, but a distinct protocol and prompt-template digest. Collect four tasks in fresh sessions for each of the same five provider families, preserve raw responses and per-task session/time/prompt-hash metadata, and do not show the zero-shot outputs to the models. Do not mix the two prompt conditions, replace the original 0/20 result, or import grammar-informed responses with the canonical `import_v2` v2 importer. This experiment is diagnostic and does not by itself change official M2/G4 status.
+
+The reference solutions in the grammar-informed acceptance tests are engineering fixtures only. They prove the pinned toolchain can parse, type-check, and prove all four task contracts; they are not model submissions or empirical benchmark evidence.
+
+
+## Grammar-informed response import and paired scoring
+
+After the grammar-informed prompts have been answered independently by the same five model/version identities, prepare a JSON manifest with the packet metadata and five submissions. The required top-level fields are:
+
+- `protocol_version`, `task_set_sha256`, `prompt_template_sha256`, and `grammar_reference_sha256`, copied exactly from the generated prompt packet.
+- `submissions`: exactly five records, one per provider family. Each record contains `submission_id`, `provider`, `model`, `model_version`, a timezone-aware submission `collected_at`, and four task `answers`.
+- Each answer contains `id`, exact rendered `prompt_sha256`, distinct `session_id`, timezone-aware task `collected_at`, full `raw_response`, and `source` containing the extracted Shera code verbatim (or an empty string for a failed/no-code answer).
+
+Run the paired evaluator:
+
+```bash
+python -m bench.sheraBench.evaluate_grammar_informed_v1 grammar-informed-manifest.json \
+  --output m2-grammar-informed-v1-evaluation.json \
+  --archive-dir m2-grammar-informed-v1.raw
+```
+
+The evaluator checks the five providers, all 20 task IDs, exact task/template/reference and rendered-prompt hashes, fresh-session IDs, timezone-aware timestamps, source-to-raw-response grounding, and the same owner-reported model/version labels as the frozen zero-shot diagnostic. It scores all responses through `score_v2`, stores every raw response with SHA-256 in an archive index, and reports parser, type-checker, contract, DSA-`PROVEN`, and fully-correct counts separately for each condition. If any model/version differs, it still scores the grammar-informed condition but suppresses the paired delta instead of claiming a controlled prompt comparison.
+
+The test fixtures use reference solutions solely to test the evaluator mechanics; they are not empirical model results. This diagnostic remains separate from official M2/G4 and does not replace the independent baseline requirement.
+
+
+## Release dashboard protocol
+
+The repository-level `shera bench` report reads only the root-level
+`evaluation_bundle_v2.json` for the active M2 gate and delegates scoring to
+`score_v2.py`. A legacy `bench/sheraBench/submissions.json` v1 bundle is
+retained for explicit historical reproduction only; it cannot make active M2
+measured or satisfy G4. With no v2 bundle, the dashboard reports protocol
+`sherabench-m2-v2`, the five required provider families, and `NOT_RUN`.

@@ -2,7 +2,9 @@ realm examples.max
 
 act max [a ~ Int, b ~ Int] give Int
     pact
-        vow result >= a && result >= b
+        vow result >= a
+        vow result >= b
+        vow result == a || result == b
 {
     give flow a > b then a else b
 }

@@ -2,8 +2,11 @@ realm golden.mutation
 
 act clamp10 [x ~ Int] give Int
     pact
-        vow result >= 0 && result <= 10
-        vow x >= 0 || result == 0
+        ask x >= 0
+        vow result >= 0
+        vow result <= 10
+        vow x <= 10 implies result == x
+        vow x > 10 implies result == 10
 {
-    give flow x < 0 then 0 else flow x > 10 then 10 else x
+    give flow x > 10 then 10 else x
 }
