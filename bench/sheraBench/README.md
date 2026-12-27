@@ -175,3 +175,24 @@ python -m bench.sheraBench.collect_grammar_informed_v1 --output m2-grammar-infor
 It uses the identical `tasks-v2.json` task-set digest and the same `score_v2` parser/checker/contract/DSA pipeline, but a distinct protocol and prompt-template digest. Collect four tasks in fresh sessions for each of the same five provider families, preserve raw responses and per-task session/time/prompt-hash metadata, and do not show the zero-shot outputs to the models. Do not mix the two prompt conditions, replace the original 0/20 result, or import grammar-informed responses with the canonical `import_v2` v2 importer. This experiment is diagnostic and does not by itself change official M2/G4 status.
 
 The reference solutions in the grammar-informed acceptance tests are engineering fixtures only. They prove the pinned toolchain can parse, type-check, and prove all four task contracts; they are not model submissions or empirical benchmark evidence.
+
+
+## Grammar-informed response import and paired scoring
+
+After the grammar-informed prompts have been answered independently by the same five model/version identities, prepare a JSON manifest with the packet metadata and five submissions. The required top-level fields are:
+
+- `protocol_version`, `task_set_sha256`, `prompt_template_sha256`, and `grammar_reference_sha256`, copied exactly from the generated prompt packet.
+- `submissions`: exactly five records, one per provider family. Each record contains `submission_id`, `provider`, `model`, `model_version`, a timezone-aware submission `collected_at`, and four task `answers`.
+- Each answer contains `id`, exact rendered `prompt_sha256`, distinct `session_id`, timezone-aware task `collected_at`, full `raw_response`, and `source` containing the extracted Shera code verbatim (or an empty string for a failed/no-code answer).
+
+Run the paired evaluator:
+
+```bash
+python -m bench.sheraBench.evaluate_grammar_informed_v1 grammar-informed-manifest.json \
+  --output m2-grammar-informed-v1-evaluation.json \
+  --archive-dir m2-grammar-informed-v1.raw
+```
+
+The evaluator checks the five providers, all 20 task IDs, exact task/template/reference and rendered-prompt hashes, fresh-session IDs, timezone-aware timestamps, source-to-raw-response grounding, and the same owner-reported model/version labels as the frozen zero-shot diagnostic. It scores all responses through `score_v2`, stores every raw response with SHA-256 in an archive index, and reports parser, type-checker, contract, DSA-`PROVEN`, and fully-correct counts separately for each condition. If any model/version differs, it still scores the grammar-informed condition but suppresses the paired delta instead of claiming a controlled prompt comparison.
+
+The test fixtures use reference solutions solely to test the evaluator mechanics; they are not empirical model results. This diagnostic remains separate from official M2/G4 and does not replace the independent baseline requirement.
