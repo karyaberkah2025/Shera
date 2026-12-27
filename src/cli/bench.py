@@ -10,11 +10,36 @@ from src.cache.proof_cache import ProofCache
 from src.cli.main import verify_with_cache
 from src.mutate.mutate import mutation_report
 from src.ledger.ledger import Ledger, collect_entries
-from bench.sheraBench.score import score_bundle as score_sherabench
+from bench.sheraBench import score_v2 as score_sherabench_v2
 
 ROOT=Path(__file__).resolve().parents[2]
 
 def load(path): return parse(Path(path).read_text(encoding="utf-8"))
+
+def m2_v2_metric(root=ROOT):
+    """Report the active M2 v2 gate; legacy v1 submissions never satisfy it."""
+    bundle_path=Path(root)/"evaluation_bundle_v2.json"
+    base={
+        "tasks":len(score_sherabench_v2.TASKS),
+        "scorer":"bench/sheraBench/score_v2.py",
+        "protocol":score_sherabench_v2.PROTOCOL_VERSION,
+        "task_set_sha256":score_sherabench_v2.task_set_sha256(),
+        "required_provider_families":sorted(score_sherabench_v2.EXPECTED_PROVIDER_FAMILIES),
+        "required_provider_count":score_sherabench_v2.EXPECTED_MODEL_COUNT,
+    }
+    if not bundle_path.exists():
+        return {
+            **base,
+            "status":"NOT_RUN",
+            "reason":"requires exactly five independent model submissions (one per v2 provider family), canonical rendered-prompt/session provenance, and an evidence-backed baseline on the identical v2 task-set digest",
+        }
+    try:
+        bundle=json.loads(bundle_path.read_text(encoding="utf-8"))
+        scored=score_sherabench_v2.score_bundle(bundle)
+        return {**base,**scored,"status":"MEASURED"}
+    except (OSError,UnicodeError,json.JSONDecodeError,ValueError,KeyError,TypeError) as exc:
+        return {**base,"status":"INVALID_EVIDENCE","reason":str(exc)}
+
 
 def run_benchmarks():
     out={"spec_version":"0.1.1","metrics":{},"gate_status":"PASS"}
@@ -31,23 +56,13 @@ def run_benchmarks():
     m1score=killed/(killed+gap) if killed+gap else None
     out["metrics"]["M1"]={"status":"MEASURED" if m1score is not None else "NO_DATA","score":m1score,"killed":killed,"survived_spec_gap":gap,"target":0.8,"gate":"PASS" if m1score is not None and m1score>=0.8 else "FAIL","suite":"strong golden contracts; weak pact examples are measured separately in mutation tests"}
     if out["metrics"]["M1"]["gate"]!="PASS": out["gate_status"]="FAIL"
-    # M2: the task set and scorer exist, but no independent LLM submission is fabricated.
-    tasks=ROOT/"bench"/"sheraBench"/"tasks.json"; submissions=ROOT/"bench"/"sheraBench"/"submissions.json"
-    m2={"status":"NOT_RUN","tasks":len(json.loads(tasks.read_text())) if tasks.exists() else 0,
-        "scorer":"bench/sheraBench/score.py","protocol":"sherabench-m2-v1",
-        "reason":"requires at least three independently collected model submissions plus an evidence-backed baseline on the identical task-set digest"}
-    if submissions.exists():
-        try:
-            scored=score_sherabench(json.loads(submissions.read_text(encoding="utf-8")))
-            m2={**scored,"status":"MEASURED"}
-        except (ValueError,KeyError,TypeError) as exc:
-            m2={"status":"INVALID_EVIDENCE","tasks":len(json.loads(tasks.read_text())) if tasks.exists() else 0,
-                "scorer":"bench/sheraBench/score.py","protocol":"sherabench-m2-v1","reason":str(exc)}
-        if m2.get("gate")=="FAIL": out["gate_status"]="FAIL"
-        elif m2.get("gate")!="PASS" and out["gate_status"]=="PASS": out["gate_status"]="INCOMPLETE"
+    # M2 is the active v2 protocol. Never read legacy submissions.json here.
+    m2=m2_v2_metric()
     out["metrics"]["M2"]=m2
-    if m2.get("status")=="NOT_RUN" or m2.get("gate")=="INCOMPLETE":
+    if m2.get("status")=="NOT_RUN" or m2.get("status")=="INVALID_EVIDENCE" or m2.get("gate")=="INCOMPLETE":
         if out["gate_status"]=="PASS": out["gate_status"]="INCOMPLETE"
+    elif m2.get("gate")=="FAIL":
+        out["gate_status"]="FAIL"
     # M3: edit real Shera source, reparse it, and verify all acts through the real proof cache.
     def fixture_source(changed_indices):
         lines=["realm bench.incremental"]
@@ -182,13 +197,13 @@ def run_benchmarks():
         "G2":{"status":g2_status,"blockers":g2_blockers,"basis":"DSA positive/negative/unknown and fail-closed semantic fixtures plus M4"},
         "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; diagnostic evidence for G2"},
         "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; diagnostic evidence for G3"},
-        "G4":{"status":g4,"reason":"M2 requires independent LLM submissions and a Dafny-like baseline rate" if g4=="INCOMPLETE" else None},
+        "G4":{"status":g4,"reason":"active M2 v2 requires five provider families and an evidence-backed same-task-set comparator baseline" if g4=="INCOMPLETE" else None},
     }
     out["gate_status"]="BLOCKED" if g1_blockers or g2_blockers or g4=="INCOMPLETE" else out["gate_status"]
     out["notes"]=[
         "G1 is evaluated against the canonical v0.1.1 grammar and executable bond/assignment/bounds fixtures.",
         "G2/G3 metrics remain diagnostic and do not substitute for independent product evidence.",
-        "M2 remains unmeasured without independent LLM source submissions and a comparable baseline.",
+        "M2 v2 remains unmeasured without five independent provider-family submissions and a comparable baseline.",
         "M3 reparses controlled 200-act Shera source edits; this is not a production repository workload benchmark."
     ]
     return out
