@@ -235,4 +235,49 @@ act main [] give Int { give 0 }
 """)
         self.assertTrue(any("duplicate shape variant name Shared" in error for error in check(p).errors))
 
+    def test_shape_variant_constructor_cannot_collide_with_a_seal(self):
+        p=parse("""realm variants.seal_collision
+shape Outcome { Paid }
+seal Paid ~ Int = 1
+act main [] give Outcome { give Paid }
+""")
+        self.assertTrue(any("constructor Paid collides with a seal" in e for e in check(p).errors))
+
+    def test_shape_variant_constructor_cannot_collide_with_a_type_name(self):
+        p=parse("""realm variants.type_collision
+form Paid { label ~ Text }
+shape Outcome { Paid }
+act main [] give Outcome { give Paid }
+""")
+        self.assertTrue(any("constructor Paid collides with a type declaration" in e for e in check(p).errors))
+
+    def test_parameter_cannot_shadow_a_shape_variant_constructor(self):
+        p=parse("""realm variants.parameter_collision
+shape Outcome { Paid }
+act f [Paid ~ Int] give Int { give Paid }
+""")
+        self.assertTrue(any("cannot shadow a shape variant constructor" in e for e in check(p).errors))
+
+    def test_local_binding_cannot_shadow_a_shape_variant_constructor(self):
+        p=parse("""realm variants.local_collision
+shape Outcome { Paid }
+act f [] give Int {
+    hold Paid = 1
+    give Paid
+}
+""")
+        self.assertTrue(any("cannot shadow a shape variant constructor" in e for e in check(p).errors))
+
+    def test_payload_pattern_binding_cannot_shadow_another_constructor(self):
+        p=parse("""realm variants.pattern_collision
+shape Other { Paid }
+shape Outcome { Rejected[reason ~ Text] }
+act f [outcome ~ Outcome] give Int {
+    flow outcome
+        | Rejected[Paid] -> { give 1 }
+        | _ -> { give 0 }
+}
+""")
+        self.assertTrue(any("collides with a shape variant constructor" in e for e in check(p).errors))
+
 if __name__=='__main__': unittest.main()

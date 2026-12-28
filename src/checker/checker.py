@@ -65,7 +65,17 @@ class Checker:
         for s in self.p.seals:
             if s.name in self.seals:
                 self.error(f"duplicate seal declaration {s.name}")
-            self.seals[s.name]=str(s.type)
+            self.seals.setdefault(s.name,str(s.type))
+        type_names=set(self.forms)|set(self.bonds)|set(self.shapes)
+        for variant_name,owner in self.variant_owners.items():
+            if variant_name in type_names:
+                self.error(
+                    f"shape variant constructor {variant_name} collides with a type declaration"
+                )
+            if variant_name in self.seals:
+                self.error(
+                    f"shape variant constructor {variant_name} collides with a seal"
+                )
         for s in self.p.seals:
             inferred=self.infer(s.value,{})
             if inferred and not compatible(inferred,str(s.type)): self.error(f"seal {s.name}: expected {s.type}, got {inferred}")
@@ -79,6 +89,8 @@ class Checker:
                 self.error(f"{a.name}: duplicate parameter {x.name}")
             if x.name in self.seals:
                 self.error(f"{a.name}: parameter {x.name} cannot shadow a seal")
+            if x.name in self.variant_owners:
+                self.error(f"{a.name}: parameter {x.name} cannot shadow a shape variant constructor")
             parameter_names.add(x.name)
             env[x.name]=str(x.type)
         # Do not overwrite a parameter binding after reporting a collision.
@@ -156,6 +168,10 @@ class Checker:
                 return f"variant:{pattern.value}"
             if pattern.value in env:
                 self.error(f"{act}: pattern binding {pattern.value} shadows an existing binding")
+            elif pattern.value in self.variant_owners:
+                self.error(
+                    f"{act}: pattern binding {pattern.value} collides with a shape variant constructor"
+                )
             else:
                 env[pattern.value]=expected_type
             return "*"
@@ -191,6 +207,8 @@ class Checker:
                 typ=str(s.type) if s.type else inferred
                 if s.type and inferred and not compatible(inferred,typ): self.error(f"{act}: hold {s.name} expected {typ}, got {inferred}")
                 if s.name in local: self.error(f"{act}: duplicate binding {s.name}")
+                if s.name in self.variant_owners:
+                    self.error(f"{act}: local binding {s.name} cannot shadow a shape variant constructor")
                 local[s.name]=typ or "Unknown"
                 mutable.add(s.name)
             elif s.kind=="assign":

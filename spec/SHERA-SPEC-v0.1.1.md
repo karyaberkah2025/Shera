@@ -410,6 +410,8 @@ act describe [outcome ~ Outcome] give Text
 
 Nama constructor varian wajib unik secara global dalam satu program v0.1.1; nama tersebut juga tidak boleh berbenturan dengan nama `act`. Pada `flow` pattern match, nama varian yang dideklarasikan pada tipe `shape` scrutinee berarti pencocokan tag, bukan binding variabel. Pola `Rejected[reason]` mencocokkan tag `Rejected` dan mengikat payload field pertama ke `reason`; pola bertingkat menerapkan aturan yang sama secara rekursif. Identifier pola yang bukan nama varian pada `shape` tersebut adalah binding terhadap seluruh nilai scrutinee. `_` mencocokkan nilai apa pun.
 
+Nama constructor varian juga merupakan identifier global dalam program v0.1.1: tidak boleh berbenturan dengan nama type declaration, `act`, `seal`, parameter, local `hold`, atau pattern binding. Checker wajib menolak benturan tersebut agar lookup identifier nullary tidak bergantung pada urutan prioritas namespace.
+
 Binding pola bersifat immutable dan hanya hidup dalam arm terkait. Checker wajib menolak nama varian yang tidak dikenal, jumlah payload yang salah, tipe literal yang tidak cocok, binding yang menimpa nama dalam scope, arm varian duplikat, dan match `shape` yang tidak mencakup seluruh varian atau wildcard. Assignment ke binding luar yang mutable tetap berlaku setelah arm selesai; binding lokal arm tidak bocor ke scope luar. Interpreter wajib gagal dengan runtime guard jika tidak ada arm yang cocok.
 
 ### 11.x Assignment dan mutabilitas local (v0.1.1)
