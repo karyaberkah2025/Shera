@@ -1,0 +1,7 @@
+task: inc8_safe
+
+pact
+ask x < 127
+vow result > x
+
+feat: add deepseek model v4 shera attempt 1
