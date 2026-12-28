@@ -1,0 +1,26 @@
+# Shera M2 v2 — Iterative Repair Loop / Baseline arm
+
+You are writing ONLY the contract for a fixed task expressed in a Dafny-like notation. Do not modify, explain, or regenerate the body.
+
+## Fixed task
+Task ID: {{TASK_ID}}
+Parameters and return type: {{SIGNATURE}}
+Body (immutable):
+```text
+{{BODY}}
+```
+
+## Natural Language Intent
+{{NATURAL_LANGUAGE_INTENT}}
+
+## Baseline syntax rules
+- Use `requires` for preconditions and `ensures` for postconditions.
+- Refer to the returned value as `r`.
+- Do not put type annotations in `requires` or `ensures`.
+- Use conventional logical operators `&&`, `||`, and `==>`.
+- Do not change the task body or invent additional parameters.
+
+## Output contract
+Return exactly the contract clauses and no prose. The evaluator applies only the documented syntax normalization before the common Shera evaluation pipeline. It checks parsing, type correctness, DSA proof with ask-skip semantics, mutation score >= 0.8, and the same task-specific semantic intent.
+
+{{DIAGNOSTIC_FEEDBACK}}

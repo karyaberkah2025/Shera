@@ -1,0 +1,27 @@
+# Shera M2 v2 — Iterative Repair Loop / Shera arm
+
+You are writing ONLY the pact for a fixed Shera task. Do not modify, explain, or regenerate the body.
+
+## Fixed task
+Task ID: {{TASK_ID}}
+Parameters and return type: {{SIGNATURE}}
+Body (immutable):
+```shera
+{{BODY}}
+```
+
+## Natural Language Intent
+{{NATURAL_LANGUAGE_INTENT}}
+
+## Shera syntax rules
+- Start with `pact`.
+- Use `ask` for preconditions and `vow` for postconditions.
+- Refer to the returned value as `result`.
+- Do not put type annotations in a pact. The `~` token is forbidden inside pact clauses.
+- Use Shera logical operators: `&&`, `||`, `implies`.
+- Do not change the task body or invent additional parameters.
+
+## Output contract
+Return exactly one pact block and no prose. The evaluator checks parsing, type correctness, DSA proof with ask-skip semantics, mutation score >= 0.8, and the task-specific semantic intent.
+
+{{DIAGNOSTIC_FEEDBACK}}
