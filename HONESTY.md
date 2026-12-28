@@ -369,3 +369,25 @@ This package implements the final P1–P7 protocol supplied by the owner from Qw
 - P7: tests cover missing/duplicate/extra task IDs, non-repair of baseline syntax errors, calibration trap and weak-inc8 control, and tie=FAIL.
 
 No independent collection data has been created by this engineering change. Until all ten raw files are supplied, the official result remains NOT_RUN. The only remaining owner action is supplying the ten model/arm raw-response files.
+
+
+## Owner-supplied paired M2 raw evidence and Runner #247 failure analysis — 28 December 2026
+
+The owner supplied all ten raw batch files (five pre-registered provider families × Shera/baseline arms). They were archived verbatim at `bench/m2/official/raw/<provider>/{shera,baseline}.txt` on main in commits ending `bcf11d4` through `e10db80`. Each of the ten files was read back from GitHub and verified to contain exactly ten `# task:` sections. The raw answers intentionally retain model errors, including xAI Shera syntax such as `ask a ~ Int` and single-`=` result expressions. No raw response was normalized or repaired.
+
+Runner #247 (run `52282925948`) did not reach the M2 report or benchmark readiness step. Acceptance, G3, G4, M2 v2 bundle, collection packet, importer, and 15-response diagnostic steps passed. The official paired collector process terminated before producing its report with the native Z3 error:
+
+`Sort mismatch at argument #2 for function (declare-fun <= (Int Int) Bool) supplied sort is (_ BitVec 8)`
+
+The workflow did upload the ten raw files as artifact `shera-official-m2-paired-evidence`, but `bench-results.json` and a paired table were not produced. This is an assistant-owned evaluator isolation defect: one malformed/incompatible candidate could terminate the whole Python process through the native solver runtime. It is not evidence that the product gate itself passed or failed.
+
+Corrective engineering on main:
+- Each candidate pact is now scored in an isolated Python subprocess. A native Z3 process termination, timeout, or scorer startup/output error is recorded as an unqualified task with verdict UNKNOWN and a precise failure stage; it cannot terminate scoring for the other 99 candidate tasks.
+- The common scoring logic, fixed task bodies, ask-skip semantics, mutation threshold, and raw files remain unchanged. A crashed candidate is not repaired and does not qualify.
+- A complete report with status MEASURED and product gate FAIL exits the collector successfully (exit 0). INVALID_EVIDENCE remains a distinct intake error.
+- CI prints the paired task table to the workflow log and step summary, and the existing `if: always()` artifact upload preserves evaluation output and raw inputs. CI validation success is therefore separate from the experiment's product verdict.
+- Release remains BLOCKED when M2's strict Shera-superiority gate is FAIL.
+
+The owner independently reported a bounded/ask-skip calculation from the same raw files: anthropic 10/10 vs 8/10; xAI 0/10 vs 10/10; DeepSeek 10/10 vs 9/10; Google 10/10 vs 8/10; Alibaba 8/10 vs 10/10; aggregate Shera 38/50 (0.76) vs baseline 45/50 (0.90), gate FAIL. This is explicitly an owner-reported independent calculation, not a result emitted by the repository Z3 scorer. The repository's official paired totals and per-task table must be taken from the newly isolated scorer output and recorded separately; no score is inferred from the owner's calculation.
+
+The measured experiment is not a victory claim. The owner-reported direction is Shera below the controlled Dafny-like syntax baseline. The correct interpretation is limited to this five-family sample and this common Shera evaluation pipeline; it is not a comparison against the Dafny toolchain.
