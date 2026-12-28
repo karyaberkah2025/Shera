@@ -41,6 +41,17 @@ def m2_v2_metric(root=ROOT):
         return {**base,"status":"INVALID_EVIDENCE","reason":str(exc)}
 
 
+M5_SOURCE_ROOTS=("examples","stdlib","tests/golden","tests/ledger","tests/dsa/fixtures")
+
+
+def m5_source_paths(root=ROOT):
+    """Enumerate all Shera source roots participating in the M5 trust inventory."""
+    paths=[]
+    for folder in M5_SOURCE_ROOTS:
+        paths.extend((Path(root)/folder).rglob("*.sx"))
+    return sorted(paths)
+
+
 def m5_gate_status(skipped_unparseable, expected_events, recorded_events, mismatches):
     """M5 only passes when every scanned source parses and every trust event is recorded."""
     if skipped_unparseable:
@@ -127,9 +138,7 @@ def run_benchmarks():
     out["metrics"]["M4"]={"status":"MEASURED","caught":caught,"planted":total,"rate":caught/total if total else None,"target":1.0,"gate":"PASS" if total and caught==total else "FAIL"}
     if out["metrics"]["M4"]["gate"]!="PASS": out["gate_status"]="FAIL"
     # M5: inventory every parseable project/example/golden source and compare source trust events to ledger output.
-    source_paths=[]
-    for folder in ("examples","stdlib","tests/golden","tests/ledger"):
-        source_paths.extend((ROOT/folder).glob("*.sx"))
+    source_paths=m5_source_paths()
     projects=[]; skipped=[]
     for path in sorted(source_paths):
         try: projects.append((path,load(path)))

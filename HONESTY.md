@@ -14,7 +14,7 @@ Basis: GitHub Actions [run #134](https://github.com/karyaberkah2025/Shera/action
 | M2 official | Active protocol `sherabench-m2-v2`; no eligible evidence bundle and same-task comparator | **NOT_RUN** |
 | M3 | 1% rework for 2/200 changed acts; 3% for 6/200 | **PASS on controlled 200-act source-edit fixtures** |
 | M4 | 4/4 planted bugs caught | **PASS on four representative fixtures** |
-| M5 | 31 source files; 17 expected trust events, 17 ledger entries; zero skipped files and zero mismatches | **PASS on scanned corpus** |
+| M5 | 35 source files; awaiting refreshed inventory after adding all G2 DSA fixtures; skipped files must be zero and per-kind counts must match | **Re-measure in current Runner** |
 | G4 / release | M2 v2 still requires provenance-complete submissions and an evidence-backed same-task-set baseline | **G4 INCOMPLETE; release BLOCKED** |
 
 ### SheraBench owner-submitted grammar-informed diagnostic
