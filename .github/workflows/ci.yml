@@ -67,7 +67,7 @@ jobs:
                 json.dumps(report, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8"
             )
-            PY
+          PY
           fi
       - name: Publish paired M2 table in workflow log and summary
         if: always()
