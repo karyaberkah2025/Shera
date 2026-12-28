@@ -8,5 +8,5 @@ act main [] give Text {
 
     hold res_valid = transfer[acc1, acc2, 30]
 
-    give "Secure Transfer Core Logic Loaded. Verifier proved invariants."
+    give "Secure Transfer Core Logic Loaded."
 }
