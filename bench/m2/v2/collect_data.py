@@ -139,7 +139,7 @@ def collect_one(provider: str, model: str, arm: str, task: dict[str, Any],
     present = [i for i, path in enumerate(existing, 1) if path.exists()]
     if present and not resume:
         raise FileExistsError(f"{target} already contains attempt files; use --resume (never overwrite raw evidence)")
-    if present != list(range(1, max(present) + 1)):
+    if present and present != list(range(1, max(present) + 1)):
         raise ValueError(f"Non-contiguous attempt archive in {target}: {present}")
     prompt = render_prompt(template, task)
     attempts: list[dict[str, Any]] = []
