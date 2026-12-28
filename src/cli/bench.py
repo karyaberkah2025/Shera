@@ -32,9 +32,9 @@ def m2_v2_metric(root=ROOT):
         "scorer":None,
         "task_set_sha256":None,
         "reason":(
-            "No eligible 10-task body-locked pact-only submission bundle is archived. "
-            "The four-task full-act protocol and the 20-response full-act collection "
-            "are diagnostic tracks, not substitutes for this protocol."
+            "The canonical Qwen ten-task pack is restored, but no eligible official "
+            "pact-only model submission bundle or completed official mutation scorer is archived. "
+            "The four-task full-act protocol and the 20/15-response collections remain diagnostics."
         ),
     }
     if legacy_bundle.exists():
