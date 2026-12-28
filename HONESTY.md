@@ -2,19 +2,19 @@
 
 ## Current verified state — 28 December 2026
 
-Basis: GitHub Actions [run #134](https://github.com/karyaberkah2025/Shera/actions/runs/52249166509), commit `80cfa8c026595727da6e26e809fa9a5a8e5243ab`, completed with **SUCCESS**. The full unit suite ran 180 tests; CI also parsed, type-checked, and executed the shape-match example. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
+Basis: GitHub Actions [run #145](https://github.com/karyaberkah2025/Shera/actions/runs/52252046186), commit `942a0d5086b916dc6ecc39f262939b112944b668`, completed with **SUCCESS**. The full unit suite ran 209 tests; CI also ran G3/G4 acceptance, M2 evidence validation, DSA positive/negative fixtures, interpreter/shape example execution, benchmark reporting, and release-readiness assertions. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
 
 | Area | Latest evidence | Status / boundary |
 |---|---|---|
 | Canonical specification | `spec/SHERA-SPEC-v0.1.1.md`; EBNF excerpt matches `grammar/shera.ebnf` | v0.1.1 is the only active specification |
 | G1 | v0.1.1 grammar and executable acceptance fixtures | **PASS** |
 | G2 | DSA positive/negative/UNKNOWN and fail-closed acceptance | **PASS** |
-| G3 | Runner #52 acceptance; current source-edit/cache and trust diagnostics also pass | **PASS on recorded acceptance; diagnostics remain fixture-scoped** |
+| G3 | Runner #145 CI G3 acceptance; M3 source-edit/cache and M5 trust inventory also pass | **PASS on recorded acceptance; diagnostics remain fixture-scoped** |
 | M1 | 13 killed, 2 survived-spec-gap; 86.67% against 80% target | **PASS on golden mutation suite** |
 | M2 official | Active protocol `sherabench-m2-v2`; no eligible evidence bundle and same-task comparator | **NOT_RUN** |
 | M3 | 1% rework for 2/200 changed acts; 3% for 6/200 | **PASS on controlled 200-act source-edit fixtures** |
 | M4 | 4/4 planted bugs caught | **PASS on four representative fixtures** |
-| M5 | 35 source files; awaiting refreshed inventory after adding all G2 DSA fixtures; skipped files must be zero and per-kind counts must match | **Re-measure in current Runner** |
+| M5 | 35 source files; 22 expected trust events and 22 ledger entries; zero skipped files and zero per-kind mismatches | **PASS on full checked-in .sx corpus** |
 | G4 / release | M2 v2 still requires provenance-complete submissions and an evidence-backed same-task-set baseline | **G4 INCOMPLETE; release BLOCKED** |
 
 ### SheraBench owner-submitted grammar-informed diagnostic
@@ -37,9 +37,25 @@ The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexam
 
 ### Current specification limits
 
-The v0.1.1 parser/checker/interpreter now cover closed `shape` variant construction, nullary and payload constructors, exhaustive and nested pattern matching, immutable arm bindings, and write-back of outer assignments from match/iteration scopes. The checker rejects unresolved type names and malformed built-in generic arities. `tests/interp` is now included in CI discovery; Runner #134 ran 180 unit tests, and `examples/shape_match.sx` is parsed, checked, and executed in CI. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
+The v0.1.1 parser/checker/interpreter cover closed `shape` variant construction, nullary and payload constructors, exhaustive and nested pattern matching, immutable arm bindings, and write-back of outer assignments from match/iteration scopes. Runtime act boundaries validate primitive, list, form, bond, and shape parameter/return values; malformed host-provided JSON values fail with runtime guards. `Option<T>` and `Result<T,E>` have type-arity recognition but no runtime representation and fail closed. The checker rejects unresolved type names, malformed built-in generic arities, form-literal duplicate/missing fields, bond hiding inside aggregates or discarded expressions, and ambiguous variant namespace collisions. `tests/interp` is included in CI discovery; Runner #145 ran 209 unit tests, and `examples/shape_match.sx` is parsed, checked, and executed in CI. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
 
-The v0.1.1 grammar still has no visibility/export declaration, so public/private act status and export-based `touch` enforcement are not implementable as written. The implemented solver is Z3 4.x via C API; CVC5 fallback, the internal verifier, and Tier-3 independent proof-certificate checking are not implemented. The `bond` checker covers the documented move/consume/leak/use-after-move subset; borrowing and complete runtime foreign-resource execution remain outside that subset.
+The v0.1.1 grammar still has no visibility/export declaration, so public/private act status and export-based `touch` enforcement are not implementable as written. `bring` paths parse, but module loading and imported symbol/type resolution are not implemented. The implemented solver is Z3 4.x via C API; CVC5 fallback, the internal verifier, and Tier-3 independent proof-certificate checking are not implemented. DSA remains limited to Bool/Int/IntN direct-return expressions; flow, collections, forms, shapes, inter-realm obligations and full effect checking return `UNKNOWN`. The `bond` checker fails closed for nested aggregate/generic values and discarded bond-bearing expressions; borrowing and complete runtime foreign-resource execution remain outside that subset.
+
+### Recent engineering audit trail — 28 December 2026
+
+The failures below are retained as engineering evidence rather than erased by later green runs.
+
+| Runner | Result | Finding and correction |
+|---|---|---|
+| #130–#133 | RED, RED, RED, then GREEN | Initial pattern tests used reserved words in realm identifiers; interpreter tests were not discovered because `tests/interp/__init__.py` was missing; one diagnostic assertion also disagreed with the checker message. Test realms, discovery package, and assertion were corrected. #133 passed with 179 tests. |
+| #137–#138 | RED, then GREEN | A duplicate `def check_act` line introduced during checker-helper insertion caused one import-time indentation error and 45 cascading test errors. The duplicate was removed; #138 passed with 192 tests. |
+| #139–#140 | RED, then GREEN | A duplicate `def _type_carries_bond` line caused another import-time indentation error and cascading failures. The duplicate was removed; #140 passed with 196 tests. |
+| #142–#143 | RED, then GREEN | The new bond-bearing match-arm analysis block had incorrect indentation. It was corrected; #143 passed with 203 tests. |
+| #144 | GREEN | M5 inventory was expanded to include all four G2 DSA source fixtures. Report: 35 source files, 22 expected trust events, 22 ledger entries, zero skipped files, zero mismatches. |
+| #145 | GREEN | Runtime argument/return type guards were added. Full suite: 209 tests; all CI steps succeeded. |
+
+These corrections were implemented directly on `main`. The latest green run does not erase the failed attempts; it records that their diagnosed causes were corrected and re-tested.
+
 
 The dated records below are retained as engineering history. Where a historical snapshot conflicts with this current section, the current section and its cited Runner artifact are authoritative for the current state.
 
