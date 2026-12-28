@@ -1,0 +1,6 @@
+task: inc8_safe
+
+requires -128 <= x && x <= 126
+ensures result == x + 1 && result > x
+
+feat: add deepseek baseline attempt 2 for inc8_safe
