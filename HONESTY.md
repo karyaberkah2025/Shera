@@ -353,3 +353,6 @@ The owner explicitly instructed removal of the old 20 answers and replacement of
 Accordingly, the raw four-task full-act file \`bench/sheraBench/owner_grammar_informed_intake_v1.json\`, its owner-intake evaluator, and its owner-intake acceptance test are removed. The aggregate benchmark no longer reads or reports those 20 answers. The old measured 9/20 figure remains above only as historical accountability; the raw answers are no longer an active dataset. The separate 15-response pact-only diagnostic was not included in the deletion instruction and remains separate.
 
 This does not fabricate 20 Qwen answers. Qwen supplied the official task design and golden pact controls; actual official model evidence still requires independent submissions against all ten fixed tasks. Official M2 remains NOT_RUN until scorer calibration succeeds and qualifying submissions are archived.
+
+
+The same owner-directed replacement also retires the superseded four-task grammar-informed full-act prompt track. Its prompt collector, template, grammar reference, acceptance test, CI execution steps, and CI artifact-upload steps were removed so CI no longer attempts to score or preserve the deleted 20-answer collection. The independent 15-response pact-only diagnostic remains as a separate historical dataset.
