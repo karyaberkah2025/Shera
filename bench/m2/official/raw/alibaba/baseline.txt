@@ -1,0 +1,67 @@
+# task: max2
+requires true
+ensures r >= a && r >= b
+ensures r == a || r == b
+ensures a > b ==> r == a
+ensures a <= b ==> r == b
+
+# task: min2
+requires true
+ensures r <= a && r <= b
+ensures r == a || r == b
+ensures a < b ==> r == a
+ensures a >= b ==> r == b
+
+# task: absx
+requires true
+ensures r >= 0
+ensures x >= 0 ==> r == x
+ensures x < 0 ==> r == -x
+ensures r == x || r == -x
+ensures x == 0 ==> r == 0
+
+# task: clamp10
+requires true
+ensures 0 <= r && r <= 10
+ensures x < 0 ==> r == 0
+ensures x > 10 ==> r == 10
+ensures 0 <= x && x <= 10 ==> r == x
+
+# task: inc8_safe
+requires -128 <= x && x < 127
+ensures r == x + 1
+ensures -128 <= r && r <= 127
+ensures r > x
+
+# task: diskon
+requires true
+ensures x > 1000 ==> r == x - 100
+ensures x <= 1000 ==> r == x
+ensures r <= x
+ensures x > 1000 ==> r > 900
+
+# task: fee
+requires true
+ensures x >= 500 ==> r == 0
+ensures x < 500 ==> r == 25
+ensures r == 0 || r == 25
+
+# task: signx
+requires true
+ensures -1 <= r && r <= 1
+ensures x > 0 ==> r == 1
+ensures x < 0 ==> r == -1
+ensures x == 0 ==> r == 0
+
+# task: pick100
+requires true
+ensures r >= 100
+ensures r >= x
+ensures r == x || r == 100
+ensures x >= 100 ==> r == x
+ensures x < 100 ==> r == 100
+
+# task: add8_safe
+requires -128 <= x && x <= 100
+ensures r == x + 27
+ensures -128 <= r && r <= 127
