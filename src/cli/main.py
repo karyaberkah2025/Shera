@@ -103,19 +103,33 @@ def cmd_build(args):
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
     if not loaded: print("no .sx source files found",file=sys.stderr); return EXIT["syntax"]
     all_reports=[]; tiers={}; reportmap={}; builds=[]
-    for path,p in loaded:
+    for path,entry_program in loaded:
+        p=entry_program
+        linked_realms=[p.realm]
+        if p.brings:
+            try:
+                linked=load_linked_project(path)
+            except ModuleResolutionError as e:
+                print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
+            p=linked.program
+            linked_realms=list(linked.order)
         r=check(p)
         if r.errors:
-            print(json.dumps({"file":str(path),"errors":r.errors},indent=2),file=sys.stderr); return EXIT["type"]
+            print(json.dumps({"file":str(path),"realm":p.realm,"errors":r.errors},indent=2),file=sys.stderr); return EXIT["type"]
         reports,_=verify_with_cache(p,args.tier)
         for a,report in zip(p.acts,reports):
             tiers[a.name]=args.tier; reportmap[(p.realm,a.name)]=report
             if args.tier>=3 and report["verdict"]!="PROVEN": return EXIT["breach"] if report["verdict"]=="BREACH" else EXIT["unknown"]
             if args.tier==2 and report["verdict"]=="BREACH": return EXIT["breach"]
-        builds.append({"file":str(path),"realm":p.realm,"acts":[lower_act(a,args.tier,rp) for a,rp in zip(p.acts,reports)],"reports":reports})
+        builds.append({"file":str(path),"realm":p.realm,"linked_realms":linked_realms,"acts":[lower_act(a,args.tier,rp) for a,rp in zip(p.acts,reports)],"reports":reports})
         all_reports.extend(reports)
     entries=[]
-    for _,p in loaded: entries.extend(collect_entries([p],tiers,reportmap))
+    # Preserve source-realm provenance in the trust ledger. Build/type-check
+    # linked graphs above, but ledger entries are collected from the original
+    # per-file programs and their own reports rather than attributing imported
+    # declarations to the entry realm.
+    for _,source_program in loaded:
+        entries.extend(collect_entries([source_program],tiers,reportmap))
     Ledger().write(entries)
     out=Path(".shera/build"); out.mkdir(parents=True,exist_ok=True)
     (out/"manifest.json").write_text(json.dumps({"spec_version":"0.1.1","tier":args.tier,"builds":builds,"trust_ledger":".shera/ledger.json"},indent=2))
