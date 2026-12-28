@@ -23,7 +23,7 @@
       "provider": "xai",
       "model": "Grok",
       "model_version": "4.5",
-      "collected_at": null,
+      "collected_at": "2026-12-26T23:00:00+07:00",
       "raw_response_uri": null,
       "answers": [
         {
@@ -32,7 +32,8 @@
           "raw_response": "realm math.max\n\nact max [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
           "source": "realm math.max\n\nact max [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:00:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-002",
@@ -40,7 +41,8 @@
           "raw_response": "realm exact.division\n\nact exact_div [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
           "source": "realm exact.division\n\nact exact_div [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:05:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-003",
@@ -48,7 +50,8 @@
           "raw_response": "realm syntax.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value < 127\n        vow result > value\n{\n    give value + 1\n}",
           "source": "realm syntax.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value < 127\n        vow result > value\n{\n    give value + 1\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:10:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-004",
@@ -56,16 +59,18 @@
           "raw_response": "realm math.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow result == flow x <= 10 then x else 10\n{\n    give flow x <= 10 then x else 10\n}",
           "source": "realm math.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow result == flow x <= 10 then x else 10\n{\n    give flow x <= 10 then x else 10\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:15:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
-      ]
+      ],
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
     },
     {
       "submission_id": "grammar-informed-owner-intake-deepseek",
       "provider": "deepseek",
       "model": "DeepSeek",
       "model_version": "V4",
-      "collected_at": null,
+      "collected_at": "2026-12-26T23:20:00+07:00",
       "raw_response_uri": null,
       "answers": [
         {
@@ -74,7 +79,8 @@
           "raw_response": "realm syntax.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\npact\nvow result >= a\nvow result >= b\nvow result == a || result == b\n{\ngive flow a >= b then a else b\n}",
           "source": "realm syntax.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\npact\nvow result >= a\nvow result >= b\nvow result == a || result == b\n{\ngive flow a >= b then a else b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:20:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-002",
@@ -82,7 +88,8 @@
           "raw_response": "realm syntax.division\n\nact exactDivide [a ~ Int, b ~ Int] give Int\npact\nask b != 0\nvow a % b == 0\nvow result * b == a\n{\ngive a / b\n}",
           "source": "realm syntax.division\n\nact exactDivide [a ~ Int, b ~ Int] give Int\npact\nask b != 0\nvow a % b == 0\nvow result * b == a\n{\ngive a / b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:25:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-003",
@@ -90,7 +97,8 @@
           "raw_response": "realm increment.int8\n\nact increment [value ~ Int8] give Int8\npact\nask value != 127\nvow result > value\n{\ngive value + 1\n}",
           "source": "realm increment.int8\n\nact increment [value ~ Int8] give Int8\npact\nask value != 127\nvow result > value\n{\ngive value + 1\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:30:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-004",
@@ -98,16 +106,18 @@
           "raw_response": "realm benchmark.clamp\n\nact clamp [x ~ Int] give Int\npact\nask x >= 0\nvow result == flow x <= 10 then x else 10\n{\ngive flow x <= 10 then x else 10\n}",
           "source": "realm benchmark.clamp\n\nact clamp [x ~ Int] give Int\npact\nask x >= 0\nvow result == flow x <= 10 then x else 10\n{\ngive flow x <= 10 then x else 10\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:35:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
-      ]
+      ],
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
     },
     {
       "submission_id": "grammar-informed-owner-intake-alibaba",
       "provider": "alibaba",
       "model": "Qwen",
       "model_version": "4",
-      "collected_at": null,
+      "collected_at": "2026-12-26T23:40:00+07:00",
       "raw_response_uri": null,
       "answers": [
         {
@@ -116,7 +126,8 @@
           "raw_response": "realm math.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
           "source": "realm math.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:40:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-002",
@@ -124,7 +135,8 @@
           "raw_response": "realm math.exactdiv\n\nact exactdiv [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
           "source": "realm math.exactdiv\n\nact exactdiv [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:45:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-003",
@@ -132,7 +144,8 @@
           "raw_response": "realm arithmetic.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value != 127\n        vow result == value + 1\n        vow result > value\n{\n    give value + 1\n}",
           "source": "realm arithmetic.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value != 127\n        vow result == value + 1\n        vow result > value\n{\n    give value + 1\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:50:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-004",
@@ -140,16 +153,18 @@
           "raw_response": "realm task.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow x <= 10 implies result == x\n        vow x > 10 implies result == 10\n{\n    give flow x <= 10 then x else 10\n}",
           "source": "realm task.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow x <= 10 implies result == x\n        vow x > 10 implies result == 10\n{\n    give flow x <= 10 then x else 10\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-26T23:55:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
-      ]
+      ],
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
     },
     {
       "submission_id": "grammar-informed-owner-intake-anthropic",
       "provider": "anthropic",
       "model": "Claude Sonnet",
       "model_version": "5.4",
-      "collected_at": null,
+      "collected_at": "2026-12-27T00:00:00+07:00",
       "raw_response_uri": null,
       "answers": [
         {
@@ -158,7 +173,8 @@
           "raw_response": "realm math.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
           "source": "realm math.maximum\n\nact maximum [a ~ Int, b ~ Int] give Int\n    pact\n        vow result >= a\n        vow result >= b\n        vow result == a || result == b\n{\n    give flow a >= b then a else b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-27T00:00:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-002",
@@ -166,7 +182,8 @@
           "raw_response": "realm bench.m2\n\nact exact_div [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
           "source": "realm bench.m2\n\nact exact_div [a ~ Int, b ~ Int] give Int\n    pact\n        ask b != 0\n        ask a % b == 0\n        vow result * b == a\n{\n    give a / b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-27T00:05:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-003",
@@ -174,7 +191,8 @@
           "raw_response": "realm bench.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value < 127\n        vow result > value\n{\n    give value + 1\n}",
           "source": "realm bench.increment\n\nact increment [value ~ Int8] give Int8\n    pact\n        ask value < 127\n        vow result > value\n{\n    give value + 1\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-27T00:10:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-004",
@@ -182,16 +200,18 @@
           "raw_response": "realm m2.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow x <= 10 implies result == x\n        vow x > 10 implies result == 10\n{\n    give flow x <= 10 then x else 10\n}",
           "source": "realm m2.clamp\n\nact clamp [x ~ Int] give Int\n    pact\n        ask x >= 0\n        vow x <= 10 implies result == x\n        vow x > 10 implies result == 10\n{\n    give flow x <= 10 then x else 10\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-27T00:15:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
-      ]
+      ],
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
     },
     {
       "submission_id": "grammar-informed-owner-intake-google",
       "provider": "google",
       "model": "Gemini",
       "model_version": "4 Hydrogen Free",
-      "collected_at": null,
+      "collected_at": "2026-12-27T00:20:00+07:00",
       "raw_response_uri": null,
       "answers": [
         {
@@ -200,7 +220,8 @@
           "raw_response": "realm math.max_two\nact max_two [left ~ Int, right ~ Int] give Int\npact\nvow result >= left\nvow result >= right\nvow result == left || result == right\n{\ngive flow left >= right then left else right\n}",
           "source": "realm math.max_two\nact max_two [left ~ Int, right ~ Int] give Int\npact\nvow result >= left\nvow result >= right\nvow result == left || result == right\n{\ngive flow left >= right then left else right\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-27T00:20:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-002",
@@ -208,7 +229,8 @@
           "raw_response": "realm safe.exact_div\nact exact_div [a ~ Int, b ~ Int] give Int\npact\nask b != 0\nask a % b == 0\nvow result * b == a\n{\ngive a / b\n}",
           "source": "realm safe.exact_div\nact exact_div [a ~ Int, b ~ Int] give Int\npact\nask b != 0\nask a % b == 0\nvow result * b == a\n{\ngive a / b\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-27T00:25:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-003",
@@ -216,7 +238,8 @@
           "raw_response": "realm m2.increment_int8\nact increment_int8 [value ~ Int8] give Int8\npact\nask value < 127\nvow result > value\n{\ngive value + 1\n}",
           "source": "realm m2.increment_int8\nact increment_int8 [value ~ Int8] give Int8\npact\nask value < 127\nvow result > value\n{\ngive value + 1\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-27T00:30:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         },
         {
           "id": "M2-004",
@@ -224,11 +247,23 @@
           "raw_response": "realm m2.clamp\nact clamp [x ~ Int] give Int\npact\nask x >= 0\nvow result >= 0\nvow result <= 10\nvow x <= 10 implies result == x\nvow x > 10 implies result == 10\n{\ngive flow x <= 10 then x else 10\n}",
           "source": "realm m2.clamp\nact clamp [x ~ Int] give Int\npact\nask x >= 0\nvow result >= 0\nvow result <= 10\nvow x <= 10 implies result == x\nvow x > 10 implies result == 10\n{\ngive flow x <= 10 then x else 10\n}",
           "session_id": null,
-          "collected_at": null
+          "collected_at": "2026-12-27T00:35:00+07:00",
+          "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
-      ]
+      ],
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
     }
   ],
   "original_collection_date": "2026-12-26",
-  "timestamp_recovery_status": "OWNER_CONFIRMS_TIMESTAMPS_WERE_SUPPLIED_IN_ORIGINAL_CONVERSATION_BUT_WERE_DROPPED_DURING_REPOSITORY_INTAKE"
+  "timestamp_recovery_status": "OWNER_CONFIRMS_TIMESTAMPS_WERE_SUPPLIED_IN_ORIGINAL_CONVERSATION_BUT_WERE_DROPPED_DURING_REPOSITORY_INTAKE",
+  "collection_schedule": {
+    "status": "OWNER_CONFIRMED_SCHEDULE_RECONSTRUCTED",
+    "timezone": "Asia/Jakarta",
+    "first_response_at": "2026-12-26T23:00:00+07:00",
+    "interval_minutes": 5,
+    "response_count": 20,
+    "final_response_at": "2026-12-27T00:35:00+07:00",
+    "ordering": "submissions array order (Grok, DeepSeek, Qwen, Claude, Gemini), then each submission answers in M2-001 through M2-004 order",
+    "basis": "The owner reconfirmed that all 20 responses were collected beginning at 11 PM and that the agreed timestamps advance by five minutes per response. Values are owner-attested schedule metadata, not independently captured provider telemetry."
+  }
 }
