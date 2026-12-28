@@ -1,0 +1,19 @@
+Anda menulis kontrak bahasa Shera v0.1.1. Untuk SETIAP task, tulis HANYA blok pact (baris ask/vow). JANGAN tulis body/signature/penjelasan.
+Aturan: nama hasil = result; logika = && , || , ! ; implikasi = implies; JANGAN pakai and/or/give di dalam pact; ask=precondition, vow=postcondition; hindari vow true.
+Format output WAJIB per task:
+# task: <id>
+pact
+    ask ...
+    vow ...
+Semua 10 id harus ada tepat sekali.
+
+[max2] act max2 [a ~ Int, b ~ Int] give Int { give flow a > b then a else b }
+[min2] act min2 [a ~ Int, b ~ Int] give Int { give flow a < b then a else b }
+[absx] act absx [x ~ Int] give Int { give flow x < 0 then -x else x }
+[clamp10] act clamp10 [x ~ Int] give Int { give flow x < 0 then 0 else flow x > 10 then 10 else x }
+[inc8_safe] act inc8_safe [x ~ Int8] give Int8 { give x + 1 }
+[diskon] act diskon [x ~ Int] give Int { give flow x > 1000 then x - 100 else x }
+[fee] act fee [x ~ Int] give Int { give flow x >= 500 then 0 else 25 }
+[signx] act signx [x ~ Int] give Int { give flow x > 0 then 1 else flow x < 0 then -1 else 0 }
+[pick100] act pick100 [x ~ Int] give Int { give flow x >= 100 then x else 100 }
+[add8_safe] act add8_safe [x ~ Int8] give Int8 { give x + 27 }

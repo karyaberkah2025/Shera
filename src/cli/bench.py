@@ -17,36 +17,24 @@ ROOT=Path(__file__).resolve().parents[2]
 def load(path): return parse(Path(path).read_text(encoding="utf-8"))
 
 def m2_v2_metric(root=ROOT):
-    """Report only the agreed body-locked, pact-only 10-task M2 as official evidence.
-
-    The checked-in four-task full-act protocol and both owner response collections
-    are retained as diagnostics; none is silently promoted into official M2.
-    """
+    """Evaluate the final paired ten-task syntax experiment when raw evidence exists."""
+    from bench.m2.official.collector import InvalidEvidence, evaluate_collection
     root=Path(root)
     legacy_bundle=root/"evaluation_bundle_v2.json"
-    base={
-        "status":"NOT_RUN",
-        "measurement_target":"10-task fixed-body, pact-only SheraBench protocol",
-        "required_tasks":10,
-        "protocol":"Qwen-designed body-locked pact-only M2",
-        "scorer":None,
-        "task_set_sha256":None,
-        "reason":(
-            "The canonical Qwen ten-task fixed-body pact-only pack is active, but no eligible official " +
-            "submission bundle from at least three independent model sources is archived. "
-            "The former 20-response full-act intake was removed by owner instruction; the separate 15-response pact-only collection remains diagnostic."
-        ),
-    }
+    base={"measurement_target":"10-task fixed-body paired contract-syntax authoring experiment",
+          "required_tasks":10,
+          "protocol":"Qwen-designed paired Shera vs controlled Dafny-like syntax",
+          "scorer":"same Shera parse/typecheck/DSA/ask-skip/mutation pipeline for both arms"}
     if legacy_bundle.exists():
-        return {
-            **base,
-            "status":"INVALID_EVIDENCE",
-            "reason":(
-                "evaluation_bundle_v2.json uses the superseded four-task full-act protocol; "
-                "it cannot be scored as the 10-task fixed-body pact-only M2."
-            ),
-        }
-    return base
+        return {**base,"status":"INVALID_EVIDENCE",
+                "reason":"evaluation_bundle_v2.json is the superseded four-task full-act protocol."}
+    try:
+        report=evaluate_collection(root)
+    except InvalidEvidence as exc:
+        return {**base,"status":"INVALID_EVIDENCE","reason":str(exc)}
+    if report["status"]=="NOT_RUN":
+        return {**base,**report,"reason":"No official paired raw response files exist; M2 remains NOT_RUN."}
+    return {**base,**report}
 
 
 M5_SOURCE_ROOTS=("examples","stdlib","tests/golden","tests/ledger","tests/dsa/fixtures")

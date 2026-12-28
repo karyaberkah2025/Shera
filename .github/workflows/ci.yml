@@ -35,6 +35,8 @@ jobs:
         run: python -m unittest tests.test_sherabench_m2_v2_import -v
       - name: Evaluate and preserve separate 15-response pact-only diagnostic
         run: python -m bench.sheraBench.custom_m2.evaluate > custom-m2-pact-only-diagnostic.json
+      - name: Official paired M2 collection (raw evidence only; no fabrication)
+        run: python -m bench.m2.official.collector --output-dir bench/m2/official/out
       - name: Active M2 v2 release dashboard protocol acceptance
         run: python -m unittest tests.test_bench_m2_protocol_status -v
       - name: Parse and type-check examples
@@ -128,6 +130,15 @@ jobs:
         with:
           name: shera-benchmark-report
           path: bench-results.json
+          if-no-files-found: warn
+      - name: Preserve official paired M2 ledger, table, and raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shera-official-m2-paired-evidence
+          path: |
+            bench/m2/official/out/
+            bench/m2/official/raw/
           if-no-files-found: warn
       - name: Preserve pact-only diagnostic evaluation
         if: always()

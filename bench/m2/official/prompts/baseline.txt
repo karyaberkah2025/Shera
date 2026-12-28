@@ -1,0 +1,18 @@
+Anda menulis kontrak verifikasi sintaks Dafny-like. Untuk SETIAP task, tulis HANYA baris requires/ensures. JANGAN tulis body/penjelasan.
+Aturan: nama hasil = r; implikasi = ==> ; logika = && , || , ! ; int8 = wrapping signed; hindari ensures true.
+Format output WAJIB per task:
+# task: <id>
+requires ...
+ensures ...
+Semua 10 id harus ada tepat sekali.
+
+[max2] function max2(a: int, b: int): int { if a > b { a } else { b } }
+[min2] function min2(a: int, b: int): int { if a < b { a } else { b } }
+[absx] function absx(x: int): int { if x < 0 { -x } else { x } }
+[clamp10] function clamp10(x: int): int { if x < 0 { 0 } else { if x > 10 { 10 } else { x } } }
+[inc8_safe] function inc8_safe(x: int8): int8 { x + 1 }
+[diskon] function diskon(x: int): int { if x > 1000 { x - 100 } else { x } }
+[fee] function fee(x: int): int { if x >= 500 { 0 } else { 25 } }
+[signx] function signx(x: int): int { if x > 0 { 1 } else { if x < 0 { -1 } else { 0 } } }
+[pick100] function pick100(x: int): int { if x >= 100 { x } else { 100 } }
+[add8_safe] function add8_safe(x: int8): int8 { x + 27 }

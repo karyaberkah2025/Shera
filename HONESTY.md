@@ -356,3 +356,16 @@ This does not fabricate 20 Qwen answers. Qwen supplied the official task design 
 
 
 The same owner-directed replacement also retires the superseded four-task grammar-informed full-act prompt track. Its prompt collector, template, grammar reference, acceptance test, CI execution steps, and CI artifact-upload steps were removed so CI no longer attempts to score or preserve the deleted 20-answer collection. The independent 15-response pact-only diagnostic remains as a separate historical dataset.
+## Final owner-directed paired M2 engineering package — 28 December 2026
+
+This package implements the final P1–P7 protocol supplied by the owner from Qwen. The former 20-response intake remains deleted. The separate 15-response pact-only diagnostic remains unchanged and separate.
+
+- P1: batch intake paths are bench/m2/official/raw/<provider>/<arm>.txt. The splitter requires every one of the ten canonical task IDs exactly once and rejects missing, extra, and duplicate IDs as INVALID_EVIDENCE. Raw bytes are not rewritten; raw SHA-256 and per-arm prompt-template SHA-256 are written to the ledger.
+- P2: baseline transpilation performs only requires to ask, ensures to vow, ==> to implies, and whole-word r to result. Unsupported and/or and incorrect result names are not repaired and therefore fail parsing/typechecking.
+- P3: both arms use the same fixed-body scorer: parse, typecheck, DSA, ask-skip, and bounded mutation. Qualification is PROVEN and mutation score >= 0.8.
+- P4: the report includes per-provider/task paired outcomes, per-task counts, aggregate arm rates, and strict Shera > baseline gate. Ties and lower Shera rates are MEASURED/FAIL.
+- P5: CI runs the collector and preserves ledger, paired table, and raw evidence as artifacts. No raw files means NOT_RUN; partial or malformed files mean INVALID_EVIDENCE.
+- P6: M2 documentation records the five pre-registered provider families, small-N limitation, and syntax-authoring-only scope. Dafny-like is not a Dafny toolchain comparison.
+- P7: tests cover missing/duplicate/extra task IDs, non-repair of baseline syntax errors, calibration trap and weak-inc8 control, and tie=FAIL.
+
+No independent collection data has been created by this engineering change. Until all ten raw files are supplied, the official result remains NOT_RUN. The only remaining owner action is supplying the ten model/arm raw-response files.
