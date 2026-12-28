@@ -16,6 +16,7 @@ shera check examples/hello.sx
 shera verify --tier=2 examples/max.sx
 shera build --tier=2
 shera run examples/hello.sx
+shera run examples/shape_match.sx
 shera mutate --suggest
 shera audit --policy=production
 shera sgr examples/max.sx

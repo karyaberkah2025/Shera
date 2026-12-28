@@ -2,7 +2,7 @@
 
 ## Current verified state — 28 December 2026
 
-Basis: GitHub Actions [run #128](https://github.com/karyaberkah2025/Shera/actions/runs/52245104145), commit `f29db22434e9f7a3a9ee80112bb9aefaa18df0e4`, completed with **SUCCESS**. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
+Basis: GitHub Actions [run #134](https://github.com/karyaberkah2025/Shera/actions/runs/52249166509), commit `80cfa8c026595727da6e26e809fa9a5a8e5243ab`, completed with **SUCCESS**. The full unit suite ran 180 tests; CI also parsed, type-checked, and executed the shape-match example. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
 
 | Area | Latest evidence | Status / boundary |
 |---|---|---|
@@ -14,7 +14,7 @@ Basis: GitHub Actions [run #128](https://github.com/karyaberkah2025/Shera/action
 | M2 official | Active protocol `sherabench-m2-v2`; no eligible evidence bundle and same-task comparator | **NOT_RUN** |
 | M3 | 1% rework for 2/200 changed acts; 3% for 6/200 | **PASS on controlled 200-act source-edit fixtures** |
 | M4 | 4/4 planted bugs caught | **PASS on four representative fixtures** |
-| M5 | 30 source files; 15 expected trust events, 15 ledger entries; zero skipped files and zero mismatches | **PASS on scanned corpus** |
+| M5 | 31 source files; 17 expected trust events, 17 ledger entries; zero skipped files and zero mismatches | **PASS on scanned corpus** |
 | G4 / release | M2 v2 still requires provenance-complete submissions and an evidence-backed same-task-set baseline | **G4 INCOMPLETE; release BLOCKED** |
 
 ### SheraBench owner-submitted grammar-informed diagnostic
@@ -37,7 +37,7 @@ The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexam
 
 ### Current specification limits
 
-The v0.1.1 parser/checker/interpreter now cover closed `shape` variant construction and exhaustive pattern matching, including recursive payload binding and write-back of outer assignments from match/iteration scopes. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
+The v0.1.1 parser/checker/interpreter now cover closed `shape` variant construction, nullary and payload constructors, exhaustive and nested pattern matching, immutable arm bindings, and write-back of outer assignments from match/iteration scopes. `tests/interp` is now included in CI discovery; Runner #134 ran 180 unit tests, and `examples/shape_match.sx` is parsed, checked, and executed in CI. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
 
 The v0.1.1 grammar still has no visibility/export declaration, so public/private act status and export-based `touch` enforcement are not implementable as written. The implemented solver is Z3 4.x via C API; CVC5 fallback, the internal verifier, and Tier-3 independent proof-certificate checking are not implemented. The `bond` checker covers the documented move/consume/leak/use-after-move subset; borrowing and complete runtime foreign-resource execution remain outside that subset.
 
