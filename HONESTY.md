@@ -2,7 +2,7 @@
 
 ## Current verified state — 28 December 2026
 
-Basis: GitHub Actions [run #145](https://github.com/karyaberkah2025/Shera/actions/runs/52252046186), commit `942a0d5086b916dc6ecc39f262939b112944b668`, completed with **SUCCESS**. The full unit suite ran 209 tests; CI also ran G3/G4 acceptance, M2 evidence validation, DSA positive/negative fixtures, interpreter/shape example execution, benchmark reporting, and release-readiness assertions. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
+Basis: GitHub Actions [run #146](https://github.com/karyaberkah2025/Shera/actions/runs/52252265373), commit `e26b2ed0b466bc258af9eaf6065b2259577be13e`, completed with **SUCCESS**. The full unit suite ran 209 tests; CI also ran G3/G4 acceptance, M2 evidence validation, DSA positive/negative fixtures, interpreter/shape example execution, benchmark reporting, and release-readiness assertions. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
 
 | Area | Latest evidence | Status / boundary |
 |---|---|---|
