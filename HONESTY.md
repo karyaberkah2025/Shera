@@ -1,10 +1,14 @@
 # HONESTY
 
-## Current engineering state — 28 December 2026
+## Current verified state — 28 December 2026
 
-The M2 source measurement is reproducible from the 20 raw owner-submitted responses archived at `bench/sheraBench/owner_grammar_informed_intake_v1.json`. GitHub Actions [run #159](https://github.com/karyaberkah2025/Shera/actions/runs/52261789550), commit `7df65ed8c3c5145c60b8c286ddb9d3b8e933c388`, completed with **SUCCESS** and evaluated the 20 responses through the actual Shera parser, type checker, required-contract rubric, and DSA; its raw-response archive contains 20 files. Run #162 also completed **SUCCESS** with 211 unit tests, but it predates the final M2/G4 status-mapping correction.
+The current verified `main` implementation is GitHub Actions [Runner #166](https://github.com/karyaberkah2025/Shera/actions/runs/52264130274), tested commit `7f06f0e55a6ed5388b909147dd39d61a47866800`, completed with **SUCCESS**. The full discovered unit suite ran **207 tests, all passed**; the workflow's dedicated G3/G4, M2 v2 protocol, collection/import, grammar-informed scoring, parser/type-check, DSA, interpreter, benchmark and release-readiness steps also succeeded. Runner #166's benchmark artifact is the evidence for the current M1–M5 and gate values below. CI SUCCESS is not release approval.
 
-The active M2/G4 correction, retirement of the old zero-shot intake/evaluator, and v0.1.1 specification-reference cleanup are now on `main` at commit `c1af0a78761b6bc801267fb7b8be911984a12127`. That exact head still requires its final CI run; no GREEN claim is made for that correction until the run completes. CI SUCCESS and release approval remain separate.
+The active M2 source is the owner's latest 20 grammar-informed responses, stored verbatim in `bench/sheraBench/owner_grammar_informed_intake_v1.json`. Runner #166 scored them with the real Shera parser, type checker, required-contract rubric and Tier-2 DSA, and archived 20 raw-response files plus an index containing all 20 task timestamps and all five submission start times. The source measurement is **20/20 parse, 20/20 type-check, 9/20 complete contracts, 19/20 DSA PROVEN, and 9/20 fully correct (45%)**.
+
+M2 is now reported as **MEASURED**, not NOT_RUN. Under spec §23, G4 is **PASS** because the M2 measurement exists; it does not require the model score to have beaten the baseline first. The identical-task-set Dafny-like comparison remains **PENDING_BASELINE**, so the overall release status correctly remains **BLOCKED**. The superseded zero-shot intake and evaluator were removed from the active repository/CI path and are not mixed into the active 20-response denominator.
+
+Runner #164 and #165 were RED during this correction and are retained below. #164 exposed a stale import of the removed paired zero-shot evaluator; #165 exposed one remaining reference to that deleted module's row normalizer. Both were fixed by making the active M2 evaluator self-contained. Runner #166 is the successful validation of that correction.
 
 | Area | Latest evidence | Status / boundary |
 |---|---|---|
@@ -19,7 +23,7 @@ The active M2/G4 correction, retirement of the old zero-shot intake/evaluator, a
 | M5 | 35 source files; 22 expected trust events and 22 ledger entries; zero skipped files and zero per-kind mismatches | **PASS on full checked-in .sx corpus** |
 | G4 / release | Spec §23 defines G4 as M2 measured, not necessarily winning the comparator | **G4 PASS once 20 responses are measured; release remains BLOCKED until the same-task-set Dafny-like comparison is scored** |
 
-### Active SheraBench M2 measurement
+### Active SheraBench M2 measurement (Runner #166)
 
 The 20 code-only responses (five owner-reported model/version labels × four tasks) were run through the actual parser, type checker, required-contract rubric, and Tier-2 DSA. Raw strings were preserved unchanged.
 
@@ -39,7 +43,7 @@ The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexam
 
 ### Current specification limits
 
-The v0.1.1 parser/checker/interpreter cover closed `shape` variant construction, nullary and payload constructors, exhaustive and nested pattern matching, immutable arm bindings, and write-back of outer assignments from match/iteration scopes. Runtime act boundaries validate primitive, list, form, bond, and shape parameter/return values; malformed host-provided JSON values fail with runtime guards. `Option<T>` and `Result<T,E>` have type-arity recognition but no runtime representation and fail closed. The checker rejects unresolved type names, malformed built-in generic arities, form-literal duplicate/missing fields, bond hiding inside aggregates or discarded expressions, and ambiguous variant namespace collisions. `tests/interp` is included in CI discovery; Runner #145 ran 209 unit tests, and `examples/shape_match.sx` is parsed, checked, and executed in CI. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
+Runner #166's full unit suite ran 207 tests. The v0.1.1 parser/checker/interpreter cover closed `shape` variant construction, nullary and payload constructors, exhaustive and nested pattern matching, immutable arm bindings, and write-back of outer assignments from match/iteration scopes. Runtime act boundaries validate primitive, list, form, bond, and shape parameter/return values; malformed host-provided JSON values fail with runtime guards. `Option<T>` and `Result<T,E>` have type-arity recognition but no runtime representation and fail closed. The checker rejects unresolved type names, malformed built-in generic arities, form-literal duplicate/missing fields, bond hiding inside aggregates or discarded expressions, and ambiguous variant namespace collisions. `tests/interp` is included in CI discovery; Runner #145 ran 209 unit tests, and `examples/shape_match.sx` is parsed, checked, and executed in CI. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
 
 The v0.1.1 grammar still has no visibility/export declaration, so public/private act status and export-based `touch` enforcement are not implementable as written. `bring` paths parse, but module loading and imported symbol/type resolution are not implemented. The implemented solver is Z3 4.x via C API; CVC5 fallback, the internal verifier, and Tier-3 independent proof-certificate checking are not implemented. DSA remains limited to Bool/Int/IntN direct-return expressions; flow, collections, forms, shapes, inter-realm obligations and full effect checking return `UNKNOWN`. The `bond` checker fails closed for nested aggregate/generic values and discarded bond-bearing expressions; borrowing and complete runtime foreign-resource execution remain outside that subset.
 
@@ -55,6 +59,13 @@ The failures below are retained as engineering evidence rather than erased by la
 | #142–#143 | RED, then GREEN | The new bond-bearing match-arm analysis block had incorrect indentation. It was corrected; #143 passed with 203 tests. |
 | #144 | GREEN | M5 inventory was expanded to include all four G2 DSA source fixtures. Report: 35 source files, 22 expected trust events, 22 ledger entries, zero skipped files, zero mismatches. |
 | #145 | GREEN | Runtime argument/return type guards were added. Full suite: 209 tests; all CI steps succeeded. |
+| #150 | GREEN | README/spec alignment and M2 timestamp archive corrections remained compatible with CI; 209 tests passed. |
+| #159 | GREEN | The latest 20 grammar-informed owner responses were scored; raw archive contains 20 task files. Stage results: 20 parse, 20 typecheck, 9 complete contracts, 19 DSA PROVEN, 9 fully correct. |
+| #160–#161 | RED, RED | First attempt to replace the old M2 intake and separate G4 measurement from comparator outcome had incomplete evaluator/test wiring. The failures were not accepted as valid implementation. |
+| #162 | GREEN | Intermediate M2 evaluator metadata repair passed; 211 tests. It did not yet include the final G4/status correction. |
+| #164 | RED | Two unit-test errors because the active owner evaluator still imported the paired zero-shot module after that superseded module was deleted. The stale import was removed. |
+| #165 | RED | Four unit-test errors because the active evaluator still called the deleted module's row-normalizer helper. The helper was reimplemented locally so the active evaluator no longer depends on the old evaluator. |
+| #166 | GREEN | Final M2/G4 correction passed. Full unit suite: 207 tests; all dedicated acceptance and release-readiness steps succeeded. Report: M2 MEASURED 9/20 (45%), G4 PASS, same-task-set Dafny-like comparison PENDING_BASELINE, overall release BLOCKED. M1 86.67%, M3 1%/3% fixture rework, M4 4/4, M5 35 files and 22/22 trust events. |
 
 These corrections were implemented directly on `main`. The latest green run does not erase the failed attempts; it records that their diagnosed causes were corrected and re-tested.
 
