@@ -18,7 +18,7 @@ The M2 gate implementation was corrected so neither diagnostic collection can be
 
 ### Timestamp and model-label provenance
 
-The 20-response collection schedule is owner-attested from the user's explicit confirmation to GPT: Asia/Jakarta, first response 26 December 2026 at 23:00 WIB, then one response every five minutes in the preserved provider/task order, ending 27 December 2026 at 00:35 WIB. The fact that Qwen did not personally receive that confirmation does not invalidate the user's confirmation to GPT; the repository must attribute it to the owner, not to Qwen.
+The 20-response collection schedule is owner-attested in the GPT conversation: Asia/Jakarta, first response 26 December 2026 at 23:00 WIB, then one response every five minutes in the preserved provider/task order, ending 27 December 2026 at 00:35 WIB. This was not a confirmation made to Qwen and must never be attributed to Qwen. It is an owner-attested reconstruction, not provider telemetry or independent session evidence.
 
 The five model/version labels in the 20-response archive are owner-reported and not independently authenticated by provider telemetry. Keep them as supplied labels, but do not present them as independently verified product/version facts. The 15-response historical collection has separate, incomplete metadata and must retain its null values.
 
@@ -29,7 +29,7 @@ The five model/version labels in the 20-response archive are owner-reported and 
 - **D-3 — provenance:** model/version labels remain owner-reported/unverified; the 20-response schedule is owner-attested. The older 15-response set retains null metadata.
 - **D-4 — G1 parser controls:** added `g1_bond_decl.sx` and malformed `g1_neg_syntax.sx`; the G1 benchmark gate now checks the positive bond declaration, assignment runtime value 10, and parser rejection. Runner validation is pending.
 - **D-5 — acceptance pack/calibration:** added `tools/accept_v011.sh` to execute the full suite, Python compilation, positive/negative G1 checks, assignment output, strong-contract mutation threshold, trivial-`vow true` trap, and Int8 overflow counterexample. CI invokes this script in its single job. Runner validation is pending. The official 10-task calibration protocol itself remains incomplete until its canonical task/body set is restored.
-- **D-6 — Blood comparator:** retained only as an unverified candidate label. No benchmark should run against it until its exact project identity and toolchain are pinned.
+- **D-6 — comparator identity:** no comparator without a verified project identity and reproducible toolchain may enter the comparison set. The unverified “Blood” label has been removed from active README comparator language; no benchmark may use it without a pinned, independently verified identity.
 - **D-7 — disclosed implementation debt:** imported symbol/type resolution, visibility/export and complete effect enforcement, Option/Result runtime representation, aggregate/borrowing bond ownership, broad DSA over flow/collections/shape, CVC5 fallback, internal verifier, and independent Tier-3 certificate checking remain incomplete. They are not represented as complete.
 
 ### Diagnostic measurements (not official M2)
@@ -267,3 +267,8 @@ This section records the corrective work and its actual validation boundary. It 
 - Runner #210 completed **SUCCESS** after the Shera identity/spec/README corrections. It repeated the 214-test acceptance, mutation calibration (86.67%, `vow true` trap 0.0), M5 37/37 with zero skipped and 26/26 trust events. The report still correctly says official 10-task M2 NOT_RUN, G4 INCOMPLETE, release BLOCKED.
 - Official M2 remains NOT_RUN; G4 remains INCOMPLETE; release remains BLOCKED. Neither the 20-response full-act diagnostic nor the 15-response pact-only diagnostic is promoted into official M2.
 - The complete canonical 10-task fixed-body protocol and its exact body hashes must be recovered from the original Qwen/owner specification or historical project records. Do not invent substitute tasks or infer that the three-task diagnostic is the official 10-task suite.
+
+
+### Explicit accountability for Runner #176–#202
+
+The RED outcomes in Runner #176 through #202 belong to the assistant-authored engineering/workflow changes and their integration failures. They are not failures caused by Qwen's design or audit. Qwen's audit identified requirements and deviations; responsibility for the failing implementations, regressions, and rework remains with the assistant. Later successful runs validate only the corrected state covered by those runs; they do not erase the RED history. Runner #205, #210, and #211 provide later acceptance evidence, but official ten-task M2 remains NOT_RUN until the original Qwen task pack is restored and scored.
