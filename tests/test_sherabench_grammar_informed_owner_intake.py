@@ -13,7 +13,7 @@ class GrammarInformedOwnerIntakeTests(unittest.TestCase):
     def load_data(self):
         return json.loads(INTAKE.read_text(encoding="utf-8"))
 
-    def test_actual_twenty_sources_are_scored_archived_and_kept_separate_from_official_m2(self):
+    def test_actual_twenty_sources_are_scored_and_archived_with_baseline_separate(self):
         data = self.load_data()
         with tempfile.TemporaryDirectory() as directory:
             archive_dir = Path(directory) / "raw"
