@@ -1,0 +1,33 @@
+{
+  "manifest_version": "1",
+  "source": "SHERA-AGENT-PACK-v0.1.1.md §4, owner-provided verbatim in conversation",
+  "source_artifact": "bench/sheraBench/tasks.json",
+  "source_artifact_sha256": "d1f8ab9f334708af8a6283699bd4a7b069a756dbcd535461a0c1eeaf39f66f17",
+  "canonicalization": "JSON UTF-8, recursively sorted object keys, separators comma/colon without spaces, ensure_ascii=false; SHA-256",
+  "body_hash_algorithm": "SHA3-256 over exact UTF-8 bytes of each body field; no normalization",
+  "body_hashes": {
+    "max2": "cea3751140f27eaf15b5558e563f5d1c1c9a07139e606472ac54424fc193d6ac",
+    "min2": "7712f0d59e02be8689efd12fc15c898edd2392265e5a6a217e11dfa6393a9c05",
+    "absx": "602f40223ec87dd91bb80660e28355ee8bbdae8db95c1d3318e0a54e4822e7ef",
+    "clamp10": "e8e92410efdc66d66d2f08ee6b404f9a2a5c7dbfa17a54ce8d11f85009a37a32",
+    "inc8_safe": "432cfa5e0bf614113496630408c8344c2ca326b613ab6fcb759d8ddcedb62f79",
+    "diskon": "f5dd98d6f273b8cb93d46cdd667177304f4e252a773ae38b56617fd110cef3cc",
+    "fee": "9c827fc65dfe4bdf2a8d4493c9f89b8070d83e462290395a9a26cbcdc581a9a0",
+    "signx": "0aaeafabe858afb711f6ecf420b361b3c748824195c57222129689d1562a530f",
+    "pick100": "fd9a1b698a0d219f3f909c08495da4686434b78ff923efd494f60357ef4607b0",
+    "add8_safe": "6da966574c1e4a83ce49936f7e3488ec953b531d64477e2ceef39fbc79721512"
+  },
+  "derived_only": true,
+  "official_m2_status": "NOT_RUN",
+  "qualification": "DSA verdict PROVEN AND bounded mutation score >= tau (0.8)",
+  "required_calibration": {
+    "strong_golden_mutation_score_min": 0.8,
+    "trivial_vow_true_max2_mutation_score": 0,
+    "weak_inc8_safe_required_counterexample": {
+      "x": 127,
+      "verdict": "BREACH"
+    },
+    "ask_semantics": "inputs violating any ask are excluded from validity and mutation-kill evaluation (ask-skip)"
+  },
+  "provenance_note": "The hashes and this manifest are derived by the harness; they are not fields in the original Qwen artifact."
+}
