@@ -35,8 +35,17 @@ jobs:
         run: python -m unittest tests.test_sherabench_m2_v2_import -v
       - name: Evaluate and preserve separate 15-response pact-only diagnostic
         run: python -m bench.sheraBench.custom_m2.evaluate > custom-m2-pact-only-diagnostic.json
-      - name: Official paired M2 collection (raw evidence only; no fabrication)
+      - name: Official paired M2 measurement (product gate FAIL does not fail CI)
         run: python -m bench.m2.official.collector --output-dir bench/m2/official/out
+      - name: Publish paired M2 table in workflow log and summary
+        if: always()
+        run: |
+          if [ -f bench/m2/official/out/paired-table.md ]; then
+            cat bench/m2/official/out/paired-table.md
+            cat bench/m2/official/out/paired-table.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Official M2 report unavailable; inspect the collector failure and preserved raw evidence."
+          fi
       - name: Active M2 v2 release dashboard protocol acceptance
         run: python -m unittest tests.test_bench_m2_protocol_status -v
       - name: Parse and type-check examples
