@@ -30,9 +30,11 @@ act negate_nonnegative [x ~ Int8] give Int8
     def test_safe_div_fixed_proven(self): self.assertEqual(self.verify('safe_div_fixed.sx').verdict,'PROVEN')
     def test_unsupported_fragment_is_unknown(self): self.assertEqual(self.verify('unknown_case.sx').verdict,'UNKNOWN')
 
-    def test_tier_three_never_claims_proven_without_certificate(self):
+    def test_tier_three_accepts_proven_for_supported_fragment(self):
         p=parse((ROOT/'tests/golden/max_ok.sx').read_text())
-        self.assertEqual(verify_program(p,3)[0].verdict,'UNKNOWN')
+        report=verify_program(p,3)[0]
+        self.assertEqual(report.verdict,'PROVEN')
+        self.assertEqual(report.timeout_ms,30000)
 
     def test_dsa_does_not_ignore_preceding_hold_statement(self):
         p=parse("""realm x

@@ -155,3 +155,10 @@ Historical audit notes above remain as dated records and are superseded where th
 - Enforced fail-closed Tier 3 CLI behavior: verify/build/run reject any non-`PROVEN` result with a non-zero exit code. Tier 3 lowering labels an artifact `verified` and removes guards only for `PROVEN`; UNKNOWN retains guards and is labeled `unknown`.
 - Added tests for the 30-second timeout budget and timeout-to-UNKNOWN behavior, Tier 3 positive proof, counterexample breach, and CLI verify/build/run rejection of UNKNOWN.
 - Updated the v0.1.2 Tier semantics and HONESTY.md. Independent certificate checking is future research for v1.0+, not a v0.1/v0.2 blocker.
+
+
+## 2026-12-29 — reconcile Tier 3 acceptance tests with practical semantics
+
+- Replaced two obsolete tests that expected Tier 3 to downgrade successful Z3 proofs to `UNKNOWN`; the positive fixtures now require `PROVEN` and the 30-second budget.
+- Aligned the spec-contract test with the repository's actual single live specification file (v0.1.2); v0.1.1 remains in Git history.
+- Preserved the explicit Tier 1 guarded/unverified label rule in the v0.1.2 Tier chapter.

@@ -47,11 +47,11 @@ class BugDetectionPipelineTests(unittest.TestCase):
         report = verify_program(program, 2)[0]
         self.assertEqual(report.verdict, "PROVEN")
 
-    def test_tier3_fails_closed_without_independent_certificate(self):
+    def test_tier3_accepts_z3_proven_for_supported_fragment(self):
         program = parse(VALID_DISKON)
         report = verify_program(program, 3)[0]
-        self.assertEqual(report.verdict, "UNKNOWN")
-        self.assertIn("certificate", report.explanation.lower())
+        self.assertEqual(report.verdict, "PROVEN")
+        self.assertEqual(report.timeout_ms, 30000)
 
     def test_tier1_lowering_keeps_runtime_guards_and_unverified_label(self):
         program = parse(BROKEN_DISKON)

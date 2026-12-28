@@ -927,6 +927,8 @@ Kode sumber tetap sama pada semua tier. Tier mengubah strategi verifikasi, tingk
 | Independent proof-certificate checker | Tidak diwajibkan | Tidak diwajibkan | Tidak diwajibkan pada v0.1/v0.2; riset masa depan v1.0+ |
 | Penggunaan | Eksplorasi/prototyping | Development harian dan CI | Verifikasi dengan usaha tertinggi yang tersedia dan fail-closed |
 
+**Koreksi label:** Tier 1 tidak boleh menampilkan `PROVEN` hanya karena runtime guard dipasang; statusnya tetap guarded/unverified.
+
 **Semantik Tier 3:** Tier 3 memberi solver anggaran waktu lebih besar (30 detik), bukan jaminan pencarian tak terbatas atau kepastian matematis absolut. Jika Z3 mengembalikan `PROVEN` untuk obligation dalam fragment yang didukung, hasil tersebut diterima sebagai `PROVEN`. Jika solver menemukan model pelanggaran, hasilnya `BREACH` dengan counterexample. Jika timeout, input tidak didukung, atau solver tidak dapat memutuskan, hasilnya `UNKNOWN`; toolchain wajib menolak build/run/verified artifact untuk hasil tersebut. Tidak boleh ada promosi `UNKNOWN` menjadi `PROVEN`.
 
 Tier 2 adalah default development. Tier 1 bukan kebijakan produksi. Independent proof-certificate checker bukan syarat penyelesaian Tier 3 pada fase v0.1/v0.2; pengembangan checker independen dapat dipertimbangkan sebagai riset masa depan v1.0+. Durasi "<1 detik", "1–10 detik", dan "10 detik–menit" adalah target pengalaman, bukan jaminan; ukur pada workload dan hardware yang dicatat.
