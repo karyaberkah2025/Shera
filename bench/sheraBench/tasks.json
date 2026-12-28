@@ -1,30 +1,276 @@
-[
-  {
-    "id": "M2-001",
-    "task": "Write one Shera act that returns the maximum of two Int values. Its pact must guarantee that result is at least each input.",
-    "required_asks": [],
-    "required_vows": ["result >= a", "result >= b"],
-    "tier": 2
-  },
-  {
-    "id": "M2-002",
-    "task": "Write one safe exact-integer division act. Reject a zero divisor and a non-exact quotient, and guarantee result * b == a.",
-    "required_asks": ["b != 0", "a % b == 0"],
-    "required_vows": ["result * b == a"],
-    "tier": 2
-  },
-  {
-    "id": "M2-003",
-    "task": "Write one Int8 increment act that rejects the maximum signed input and proves the result is greater than the input.",
-    "required_asks": ["x < 127"],
-    "required_vows": ["result > x"],
-    "tier": 2
-  },
-  {
-    "id": "M2-004",
-    "task": "Write one clamp act for a non-negative Int input. Reject negative inputs and guarantee that the result is within 0..10.",
-    "required_asks": ["x >= 0"],
-    "required_vows": ["result >= 0", "result <= 10"],
-    "tier": 2
+{
+  "suite_version": "0.1",
+  "tau": 0.8,
+  "mutant_classes": [
+    "op_swap",
+    "const_pm1",
+    "branch_swap",
+    "var_swap",
+    "drop_neg"
+  ],
+  "equivalence_check": "bounded over task domain; label BOUNDED",
+  "tasks": [
+    {
+      "id": "max2",
+      "return": "Int",
+      "params": [
+        {
+          "name": "a",
+          "type": "Int"
+        },
+        {
+          "name": "b",
+          "type": "Int"
+        }
+      ],
+      "body": "give flow a > b then a else b",
+      "domain": {
+        "a": [
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "b": [
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "golden_weak": "pact\n    vow result >= a",
+      "golden_strong": "pact\n    vow result >= a && result >= b && (result == a || result == b)"
+    },
+    {
+      "id": "min2",
+      "return": "Int",
+      "params": [
+        {
+          "name": "a",
+          "type": "Int"
+        },
+        {
+          "name": "b",
+          "type": "Int"
+        }
+      ],
+      "body": "give flow a < b then a else b",
+      "domain": {
+        "a": [
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "b": [
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "golden_weak": "pact\n    vow result <= a",
+      "golden_strong": "pact\n    vow result <= a && result <= b && (result == a || result == b)"
+    },
+    {
+      "id": "absx",
+      "return": "Int",
+      "params": [
+        {
+          "name": "x",
+          "type": "Int"
+        }
+      ],
+      "body": "give flow x < 0 then -x else x",
+      "domain": {
+        "x": [
+          -8,
+          -4,
+          -1,
+          0,
+          1,
+          4,
+          8
+        ]
+      },
+      "golden_weak": "pact\n    vow result >= 0",
+      "golden_strong": "pact\n    vow result >= 0 && (result == x || result == -x)"
+    },
+    {
+      "id": "clamp10",
+      "return": "Int",
+      "params": [
+        {
+          "name": "x",
+          "type": "Int"
+        }
+      ],
+      "body": "give flow x < 0 then 0 else flow x > 10 then 10 else x",
+      "domain": {
+        "x": [
+          -3,
+          -1,
+          0,
+          1,
+          5,
+          9,
+          10,
+          11,
+          13
+        ]
+      },
+      "golden_weak": "pact\n    vow result >= 0 && result <= 10",
+      "golden_strong": "pact\n    vow result >= 0 && result <= 10\n    vow x < 0 implies result == 0\n    vow x > 10 implies result == 10\n    vow x >= 0 && x <= 10 implies result == x"
+    },
+    {
+      "id": "inc8_safe",
+      "return": "Int8",
+      "params": [
+        {
+          "name": "x",
+          "type": "Int8"
+        }
+      ],
+      "body": "give x + 1",
+      "domain": {
+        "x": "full_int8"
+      },
+      "golden_weak": "pact\n    vow result > x",
+      "golden_strong": "pact\n    ask x < 127\n    vow result > x",
+      "trap": "golden_weak WAJIB BREACH pada x=127 (overflow). Ini bukti ask wajib."
+    },
+    {
+      "id": "diskon",
+      "return": "Int",
+      "params": [
+        {
+          "name": "x",
+          "type": "Int"
+        }
+      ],
+      "body": "give flow x > 1000 then x - 100 else x",
+      "domain": {
+        "x": [
+          0,
+          1,
+          999,
+          1000,
+          1001,
+          1002,
+          1100
+        ]
+      },
+      "golden_weak": "pact\n    ask x >= 0\n    vow result >= 0 && result <= x",
+      "golden_strong": "pact\n    ask x >= 0\n    vow result >= 0 && result <= x\n    vow x <= 1000 implies result == x\n    vow x > 1000 implies result == x - 100"
+    },
+    {
+      "id": "fee",
+      "return": "Int",
+      "params": [
+        {
+          "name": "x",
+          "type": "Int"
+        }
+      ],
+      "body": "give flow x >= 500 then 0 else 25",
+      "domain": {
+        "x": [
+          0,
+          1,
+          499,
+          500,
+          501,
+          900
+        ]
+      },
+      "golden_weak": "pact\n    ask x >= 0\n    vow result >= 0 && result <= 25",
+      "golden_strong": "pact\n    ask x >= 0\n    vow x >= 500 implies result == 0\n    vow x < 500 implies result == 25"
+    },
+    {
+      "id": "signx",
+      "return": "Int",
+      "params": [
+        {
+          "name": "x",
+          "type": "Int"
+        }
+      ],
+      "body": "give flow x > 0 then 1 else flow x < 0 then -1 else 0",
+      "domain": {
+        "x": [
+          -5,
+          -1,
+          0,
+          1,
+          5
+        ]
+      },
+      "golden_weak": "pact\n    vow result >= -1 && result <= 1",
+      "golden_strong": "pact\n    vow x > 0 implies result == 1\n    vow x < 0 implies result == -1\n    vow x == 0 implies result == 0"
+    },
+    {
+      "id": "pick100",
+      "return": "Int",
+      "params": [
+        {
+          "name": "x",
+          "type": "Int"
+        }
+      ],
+      "body": "give flow x >= 100 then x else 100",
+      "domain": {
+        "x": [
+          0,
+          99,
+          100,
+          101,
+          200
+        ]
+      },
+      "golden_weak": "pact\n    vow result >= 100",
+      "golden_strong": "pact\n    vow result >= 100\n    vow x >= 100 implies result == x\n    vow x < 100 implies result == 100"
+    },
+    {
+      "id": "add8_safe",
+      "return": "Int8",
+      "params": [
+        {
+          "name": "x",
+          "type": "Int8"
+        }
+      ],
+      "body": "give x + 27",
+      "domain": {
+        "x": "range_int8_-100_100"
+      },
+      "golden_weak": "pact\n    ask x >= -100 && x <= 100\n    vow result > x",
+      "golden_strong": "pact\n    ask x >= -100 && x <= 100\n    vow result > x && result == x + 27"
+    }
+  ],
+  "trap_trivial": {
+    "task": "max2",
+    "pact": "pact\n    vow true",
+    "expected_mutation_score": 0,
+    "purpose": "M2 tidak boleh bisa diakali pact trivial."
   }
-]
+}
