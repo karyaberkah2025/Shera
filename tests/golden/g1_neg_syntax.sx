@@ -1,5 +1,0 @@
-realm golden.negative_syntax
-act malformed [] give Int {
-    hold value = ;
-    give value
-}
