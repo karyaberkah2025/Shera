@@ -1,3 +1,10 @@
+## 2026-12-28 — clarify Shera's language identity and v0.1 scope
+
+- Corrected Bab 1.1: Shera is a new programming language designed to be easy to understand and learn for both humans and AI, under the four requirements easy, fast, very safe, and lightweight. Pact and deterministic verification are safety mechanisms within the language, not the language's sole purpose.
+- Reframed Bab 1.3: critical-logic domains are the initial v0.1 implementation priorities and test domains, not a permanent DSL niche or ceiling on Shera's language vision.
+- Clarified the v0.1 non-goal: Shera does not yet claim to replace Python, JavaScript, or Rust; comparative capability/performance claims require equivalent reproducible benchmarks.
+- This is a correction of project identity/scope wording to match the owner's stated vision. It does not silently add language syntax or claim new implementation capabilities.
+
 # Changelog — Shera Specification
 
 ## 2026-12-28 — canonical specification reference integrity
