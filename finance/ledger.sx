@@ -10,10 +10,6 @@ act transfer [sender ~ Account, receiver ~ Account, amount ~ Int] give TransferO
         vow result.new_receiver_balance == receiver.balance + amount
         vow result.success == true
 {
-    hold outcome = TransferOutcome {
-        success = true,
-        new_sender_balance = sender.balance - amount,
-        new_receiver_balance = receiver.balance + amount
-    }
+    hold outcome = TransferOutcome { success = true, new_sender_balance = sender.balance - amount, new_receiver_balance = receiver.balance + amount }
     give outcome
 }
