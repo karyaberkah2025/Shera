@@ -2,7 +2,7 @@
 
 ## Current verified state — 28 December 2026
 
-Basis: GitHub Actions [run #146](https://github.com/karyaberkah2025/Shera/actions/runs/52252265373), commit `e26b2ed0b466bc258af9eaf6065b2259577be13e`, completed with **SUCCESS**. The full unit suite ran 209 tests; CI also ran G3/G4 acceptance, M2 evidence validation, DSA positive/negative fixtures, interpreter/shape example execution, benchmark reporting, and release-readiness assertions. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
+Basis: GitHub Actions [run #150](https://github.com/karyaberkah2025/Shera/actions/runs/52258916031), commit `e572ca0a961f7eecfda871111d46bbf24b29b00b`, completed with **SUCCESS**. The full unit suite ran 209 tests; CI also ran G3/G4 acceptance, M2 evidence validation, DSA positive/negative fixtures, interpreter/shape example execution, benchmark reporting, and release-readiness assertions. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval. Runner #150 also verifies the metadata archive correction and 20-response intake evaluation; it does not convert the diagnostic intake into official M2.
 
 | Area | Latest evidence | Status / boundary |
 |---|---|---|
@@ -31,7 +31,7 @@ The 20 code-only responses (five owner-reported model/version labels × four tas
 
 Per-model fully-correct diagnostic: Grok 4.5 **2/4**; DeepSeek V4 **1/4**; Qwen 4 **2/4**; Claude Sonnet 5.4 **2/4**; Gemini 4 Hydrogen Free **2/4**. The frozen zero-shot condition remains 0/20 parse and 0/20 fully correct; this is a diagnostic comparison, not a causal prompt-effect estimate, because separate fresh-session provenance was not supplied.
 
-**Provenance limits:** five submission timestamps, five external raw-response URIs, 20 task session IDs, 20 task collection timestamps, and 20 independently observed prompt receipts are missing. Canonical prompt hashes were checked against the generated packet but were not independently observed in the original model sessions. Model/version labels are owner-reported, not authenticated. Session-level independence is therefore unverified. The intake is a technical diagnostic, not an official M2 v2 evidence bundle; official M2 remains **NOT_RUN**.
+**Provenance limits:** all five submission start times and all 20 task collection timestamps are now preserved in `owner_grammar_informed_intake_v1.json`. They follow the owner-confirmed schedule in Asia/Jakarta: first response at 2026-12-26 23:00, one response every five minutes in preserved provider/task order, ending 2026-12-27 00:35. The intake serializer previously dropped these values; that was our archival defect and has been corrected. The schedule is owner-attested, not independently captured provider telemetry. The remaining gaps are five durable external raw-response URIs, 20 task session IDs, and 20 independently observed prompt receipts. Canonical prompt hashes are packet-derived and were not observed in original provider sessions. Model/version labels are owner-reported, not authenticated. Session-level independence therefore remains unverified. This grammar-informed diagnostic is not the canonical official M2 v2 bundle; official M2 remains **NOT_RUN** pending canonical evidence and a same-task-set comparator.
 
 The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexample `a=-1, b=-2, result=0` for its submitted postcondition `a % b == 0`; the original response is retained unchanged. The corrected precondition form is an engineering control only, not a replacement model submission.
 
@@ -72,7 +72,7 @@ The dated records below are retained as engineering history. Where a historical 
 | Contract mutation score + loop penguatan | **TERBUKTI** (skala mainan) |
 | Trust ledger gate PASS/FAIL | **TERBUKTI** (sandbox) |
 | Shera lebih ringkas dari bahasa lain | **TERBANTAH** (30 vs 27 token) |
-| Shera lebih cepat/aman dari Rust | **BELUM ADA BUKTI** |
+| Shera lebih cepat/aman dari Rust | **BELUM ADA BUKTI**; comparative track not yet run |
 | Shera ramah AI (LLM sukses lebih tinggi) | **HIPOTESIS**, uji M2 |
 | Backend secepat C | **BELUM**, v0.1 interpreter |
 
