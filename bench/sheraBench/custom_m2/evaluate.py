@@ -1,5 +1,6 @@
 """Evaluate owner-supplied custom M2 pact-only responses against Shera itself."""
 from __future__ import annotations
+import hashlib
 import json
 from pathlib import Path
 from src.parser.parser import parse
@@ -26,11 +27,16 @@ def conjuncts(e):
     return [canon(e)]
 
 def make_source(task, pact):
+    body = task["body"]
+    expected_body_hash = task.get("body_sha256")
+    actual_body_hash = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    if not isinstance(expected_body_hash, str) or actual_body_hash != expected_body_hash:
+        raise ValueError(f"{task.get('id', '<unknown>')} fixed task body hash mismatch")
     params = ", ".join(f"{n} ~ {t}" for n, t in task["parameters"])
     return ("realm custom_m2\n"
             f"act {task['name']} [{params}] give {task['return_type']}\n"
             f"    {pact.strip()}\n"
-            "{\n    " + task["body"] + "\n}\n")
+            "{\n    " + body + "\n}\n")
 
 def evaluate(task, pact):
     row = {"parse":"NOT_RUN","typecheck":"NOT_RUN","required_contracts":"NOT_RUN",
