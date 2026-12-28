@@ -3,7 +3,7 @@ Baseline is a controlled syntax comparator, never a Dafny toolchain comparison.
 Both arms use the same Shera parser, typechecker, DSA, ask-skip, and mutation scorer.
 """
 from __future__ import annotations
-import argparse, hashlib, json, re
+import argparse, hashlib, json, re, subprocess, sys
 from pathlib import Path
 from typing import Any
 from bench.sheraBench import official_m2
@@ -70,13 +70,42 @@ def transpile_baseline(section: str) -> str:
     return "pact\n"+"\n".join(converted)
 
 def score_one(task: dict[str,Any], pact: str) -> dict[str,Any]:
-    try: row=official_m2.score_pact(task,pact)
-    except Exception as exc:
-        return {"task":task["id"],"parse":"FAIL","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
-                "mutation":None,"qualified":False,"failure_stage":"PARSE_OR_EVALUATION",
+    """Run each candidate in an isolated interpreter so native Z3 sort errors cannot abort CI."""
+    child = (
+        "import json, sys; "
+        "from bench.sheraBench import official_m2; "
+        "p=json.load(sys.stdin); "
+        "print(json.dumps(official_m2.score_pact(p['task'], p['pact']), ensure_ascii=False))"
+    )
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-c", child],
+            input=json.dumps({"task": task, "pact": pact}, ensure_ascii=False),
+            text=True, capture_output=True, timeout=30,
+            cwd=Path(__file__).resolve().parents[2],
+        )
+    except subprocess.TimeoutExpired:
+        return {"task":task["id"],"parse":"NOT_CONFIRMED","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+                "mutation":None,"qualified":False,"failure_stage":"ISOLATED_SCORER_TIMEOUT",
+                "error":"official scorer subprocess exceeded 30 seconds"}
+    except OSError as exc:
+        return {"task":task["id"],"parse":"NOT_CONFIRMED","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+                "mutation":None,"qualified":False,"failure_stage":"ISOLATED_SCORER_START",
                 "error":f"{type(exc).__name__}: {exc}"}
+    if completed.returncode != 0:
+        detail=(completed.stderr or completed.stdout or "").strip()
+        return {"task":task["id"],"parse":"NOT_CONFIRMED","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+                "mutation":None,"qualified":False,"failure_stage":"ISOLATED_SCORER_PROCESS",
+                "error":f"scorer subprocess exit {completed.returncode}: {detail[-3000:]}"}
+    try:
+        row=json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        return {"task":task["id"],"parse":"NOT_CONFIRMED","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+                "mutation":None,"qualified":False,"failure_stage":"ISOLATED_SCORER_OUTPUT",
+                "error":f"scorer returned invalid JSON: {exc}; stdout={completed.stdout[-1000:]!r}"}
     row["qualified"]=bool(row.get("verdict")=="PROVEN" and isinstance(row.get("mutation"),dict)
-        and row["mutation"].get("score") is not None and row["mutation"]["score"]>=0.8)
+        and row["mutation"].get("score") is not None and row["mutation"]["score"]>=0.8
+        and row["mutation"].get("untestable",0)==0)
     return row
 
 def score_arm(tasks: list[dict[str,Any]], sections: dict[str,str], arm: str) -> dict[str,Any]:
@@ -148,7 +177,12 @@ def main() -> int:
     except InvalidEvidence as exc: report={"status":"INVALID_EVIDENCE","protocol":PROTOCOL,"reason":str(exc)}
     (output/"ledger.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
     (output/"paired-table.md").write_text(render_markdown(report),encoding="utf-8")
-    print(json.dumps({"status":report["status"],"gate":report.get("gate"),"reason":report.get("reason")},ensure_ascii=False))
+    summary={"status":report["status"],"gate":report.get("gate"),"reason":report.get("reason")}
+    if report.get("status")=="MEASURED":
+        summary.update({"shera_qualified":report.get("shera_qualified"),"baseline_qualified":report.get("baseline_qualified"),
+                        "total":report.get("total"),"shera_rate":report.get("shera_rate"),"baseline_rate":report.get("baseline_rate")})
+    print(json.dumps(summary,ensure_ascii=False))
+    # A measured product-gate FAIL is a valid experimental result, not a CI execution failure.
     return 0 if report["status"] in ("NOT_RUN","MEASURED") else 2
 
 if __name__=="__main__": raise SystemExit(main())
