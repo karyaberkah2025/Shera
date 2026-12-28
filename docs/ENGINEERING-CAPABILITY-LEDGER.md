@@ -8,11 +8,11 @@
 |---|---|---|
 | Lexer and parser | Implemented; exercised by unit and golden tests | Only the grammar represented by the current implementation is supported |
 | Static type checker | Implemented for a documented subset | Unsupported or invalid constructs must not be treated as verified |
-| Tier 1 runtime pact guards | Implemented in interpreter act execution | Guards execute at runtime; this is not static proof |
-| Tier 2 DSA | Implemented for a limited Bool/Int/IntN direct-return expression fragment using Z3 | Unsupported bodies, invalid types, external implementations, and unsupported proof bounds return `UNKNOWN` |
+| Tier 1 runtime pact guards | Implemented in interpreter act execution; `shera run --tier=1` selects this path | Guards execute at runtime; this is not static proof |
+| Tier 2 DSA | Implemented for a limited Bool/Int/IntN direct-return expression fragment using Z3; `shera run --tier=2` verifies before execution | 5-second solver budget; unsupported bodies, invalid types, external implementations, and unsupported proof bounds return `UNKNOWN` and retain interpreter guards |
 | Tier 2 counterexamples | Generated for supported solver models | A counterexample must be replayed against actual interpreter semantics before a repair is accepted |
-| Tier-aware lowering metadata | Implemented as a manifest representation | The current build command does not emit a native executable or proof-carrying binary |
-| Tier 3 | Fail-closed behavior implemented | No independent proof-certificate checker exists; Tier 3 cannot claim `PROVEN` |
+| Tier-aware lowering metadata | Implemented as a manifest representation; exact ask/vow expressions are retained as guard entries and only Tier 2 `PROVEN` obligations lose guards | The current build command does not emit a native executable or proof-carrying binary |
+| Tier 3 | 30-second solver budget; replayable SAT counterexamples can report `BREACH`; UNSAT results remain `UNKNOWN` | No independent proof-certificate checker exists; longer timeout is not exhaustive proof and Tier 3 cannot claim `PROVEN` |
 | Realm linking | Implemented for explicit `bring` graphs | Visibility/export semantics and full cross-realm verification remain incomplete |
 | Host capability boundary | Implemented as an explicit allow-list with declared-effect checks | No default host capability is enabled; OS/device capabilities are not implemented |
 

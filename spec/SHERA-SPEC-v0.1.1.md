@@ -659,7 +659,7 @@ v0.1 memakai **tree-walking interpreter**. Alasan: memvalidasi semantik dan pact
 | `shera check <file>` | Tipe + bond mekanis | 0 ok, 3 type |
 | `shera verify --tier=N <file>` | DSA | 0 proven, 4 breach, 5 unknown |
 | `shera build --tier=N` | Lowering + artefak | 0 ok |
-| `shera run <file>` | Interpreter | 0 ok, 6 runtime guard |
+| `shera run --tier=N <file>` | Interpreter + tier policy | 0 ok, 4 breach, 5 unknown, 6 runtime guard |
 | `shera mutate --suggest` | Skor + usulan vow | 0 ok, 7 skor di bawah ambang |
 | `shera audit --policy=P` | Ledger gate | 0 pass, 8 fail |
 | `shera sgr <file>` | Cetak SGR JSON | 0 |

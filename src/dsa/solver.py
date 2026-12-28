@@ -17,11 +17,12 @@ class VerificationReport:
     essence: str | None = None
     solver: str | None = None
     elapsed_ms: int = 0
+    timeout_ms: int | None = None
     def to_dict(self):
         return {"verdict":self.verdict,"act":self.act,"realm":self.realm,"tier":self.tier,
                 "obligation":self.obligation,"counter_example":self.counter_example,
                 "explanation":self.explanation,"suggestion":self.suggestion,
-                "essence":self.essence,"solver":self.solver,"elapsed_ms":self.elapsed_ms}
+                "essence":self.essence,"solver":self.solver,"elapsed_ms":self.elapsed_ms,"timeout_ms":self.timeout_ms}
 
 class SolverUnavailable(RuntimeError): pass
 class UnsupportedFragment(RuntimeError): pass
@@ -70,7 +71,22 @@ class Z3Ctypes:
         self.solver_model=bind("Z3_solver_get_model",[P,P])
         self.model_str=bind("Z3_model_to_string",[P,P],ctypes.c_char_p)
         self.version=bind("Z3_get_full_version",[],ctypes.c_char_p)
+        self.mk_params=bind("Z3_mk_params",[P])
+        self.params_inc_ref=bind("Z3_params_inc_ref",[P,P],None)
+        self.params_dec_ref=bind("Z3_params_dec_ref",[P,P],None)
+        self.params_set_uint=bind("Z3_params_set_uint",[P,P,P,U],None)
+        self.solver_set_params=bind("Z3_solver_set_params",[P,P,P],None)
         self.del_ctx=bind("Z3_del_context",[P],None)
+
+    def set_timeout(self, ctx, solver, timeout_ms):
+        params=self.mk_params(ctx)
+        self.params_inc_ref(ctx,params)
+        try:
+            key=self.mk_symbol(ctx,b"timeout")
+            self.params_set_uint(ctx,params,key,timeout_ms)
+            self.solver_set_params(ctx,solver,params)
+        finally:
+            self.params_dec_ref(ctx,params)
 
     def check(self, ctx, s, assumptions, negated_goal, variables):
         try:
@@ -101,8 +117,8 @@ class Z3Ctypes:
             pass
 
 class SMTEncoder:
-    def __init__(self,act:ActDecl,constants=None):
-        self.act=act; self.constants=constants or {}; self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
+    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000):
+        self.act=act; self.constants=constants or {}; self.timeout_ms=timeout_ms; self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
         self._init()
     def _init(self):
         P=self.backend.P; cfg=self.backend.cfg(); ctx=self.backend.ctxf(cfg); self.backend.del_cfg(cfg); self.ctx=ctx
@@ -228,6 +244,7 @@ class SMTEncoder:
             typed=[(p.name,"BV" if str(p.type).startswith("Int") and str(p.type)!="Int" else str(p.type),int(str(p.type)[3:]) if str(p.type).startswith("Int") and str(p.type)!="Int" else None) for p in self.act.params]
             solver=self.backend.mk_solver(self.ctx); self.backend.solver_inc(self.ctx,solver)
             try:
+                self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
                 safe,cx,version=self.backend.check(self.ctx,solver,safety_asks,is_zero,typed)
             finally:
                 self.backend.solver_dec(self.ctx,solver)
@@ -245,7 +262,9 @@ class SMTEncoder:
             typed=[(p.name,"BV" if str(p.type).startswith("Int") and str(p.type)!="Int" else str(p.type),int(str(p.type)[3:]) if str(p.type).startswith("Int") and str(p.type)!="Int" else None) for p in self.act.params]
             typed.append(("result","BV" if rt.startswith("Int") and rt!="Int" else rt,int(rt[3:]) if rt.startswith("Int") and rt!="Int" else None))
             solver=self.backend.mk_solver(self.ctx); self.backend.solver_inc(self.ctx,solver)
-            try: verdict,cx,version=self.backend.check(self.ctx,solver,assumptions,not_goal,typed)
+            try:
+                self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
+                verdict,cx,version=self.backend.check(self.ctx,solver,assumptions,not_goal,typed)
             finally: self.backend.solver_dec(self.ctx,solver)
             if verdict=="BREACH":
                 return VerificationReport("BREACH",self.act.name,realm,tier,str_expr(vow),cx,
@@ -289,6 +308,12 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
                     essence=essence,solver="checker-gate")
                 report.elapsed_ms=round((time.perf_counter()-start)*1000)
                 return report
+        if tier==1:
+            report=VerificationReport("NOT_RUN",act.name,program.realm,tier,
+                explanation="Tier 1 uses interpreter runtime pact guards; static DSA is not run",
+                essence=essence,solver="runtime-guard")
+            report.elapsed_ms=round((time.perf_counter()-start)*1000)
+            return report
         if act.foreign:
             report=VerificationReport("UNKNOWN",act.name,program.realm,tier,
                 explanation="foreign implementation is external; its pact cannot be proved from the Shera declaration body",
@@ -298,9 +323,11 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
         if essence is None:
             from src.cache.essence import essence_hash
             essence=essence_hash(act,{s.name:s for s in program.seals})
-        enc=SMTEncoder(act,{s.name:s.value for s in program.seals})
+        timeout_ms=5000 if tier==2 else 30000
+        enc=SMTEncoder(act,{s.name:s.value for s in program.seals},timeout_ms=timeout_ms)
         try: report=enc.verify(program.realm,tier,essence)
         finally: enc.close()
+        report.timeout_ms=timeout_ms
         if report.verdict=="PROVEN" and act.proof_bounds:
             report.verdict="UNKNOWN"
             report.explanation="pact terbukti pada fragmen DSA, tetapi proof bounds belum didukung; batas statis tidak diklaim"

@@ -1,13 +1,22 @@
 from __future__ import annotations
 from src.ast.nodes import *
 
+def serialize_guard_expr(expr):
+    """Preserve the complete contract expression as structured AST data."""
+    return {
+        "kind": expr.kind,
+        "value": expr.value,
+        "children": [serialize_guard_expr(child) for child in getattr(expr, "children", ())],
+    }
+
 def lower_act(act,tier,report=None):
-    verified=bool(report and report.get("verdict")=="PROVEN")
-    label={1:"unverified",2:"verified-partial",3:"verified"}[tier]
+    # Tier 3 cannot lower as verified until an independent certificate checker exists.
+    verified=bool(tier==2 and report and report.get("verdict")=="PROVEN")
+    label={1:"unverified",2:"verified-partial",3:"unknown"}[tier]
     guards=[]
     if tier==1 or not verified:
-        guards.extend([{"kind":"ask","expr":str(i)} for i,_ in enumerate(act.asks)])
-        guards.extend([{"kind":"vow","expr":str(i)} for i,_ in enumerate(act.vows)])
+        guards.extend([{"kind":"ask","expr":serialize_guard_expr(expr)} for expr in act.asks])
+        guards.extend([{"kind":"vow","expr":serialize_guard_expr(expr)} for expr in act.vows])
     return {"act":act.name,"tier":tier,"binary_label":label,"guards":guards,
             "runtime_monitored":[{"name":b.name,"label":"RUNTIME-MONITORED"} for b in act.budget_bounds],
             "proof_bounds":{"status":"ignored-and-recorded" if tier==1 else "requires-static-proof","items":[b.name for b in act.proof_bounds]}}

@@ -133,7 +133,7 @@ def cmd_build(args):
     Ledger().write(entries)
     out=Path(".shera/build"); out.mkdir(parents=True,exist_ok=True)
     (out/"manifest.json").write_text(json.dumps({"spec_version":"0.1.1","tier":args.tier,"builds":builds,"trust_ledger":".shera/ledger.json"},indent=2))
-    label={1:"unverified",2:"verified-partial",3:"verified"}[args.tier]
+    label={1:"unverified",2:"verified-partial",3:"unknown"}[args.tier]
     print(json.dumps({"status":"BUILT","tier":args.tier,"binary_label":label,"files":len(loaded),"acts":len(all_reports)},indent=2))
     return 0
 
@@ -146,8 +146,19 @@ def cmd_run(args):
     check_or_exit(p)
     try:
         argv=json.loads(args.args) if args.args else []
+        reports,_=verify_with_cache(p,args.tier)
+        if any(item["verdict"]=="BREACH" for item in reports):
+            print(json.dumps({"status":"BREACH","tier":args.tier,"reports":reports},ensure_ascii=False),file=sys.stderr)
+            return EXIT["breach"]
+        if args.tier==3 and any(item["verdict"]!="PROVEN" for item in reports):
+            print(json.dumps({"status":"UNKNOWN","tier":3,"reports":reports},ensure_ascii=False),file=sys.stderr)
+            return EXIT["unknown"]
+        # Interpreter execution always retains runtime pact guards, including
+        # when Tier 2 has proved a pact; guard removal belongs to code lowering.
         value=run_program(p,args.act,argv)
-        print(json.dumps({"result":value,"linked_realms":list(linked.order)},ensure_ascii=False)); return 0
+        print(json.dumps({"result":value,"tier":args.tier,"verification":reports,
+                          "runtime_guards":"ACTIVE","linked_realms":list(linked.order)},ensure_ascii=False))
+        return 0
     except (RuntimeGuardError,ValueError,IndexError,KeyError,ZeroDivisionError) as e:
         print(f"runtime guard: {e}",file=sys.stderr); return EXIT["runtime"]
 
@@ -199,7 +210,7 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.set_defaults(func=cmd_run)
+    s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development"),default="production"); s.set_defaults(func=cmd_audit)
     s=subs.add_parser("sgr"); s.add_argument("file"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--output",action="store_true"); s.set_defaults(func=cmd_sgr)

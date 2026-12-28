@@ -20,6 +20,13 @@
 - Preserved general-purpose realm linking and the explicit host-capability boundary because they are language/runtime mechanisms, not task-manager features.
 - Restored the specification's growth path away from a web-app acceptance target. The long-term OS/kernel objective is a design goal; no OS implementation or bootable artifact is claimed.
 
+## 2026-12-29 — make tier selection affect interpreter execution and lowering
+
+- Added `shera run --tier=1|2|3`: Tier 1 executes with runtime pact guards; Tier 2 runs supported Z3 checks before execution and blocks BREACH; Tier 3 fails closed unless proof obligations are certified.
+- Added per-tier solver budgets (Tier 2: 5 seconds; Tier 3: 30 seconds). A longer timeout is only a search budget, never an exhaustive proof or certificate.
+- Lowering guard entries now contain the actual ask/vow expressions. Only Tier 2 `PROVEN` obligations may omit guards; Tier 3 cannot be labeled verified without an independent certificate checker.
+- Added tier behavior tests for positive and negative controls, runtime guard replay, CLI output/exit codes, and lowering behavior.
+
 # Changelog — Shera Specification
 
 ## 2026-12-28 — canonical specification reference integrity

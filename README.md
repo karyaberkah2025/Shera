@@ -21,7 +21,8 @@ shera parse examples/hello.sx
 shera check examples/hello.sx
 shera verify --tier=2 examples/max.sx
 shera build --tier=2
-shera run examples/hello.sx
+shera run --tier=1 examples/hello.sx
+shera run --tier=2 examples/hello.sx
 shera run examples/shape_match.sx
 shera mutate --suggest
 shera audit --policy=production
@@ -29,7 +30,7 @@ shera sgr examples/max.sx
 shera bench
 ```
 
-Tier labels are explicit: Tier 1 artifacts are `unverified` and retain runtime guards; Tier 2 artifacts are `verified-partial`; Tier 3 proof certificates are not yet implemented, so the current toolchain fails closed as `UNKNOWN` instead of claiming `verified`. `UNKNOWN` is never treated as `PROVEN`. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
+Tier is a compiler/toolchain policy, not a chatbot mode. `shera run --tier=1` executes under interpreter pact guards; `--tier=2` runs the supported Z3 DSA fragment first and blocks a proven counterexample while retaining runtime guards for unsupported `UNKNOWN` obligations; `--tier=3` uses a longer solver budget but fails closed as `UNKNOWN` for obligations lacking an independently checked proof certificate. Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`. `UNKNOWN` is never treated as `PROVEN`. The current build output is a lowering manifest, not a native executable. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
 
 ## Benchmarks and evidence
 
