@@ -551,8 +551,8 @@ class Checker:
                 return "Bool"
             if op in ("==","!=","<","<=",">",">="):
                 if a=="Text" and b=="Text": return "Bool"
-                if e.children[0].kind=="number" and b in ("Int","Int8","Int16","Int32","Int64"): a=b
-                if e.children[1].kind=="number" and a in ("Int","Int8","Int16","Int32","Int64"): b=a
+                if integer_literal(e.children[0]) and b in ("Int","Int8","Int16","Int32","Int64"): a=b
+                if integer_literal(e.children[1]) and a in ("Int","Int8","Int16","Int32","Int64"): b=a
                 if a and b and not compatible(a,b) and not compatible(b,a): self.error(f"comparison type mismatch: {a} and {b}")
                 return "Bool"
             if a and b and a!=b: self.error(f"arithmetic type mismatch: {a} and {b}")

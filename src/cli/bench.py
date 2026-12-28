@@ -32,9 +32,9 @@ def m2_v2_metric(root=ROOT):
         "scorer":None,
         "task_set_sha256":None,
         "reason":(
-            "The canonical Qwen ten-task pack and fixed-body pact-only scorer are implemented; no eligible official " +
+            "The canonical Qwen ten-task fixed-body pact-only pack is active, but no eligible official " +
             "submission bundle from at least three independent model sources is archived. "
-            "The four-task full-act protocol and 20-response full-act collection (plus the separate 15-response pact-only collection) remain diagnostics."
+            "The former 20-response full-act intake was removed by owner instruction; the separate 15-response pact-only collection remains diagnostic."
         ),
     }
     if legacy_bundle.exists():
@@ -97,35 +97,14 @@ def run_benchmarks():
     m1score=killed/(killed+gap) if killed+gap else None
     out["metrics"]["M1"]={"status":"MEASURED" if m1score is not None else "NO_DATA","score":m1score,"killed":killed,"survived_spec_gap":gap,"target":0.8,"gate":"PASS" if m1score is not None and m1score>=0.8 else "FAIL","suite":"strong golden contracts; weak pact examples are measured separately in mutation tests"}
     if out["metrics"]["M1"]["gate"]!="PASS": out["gate_status"]="FAIL"
-    # Official M2 is the agreed 10-task fixed-body, pact-only protocol.
-    # The four-task full-act collection and the earlier 15 pact-only responses
-    # are separately scored diagnostics and never promoted into the official gate.
+    # Official M2 is the Qwen ten-task fixed-body, pact-only protocol.
+    # The superseded 20-response full-act intake was removed at owner direction.
+    # The separate 15-response pact-only collection remains a historical diagnostic.
     m2=m2_v2_metric()
     out["metrics"]["M2"]=m2
-    from bench.sheraBench.evaluate_grammar_informed_owner_intake_v1 import build_report as build_owner_full_act_report
-    owner_intake_path=ROOT/"bench"/"sheraBench"/"owner_grammar_informed_intake_v1.json"
-    owner_intake=json.loads(owner_intake_path.read_text(encoding="utf-8"))
-    owner_report,_=build_owner_full_act_report(owner_intake)
-    owner_summary=owner_report["grammar_informed"]["summary"]
     from bench.sheraBench.custom_m2.evaluate import run as run_pact_only_diagnostic
     pact_only_report=run_pact_only_diagnostic()
     out["diagnostics"]={
-        "owner_full_act_four_task":{
-            "status":"DIAGNOSTIC_ONLY",
-            "correct":owner_summary["fully_correct"],
-            "total":owner_summary["total"],
-            "rate":owner_summary["rate"],
-            "parse_pass":owner_summary["parse_pass"],
-            "typecheck_pass":owner_summary["typecheck_pass"],
-            "required_contracts_pass":owner_summary["contracts_pass"],
-            "dsa_proven":owner_summary["dsa_proven"],
-            "model_results":[
-                {"provider":item["provider"],"model":item["model"],
-                 "model_version":item["model_version"],"correct":item["correct"],
-                 "total":item["total"],"rate":item["rate"]}
-                for item in owner_report["grammar_informed"]["models"]
-            ],
-        },
         "owner_pact_only_three_task":{
             "status":pact_only_report["evidence_status"],
             "correct":sum(item["correct"] for item in pact_only_report["models"]),
@@ -296,7 +275,7 @@ def run_benchmarks():
         "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; diagnostic evidence for G2"},
         "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; diagnostic evidence for G3"},
         "G4":{"status":g4,"reason":(
-            "official 10-task body-locked pact-only M2 has not been collected; four-task full-act and 15-response pact-only datasets remain diagnostic"
+            "official 10-task body-locked pact-only M2 has not been collected; the separate 15-response pact-only dataset remains diagnostic"
             if out["metrics"]["M2"].get("status")=="NOT_RUN" else
             out["metrics"]["M2"].get("reason")
             if out["metrics"]["M2"].get("status")=="INVALID_EVIDENCE" else
@@ -318,7 +297,7 @@ def run_benchmarks():
         "G1 is evaluated against the canonical v0.1.1 grammar and executable bond/assignment/bounds fixtures.",
         "G2/G3 metrics remain diagnostic and do not substitute for independent product evidence.",
         "Official M2 remains NOT_RUN until the 10-task fixed-body pact-only protocol is implemented and collected.",
-        "The 20-response four-task full-act set and 15-response three-task pact-only set are separately scored diagnostics; neither is official M2.",
+        "The superseded 20-response full-act intake has been removed; the separate 15-response pact-only set remains diagnostic and is not official M2.",
         "G4 means M2 has been measured; comparator superiority is a separate outcome and release blocker.",
         "M3 reparses controlled 200-act Shera source edits; this is not a production repository workload benchmark."
     ]

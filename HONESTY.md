@@ -10,23 +10,21 @@ The repository previously promoted the 20-response full-act collection to offici
 
 The evidence is now separated explicitly:
 
-1. **20-response full-act diagnostic:** five owner-reported model families × four tasks (max, exact_div, increment, clamp). The raw strings remain in `bench/sheraBench/owner_grammar_informed_intake_v1.json`. Its measured results are 20/20 parse, 20/20 type-check, 9/20 complete required contracts, 19/20 DSA PROVEN, and 9/20 fully correct (45%). These are diagnostic results only—not official M2.
+1. **Former 20-response full-act diagnostic (superseded and deleted):** five owner-reported model families × four tasks (max, exact_div, increment, clamp). At the time it was evaluated, it measured 20/20 parse, 20/20 type-check, 9/20 complete required contracts, 19/20 DSA PROVEN, and 9/20 fully correct (45%). The owner later directed that the raw 20-answer intake be removed and replaced by Qwen's canonical ten-task fixed-body pack. The raw JSON, evaluator and intake test are deleted; these numbers are historical audit results only.
 2. **15-response pact-only diagnostic:** five model families × three tasks (diskon, max2, inc8_safe). The original raw answers, fixed act bodies, evaluator and tests have been restored under `bench/sheraBench/custom_m2/` from historical commit `d85657b063a4d337bf260431cf985d99b0d3f80`. The source strings are preserved verbatim. The original archive has null model versions and timestamps because those were not supplied with that collection; no metadata was fabricated.
 3. **Official M2 target:** the previously agreed 10-task, fixed-body, pact-only protocol. Each model must supply only its pact; the harness owns the immutable body and task/domain. Qualification requires a PROVEN result and Contract Mutation Score ≥ 0.8; the trivial `vow true` trap must score 0; the weak `inc8_safe` pact must BREACH at x=127. The 10-task pack's previously agreed task identifiers are now recovered from prior project context: `max2`, `min2`, `absx`, `clamp10`, `inc8_safe`, `diskon`, `fee`, `signx`, `pick100`, and `add8_safe`. The agreed qualification rule is DSA `PROVEN` plus Contract Mutation Score ≥ 0.8; the `max2` `vow true` trap must score 0; weak `inc8_safe` must BREACH at x=127. A prior assistant conversation summary explicitly records that the complete original ten-task JSON artifact was supplied in the 26 December conversation, including signatures, fixed bodies, domains, boundary vectors, strong/weak pact goldens, mutation classes/configuration, tau=0.8, and calibration rules. The literal artifact itself has not been recovered into the current accessible conversation context, Library files, or repository. This is an assistant preservation/retrieval failure; it is not evidence that the owner never supplied the design. The exact body bytes and hashes must be recovered from that original artifact before official scoring. Do not fabricate replacements or claim the source was never provided. Consequently official M2 is **NOT_RUN**, G4 is **INCOMPLETE**, and release remains **BLOCKED**.
 
-The M2 gate implementation was corrected so neither diagnostic collection can be promoted into official M2. The older four-task full-act `evaluation_bundle_v2.json` is rejected for that purpose. The 20-response evaluator still runs and reports its diagnostic results; the restored 15-response evaluator remains a separate diagnostic.
+The M2 gate implementation was corrected so the 15-response diagnostic cannot be promoted into official M2. The superseded four-task full-act intake, evaluator and intake test have now been removed at the owner's explicit direction. The official ten-task Qwen pack is canonical; the 15-response evaluator remains a separate historical diagnostic.
 
 ### Timestamp and model-label provenance
 
-The 20-response collection schedule is owner-attested in the GPT conversation: Asia/Jakarta, first response 26 December 2026 at 23:00 WIB, then one response every five minutes in the preserved provider/task order, ending 27 December 2026 at 00:35 WIB. This was not a confirmation made to Qwen and must never be attributed to Qwen. It is an owner-attested reconstruction, not provider telemetry or independent session evidence.
-
-The five model/version labels in the 20-response archive are owner-reported and not independently authenticated by provider telemetry. Keep them as supplied labels, but do not present them as independently verified product/version facts. The 15-response historical collection has separate, incomplete metadata and must retain its null values.
+Historical provenance note: the deleted 20-response intake had an owner-attested schedule (Asia/Jakarta, first response 26 December 2026 at 23:00 WIB, then five-minute intervals through 00:35 WIB) and owner-reported model/version labels. These were not provider telemetry or independently authenticated metadata. The raw response file has been deleted under the owner's later instruction. The separate 15-response archive retains its incomplete metadata and null values.
 
 ### Qwen architecture audit findings and corrections
 
 - **D-1 — protocol/body-lock drift:** confirmed. The active four-task full-act path lacked fixed body hashes and mutation-qualified scoring. It is now classified as diagnostic, not official M2. The 10-task official protocol still requires exact task definitions and body hashes; these are not fabricated.
-- **D-2 — dataset mismatch:** confirmed and corrected in repository classification. The 20 full-act responses and 15 pact-only responses are separate immutable diagnostic datasets. Neither is substituted for the other.
-- **D-3 — provenance:** model/version labels remain owner-reported/unverified; the 20-response schedule is owner-attested. The older 15-response set retains null metadata.
+- **D-2 — dataset mismatch:** confirmed. The 20 full-act intake was not equivalent to Qwen's official protocol and has now been deleted at the owner's direction. The 15 pact-only responses remain a separate historical diagnostic; Qwen's ten-task fixed-body pact-only specification is the active official task set.
+- **D-3 — provenance:** the deleted 20-response archive's model/version labels and schedule were owner-reported/owner-attested, not independently authenticated. The older 15-response set retains null metadata.
 - **D-4 — G1 parser controls:** `g1_bond_decl.sx` and malformed `g1_neg_syntax.sx` are present; `tools/accept_v011.sh` checks positive bond parsing/checking, assignment runtime value 10, and parser rejection. Unified acceptance passed in Runner #211, #212, and #213.
 - **D-5 — acceptance pack/calibration:** `tools/accept_v011.sh` executes the full suite, Python compilation, positive/negative G1 checks, assignment output, strong-contract mutation threshold, trivial-`vow true` trap, and Int8 overflow counterexample. CI invokes this script in its single job; the script passed in Runner #211, #212, and #213. The official 10-task calibration protocol remains incomplete until its canonical task/body set is restored.
 - **D-6 — comparator identity:** no comparator without a verified project identity and reproducible toolchain may enter the comparison set. The unverified “Blood” label has been removed from active README comparator language; no benchmark may use it without a pinned, independently verified identity.
@@ -36,10 +34,10 @@ The five model/version labels in the 20-response archive are owner-reported and 
 
 | Collection | Parse | Type check | Complete contracts | DSA PROVEN | Fully correct |
 |---|---:|---:|---:|---:|---:|
-| 20 full-act responses | 20/20 | 20/20 | 9/20 | 19/20 | 9/20 (45%) |
+| Former 20 full-act responses (raw dataset deleted) | 20/20 | 20/20 | 9/20 | 19/20 | 9/20 (45%) |
 | 15 pact-only responses | Evaluated separately by restored historical harness; see its report | — | — | — | Grok 0/3; DeepSeek 1/3; Qwen 0/3; Claude 2/3; Gemini 2/3 |
 
-The 20-response results are not deleted or hidden by this correction. They remain useful diagnostic evidence. The 15-response collection is restored from Git history and remains distinct. Neither closes official M2.
+The owner subsequently instructed deletion of the 20-response raw answers and replacement of the active benchmark set with Qwen's ten-task pack. The table above is retained only as a historical audit of results measured before deletion; no 20-answer raw intake remains active in the repository. The 15-response collection remains distinct and neither diagnostic closes official M2.
 
 ### Current gates
 
@@ -50,7 +48,7 @@ The 20-response results are not deleted or hidden by this correction. They remai
 | G3 | Previous baseline PASS | M3 and trust diagnostics remain fixture/corpus-scoped |
 | M1 | 86.67% on prior golden mutation suite | PASS on that suite only |
 | Official M2 | **NOT_RUN** | 10-task fixed-body pact-only protocol is not yet fully restored/implemented/collected |
-| M2 diagnostic 20 | **MEASURED: 9/20 fully correct** | Four-task full-act diagnostic only |
+| Former M2 diagnostic 20 | **HISTORICAL: 9/20 fully correct** | Raw response dataset deleted at owner direction; not active evidence |
 | M2 diagnostic 15 | **MEASURED: see custom_m2 evaluator** | Three-task pact-only diagnostic only |
 | G4 | **INCOMPLETE** | Official M2 not yet measured |
 | Release | **BLOCKED** | Official M2 remains incomplete |
@@ -292,7 +290,7 @@ The owner has now re-supplied the complete original artifact verbatim from `SHER
 - Canonical official task pack restored at `bench/sheraBench/tasks.json`: ten tasks `max2`, `min2`, `absx`, `clamp10`, `inc8_safe`, `diskon`, `fee`, `signx`, `pick100`, `add8_safe`.
 - The original task JSON retains `suite_version=0.1`, `tau=0.8`, the five specified mutant classes, bounded equivalence labeling, all exact fixed bodies/domains/golden weak+strong pacts, the Int8 trap note, and the `max2 vow true` trap. No body hashes or precomputed prompt hashes were inserted into the source artifact.
 - Derived-only manifest: `bench/sheraBench/official_m2/manifest.json`. It documents canonical task-set SHA-256 `d1f8ab9f334708af8a6283699bd4a7b069a756dbcd535461a0c1eeaf39f66f17`, per-body SHA3-256 values, and the provenance that these are harness-derived.
-- The former four-task full-act diagnostic task file was preserved separately as `bench/sheraBench/tasks-v1-diagnostic.json`; the legacy `score.py` and its v2 regression test now read that separate diagnostic file. The existing v2 diagnostic continues to use its own `tasks-v2.json`. The 20-response and 15-response raw collections were not overwritten.
+- The former four-task full-act diagnostic task file was preserved separately as `bench/sheraBench/tasks-v1-diagnostic.json`; the legacy `score.py` and its v2 regression test now read that separate diagnostic file. The existing v2 diagnostic continues to use its own `tasks-v2.json`. At the time of the Qwen pack restoration, the 20-response and 15-response raw collections had not been overwritten. The owner later explicitly directed deletion of the 20-response raw intake; that later instruction supersedes this earlier state. The 15-response historical diagnostic remains separate.
 - Added `tests/test_official_m2_pack.py` and wired it into `tools/accept_v011.sh`. These tests check the exact ten-task inventory, canonical task hash, all fixed-body hashes, domain sentinels, explicit trap, and the DSA Int8 ask-skip behavior: strong `inc8_safe` proves under `ask x < 127`; weak `inc8_safe` breaches with counterexample `x=127`.
 
 **Important incomplete work:** this restoration and its acceptance tests do not yet constitute a completed official M2 scorer or official model evidence. The current DSA encoder supports a direct-return expression fragment and does not model the flow bodies used by most official tasks; those tasks must fail closed as UNKNOWN until the verifier/evaluator supports their semantics. The five official mutation classes must also be implemented and tested against the bounded task domains, including ask-skip handling, before golden calibration can be claimed. No owner/model pact-only submissions against this canonical ten-task pack are currently archived. Official M2 therefore remains **NOT_RUN**, G4 remains **INCOMPLETE**, and release remains **BLOCKED**. Do not claim all ten golden strong scores, the max2 trap score, or task qualification have been independently reproduced by the repository harness until the official scorer actually runs them.
@@ -346,3 +344,12 @@ Added \`bench/sheraBench/official_m2.py\` as a separate official evaluator. It c
 The acceptance suite exercises the ten strong golden pacts, task-domain expansion, body-lock tampering, pact-only response shape, max2 \`vow true\` trap, and weak Int8 overflow counterexample x=127. The calibration report exposes each required gate independently. A failed calibration is not converted into PASS.
 
 This is implementation and calibration infrastructure, not independent model evidence. Official M2 remains \`NOT_RUN\` until at least three independent sources submit all ten pact-only answers with archived raw responses and provenance. Qwen's previously supplied per-task calibration scores remain owner-reported targets until the checked-in harness reproduces them exactly.
+
+
+## Owner-directed removal of the 20-response intake — 28 December 2026
+
+The owner explicitly instructed removal of the old 20 answers and replacement of the active M2 task set with what Qwen supplied. Qwen supplied a **10-task fixed-body, pact-only specification**, not a replacement batch of 20 model answers. The canonical specification is \`bench/sheraBench/tasks.json\`: \`max2\`, \`min2\`, \`absx\`, \`clamp10\`, \`inc8_safe\`, \`diskon\`, \`fee\`, \`signx\`, \`pick100\`, and \`add8_safe\`.
+
+Accordingly, the raw four-task full-act file \`bench/sheraBench/owner_grammar_informed_intake_v1.json\`, its owner-intake evaluator, and its owner-intake acceptance test are removed. The aggregate benchmark no longer reads or reports those 20 answers. The old measured 9/20 figure remains above only as historical accountability; the raw answers are no longer an active dataset. The separate 15-response pact-only diagnostic was not included in the deletion instruction and remains separate.
+
+This does not fabricate 20 Qwen answers. Qwen supplied the official task design and golden pact controls; actual official model evidence still requires independent submissions against all ten fixed tasks. Official M2 remains NOT_RUN until scorer calibration succeeds and qualifying submissions are archived.

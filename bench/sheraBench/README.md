@@ -33,12 +33,11 @@ Tier labels are explicit: Tier 1 artifacts are `unverified`; Tier 2 artifacts ar
 
 ## Benchmarks and evidence
 
-M1–M5 definitions and targets are in the canonical specification. Three separate evidence tracks must not be conflated:
-- The 20-response five-model × four-task full-act collection is a grammar-informed diagnostic.
-- The earlier 15-response five-model × three-task pact-only collection (custom_m2/) is a separate diagnostic.
-- Official M2 is the agreed 10-task fixed-body, pact-only protocol with mutation-qualified scoring and calibration gates. That protocol is not yet implemented as an eligible end-to-end suite, so official M2 is NOT_RUN and G4 remains INCOMPLETE.
+M1–M5 definitions and targets are in the canonical specification. The active evidence tracks are:
+- Official M2 is the Qwen-designed 10-task fixed-body, pact-only protocol in `tasks.json`, with mutation-qualified scoring and calibration gates. It remains NOT_RUN until the official scorer passes calibration and eligible independent model submissions are archived.
+- The earlier 15-response five-model × three-task pact-only collection (`custom_m2/`) is retained as a separate historical diagnostic only; it is not official M2.
 
-The 20-response diagnostic preserves the owner-attested schedule beginning 26 December 2026 at 23:00 WIB, with five-minute intervals. Model/version labels are owner-reported, not independently authenticated. The old 15-response archive preserves raw answers and explicitly marks unavailable version/timestamp metadata as null.
+The superseded 20-response full-act intake was removed from the active repository at the owner's direction. Its historical measurements remain documented in `HONESTY.md` as past diagnostic results, not current evidence or an active dataset. The 15-response archive preserves raw answers and explicitly marks unavailable version/timestamp metadata as null.
 
 Comparative runtime/build performance is a separate benchmark track. The planned comparison set includes Rust, JavaScript, Python, Go, Rattle, and other identified languages. “Blood” remains an unverified candidate label until its exact project identity and toolchain are pinned. Each run must pin workload, versions, optimization settings, hardware, warm-up, repetition count, correctness checks, memory/allocation, binary size, and execution mode.
 

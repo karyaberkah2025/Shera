@@ -49,18 +49,21 @@ class ActiveM2ProtocolStatusTests(unittest.TestCase):
         self.assertEqual(result["required_tasks"], 10)
         self.assertIn("superseded four-task full-act protocol", result["reason"])
 
-    def test_twenty_full_act_responses_remain_diagnostic_not_official_m2(self):
+    def test_superseded_twenty_response_intake_is_removed_and_qwen_pack_is_canonical(self):
         repository_root = Path(__file__).resolve().parents[1]
-        intake_source = repository_root / "bench" / "sheraBench" / "owner_grammar_informed_intake_v1.json"
+        old_intake = repository_root / "bench" / "sheraBench" / "owner_grammar_informed_intake_v1.json"
+        self.assertFalse(old_intake.exists(), "superseded 20-response raw intake must be removed")
+        qwen_pack = json.loads((repository_root / "bench" / "sheraBench" / "tasks.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            [task["id"] for task in qwen_pack["tasks"]],
+            ["max2", "min2", "absx", "clamp10", "inc8_safe", "diskon", "fee", "signx", "pick100", "add8_safe"],
+        )
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            intake_path = root / "bench" / "sheraBench" / "owner_grammar_informed_intake_v1.json"
-            intake_path.parent.mkdir(parents=True)
-            intake_path.write_text(intake_source.read_text(encoding="utf-8"), encoding="utf-8")
-            result = m2_v2_metric(root)
+            result = m2_v2_metric(Path(directory))
         self.assertEqual(result["status"], "NOT_RUN")
         self.assertEqual(result["required_tasks"], 10)
-        self.assertIn("20-response full-act collection", result["reason"])
+        self.assertIn("Qwen ten-task", result["reason"])
+        self.assertNotIn("20-response full-act collection", result["reason"])
 
     def test_even_valid_legacy_v2_bundle_is_not_official_ten_task_m2(self):
         with tempfile.TemporaryDirectory() as directory:

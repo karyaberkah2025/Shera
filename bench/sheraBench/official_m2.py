@@ -257,12 +257,19 @@ def calibrate():
     checks = {
         "strong_dsa_proven":all(x["strong"]["verdict"] == "PROVEN" for x in rows),
         "strong_mutation_at_least_tau":all(
-            x["strong"]["mutation"]["score"] is not None
+            x["strong"].get("mutation") is not None
+            and x["strong"]["mutation"].get("score") is not None
             and x["strong"]["mutation"]["score"] >= pack["tau"]
             and x["strong"]["mutation"]["untestable"] == 0 for x in rows),
-        "max2_vow_true_zero":trap["mutation"]["score"] == 0.0,
-        "weak_inc8_breach_x127":weak_inc8["verdict"] == "BREACH"
-            and weak_inc8["dsa"]["counter_example"].get("x") == 127,
+        "max2_vow_true_zero":(
+            trap.get("mutation") is not None and trap["mutation"].get("score") == 0.0
+        ),
+        "weak_inc8_breach_x127":(
+            weak_inc8["verdict"] == "BREACH"
+            and isinstance(weak_inc8.get("dsa"), dict)
+            and isinstance(weak_inc8["dsa"].get("counter_example"), dict)
+            and weak_inc8["dsa"]["counter_example"].get("x") == 127
+        ),
     }
     return {"status":"PASS" if all(checks.values()) else "FAIL", "task_set_sha256":digest,
             "tau":pack["tau"], "checks":checks, "tasks":rows, "trap_trivial":trap}
