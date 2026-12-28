@@ -391,3 +391,18 @@ Corrective engineering on main:
 The owner independently reported a bounded/ask-skip calculation from the same raw files: anthropic 10/10 vs 8/10; xAI 0/10 vs 10/10; DeepSeek 10/10 vs 9/10; Google 10/10 vs 8/10; Alibaba 8/10 vs 10/10; aggregate Shera 38/50 (0.76) vs baseline 45/50 (0.90), gate FAIL. This is explicitly an owner-reported independent calculation, not a result emitted by the repository Z3 scorer. The repository's official paired totals and per-task table must be taken from the newly isolated scorer output and recorded separately; no score is inferred from the owner's calculation.
 
 The measured experiment is not a victory claim. The owner-reported direction is Shera below the controlled Dafny-like syntax baseline. The correct interpretation is limited to this five-family sample and this common Shera evaluation pipeline; it is not a comparison against the Dafny toolchain.
+
+
+## Official paired M2 measurement — 28 December 2026
+
+The ten archived raw files under `bench/m2/official/raw/<provider>/{shera,baseline}.txt` are the owner-supplied verbatim inputs. They were not normalized or edited. Each contains ten task sections. Their archive commit sequence ends at `e10db804d23d62fd3129e37a43ea78643b6da81a`.
+
+The official repository scorer measured **Shera 40/50 (80%)** and the controlled Dafny-like syntax baseline **48/50 (96%)**. Product comparison gate: **FAIL**. Release remains **BLOCKED**. This is not a Dafny toolchain comparison: both arms use the Shera parser, typechecker, DSA and mutation scorer.
+
+Repository scorer provider totals: Anthropic 10/10 vs 10/10; Google 10/10 vs 10/10; DeepSeek 10/10 vs 10/10; xAI 0/10 vs 10/10; Alibaba 10/10 vs 8/10. xAI Shera fails parsing on the `~` annotation in `ask`. Alibaba baseline `inc8_safe` and `add8_safe` pass parse/typecheck but are UNKNOWN/unqualified because the isolated Z3 scorer process exits on an Int/BitVec8 sort mismatch. These are not counted as successes.
+
+The owner separately reported an independent bounded/ask-skip calculation of Shera 38/50 (76%) vs baseline 45/50 (90%). This is recorded as an independent cross-check, not substituted for the repository scorer result. Both measurements produce FAIL.
+
+CI validation and product qualification are separate: Runner #262 completed SUCCESS while printing `M2 comparison FAIL: Shera 40/50 (80.0%) vs baseline 48/50 (96.0%)`; it uploaded `shera-benchmark-report`, `shera-official-m2-paired-evidence`, and the separate 15-response diagnostic artifact. CI GREEN does not change the M2 product verdict or unblock release.
+
+**Correction to the audit trail:** an earlier manually assembled `paired-table.md` and `evaluation.json` included inferred per-task counts that were not verified against scorer output. Those inferred per-task counts have been removed. No per-task table is claimed until copied directly from the exact Runner artifact. The raw inputs remain unchanged.
