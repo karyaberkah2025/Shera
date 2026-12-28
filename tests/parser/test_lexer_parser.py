@@ -13,6 +13,10 @@ class LexerParserTests(unittest.TestCase):
         p=parse((ROOT/'examples/hello.sx').read_text())
         self.assertEqual(p.realm,'examples.hello')
         self.assertEqual(p.acts[0].name,'main')
+
+    def test_g1_negative_syntax_fixture_is_rejected_by_parser(self):
+        with self.assertRaises(ParseError):
+            parse((ROOT/'tests/golden/g1_neg_syntax.sx').read_text(encoding="utf-8"))
     def test_parse_record_shape_seal_and_bring(self):
         src='''realm money.pricing
 bring std.result
