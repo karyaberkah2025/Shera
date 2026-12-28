@@ -1,5 +1,47 @@
 # HONESTY
 
+## Current verified state — 28 December 2026
+
+Basis: GitHub Actions [run #126](https://github.com/karyaberkah2025/Shera/actions/runs/52243263684), commit `37f2a38e13ceb4bc6c602468bc36431f50482c01`, completed with **SUCCESS**. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
+
+| Area | Latest evidence | Status / boundary |
+|---|---|---|
+| Canonical specification | `spec/SHERA-SPEC-v0.1.1.md`; EBNF excerpt matches `grammar/shera.ebnf` | v0.1.1 is the only active specification |
+| G1 | v0.1.1 grammar and executable acceptance fixtures | **PASS** |
+| G2 | DSA positive/negative/UNKNOWN and fail-closed acceptance | **PASS** |
+| G3 | Runner #52 acceptance; current source-edit/cache and trust diagnostics also pass | **PASS on recorded acceptance; diagnostics remain fixture-scoped** |
+| M1 | 13 killed, 2 survived-spec-gap; 86.67% against 80% target | **PASS on golden mutation suite** |
+| M2 official | Active protocol `sherabench-m2-v2`; no eligible evidence bundle and same-task comparator | **NOT_RUN** |
+| M3 | 1% rework for 2/200 changed acts; 3% for 6/200 | **PASS on controlled 200-act source-edit fixtures** |
+| M4 | 4/4 planted bugs caught | **PASS on four representative fixtures** |
+| M5 | 30 source files; 15 expected trust events, 15 ledger entries; zero skipped files and zero mismatches | **PASS on scanned corpus** |
+| G4 / release | M2 v2 still requires provenance-complete submissions and an evidence-backed same-task-set baseline | **G4 INCOMPLETE; release BLOCKED** |
+
+### SheraBench owner-submitted grammar-informed diagnostic
+
+The 20 code-only responses (five owner-reported model/version labels × four tasks) were run through the actual parser, type checker, required-contract rubric, and Tier-2 DSA. Raw strings were preserved unchanged.
+
+| Stage | Result |
+|---|---:|
+| Parse | 20/20 |
+| Type check | 20/20 |
+| Required contracts | 9/20 |
+| DSA PROVEN | 19/20 |
+| Fully correct | **9/20 (45%)** |
+
+Per-model fully-correct diagnostic: Grok 4.5 **2/4**; DeepSeek V4 **1/4**; Qwen 4 **2/4**; Claude Sonnet 5.4 **2/4**; Gemini 4 Hydrogen Free **2/4**. The frozen zero-shot condition remains 0/20 parse and 0/20 fully correct; this is a diagnostic comparison, not a causal prompt-effect estimate, because separate fresh-session provenance was not supplied.
+
+**Provenance limits:** five submission timestamps, five external raw-response URIs, 20 task session IDs, and 20 task collection timestamps are missing. Canonical prompt hashes were checked against the generated packet but were not independently observed in the original model sessions. Model/version labels are owner-reported, not authenticated. Session-level independence is therefore unverified. The intake is a technical diagnostic, not an official M2 v2 evidence bundle; official M2 remains **NOT_RUN**.
+
+The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexample `a=-1, b=-2, result=0` for its submitted postcondition `a % b == 0`; the original response is retained unchanged. The corrected precondition form is an engineering control only, not a replacement model submission.
+
+### Current specification limits
+
+The v0.1.1 grammar still has no visibility/export declaration, so public/private act status and export-based `touch` enforcement are not implementable as written. The implemented solver is Z3 4.x via C API; CVC5 fallback, the internal verifier, and Tier-3 independent proof-certificate checking are not implemented. The `bond` checker covers the documented move/consume/leak/use-after-move subset; borrowing and complete runtime foreign-resource execution remain outside that subset.
+
+The dated records below are retained as engineering history. Where a historical snapshot conflicts with this current section, the current section and its cited Runner artifact are authoritative for the current state.
+
+
 ## Status pemilik visi (Bab 27; dipertahankan apa adanya)
 
 | Klaim | Status |
@@ -16,7 +58,7 @@
 | Shera ramah AI (LLM sukses lebih tinggi) | **HIPOTESIS**, uji M2 |
 | Backend secepat C | **BELUM**, v0.1 interpreter |
 
-## Status implementasi repo ini (26 Desember 2026)
+## Historical snapshot — status implementasi repo ini (26 Desember 2026; superseded by current state above)
 
 | Area | Status implementasi | Bukti lokal / batas |
 |---|---|---|
@@ -33,7 +75,7 @@
 | Bond | **IMPLEMENTED CHECKER SUBSET v0.1.1** | Linear checker rejects unconsumed bonds, duplicate transfer, use-after-move, aliases/copies, and incomplete boolean match paths. Transfer to foreign acts is an explicit ownership boundary. Runtime foreign execution and borrowing remain outside this subset. |
 | Assignment / mutable local | **IMPLEMENTED v0.1.1** | `assign_stmt` parsed; checker allows assignment only to `hold` locals with type compatibility; interpreter updates existing bindings and preserves outer loop-local state. |
 
-## Hasil benchmark repo (hasil `shera bench`, 26 Desember 2026)
+## Historical benchmark snapshot — hasil `shera bench` (26 Desember 2026; superseded by Runner #126)
 
 | Metrik | Hasil aktual | Interpretasi |
 |---|---:|---|

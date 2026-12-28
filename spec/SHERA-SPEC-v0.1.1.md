@@ -41,7 +41,7 @@ Shera adalah **bahasa pemrograman kontrak-semantik** untuk **kode kritis yang di
 | Tahap | Sasaran | Prasyarat |
 |---|---|---|
 | v0.1 | Core berjalan: parser → checker → DSA → interpreter + alat audit | Dokumen ini |
-| v0.2 | Kuantifier, generics, bond penuh, proof bounds lebih luas | Gate v0.1 hijau |
+| v0.2 | Kuantifier, generics, borrowing/peminjaman untuk bond, proof bounds lebih luas | Gate v0.1 hijau |
 | v0.3 | Backend LLVM → biner native; WASM untuk modul web | v0.2 stabil |
 | v0.4 | Logika game: zero-alloc loop, bebas data-race | v0.3 + stdlib |
 | v1.0 | Self-hosting bertahap; sistem/kernel | Horizon panjang, tanpa janji tanggal |
@@ -168,7 +168,8 @@ Rattle adalah bahasa **eksperimental / research preview**, bersintaks Rust, depe
 program        ::= realm_decl bring_decl* top_decl* ;
 realm_decl     ::= "realm" dotted_name ;
 bring_decl     ::= "bring" dotted_name [ "." "{" ident ("," ident)* "}" ] ;
-dotted_name    ::= ident ("." ident)* ;
+dotted_name    ::= ident ("." path_ident)* ;
+path_ident     ::= ident | "result" | "bond" ;
 
 top_decl       ::= form_decl | shape_decl | bond_decl | seal_decl | act_decl ;
 bond_decl      ::= "bond" ident "{" [ field ("," field)* [","] ] "}" ;
@@ -323,6 +324,8 @@ Aturan:
 2. `hold` mengikat nilai; inferensi tipe diizinkan, anotasi `~` opsional.
 3. Act **publik** (diekspor realm) **wajib** declares `touch`. Act privat: efek diinferensikan.
 4. Rekursi diizinkan; pada Tier 3 wajib ada batas langkah (`proof bounds { steps <= ... }`).
+
+**Batas v0.1.1:** EBNF belum menyediakan deklarasi visibility/export. Karena itu compiler v0.1.1 belum dapat membedakan act publik dan privat, menegakkan kewajiban `touch` berdasarkan status ekspor, atau mengklaim pemeriksaan efek publik lengkap. Aturan publik/privat pada bagian ini adalah desain yang belum dapat diekspresikan atau diverifikasi oleh sintaks v0.1.1; penyelesaiannya memerlukan revisi grammar dan acceptance test tersendiri.
 
 ---
 
@@ -531,7 +534,7 @@ Verifikasi bersifat **modular**: saat memverifikasi act A yang memanggil B, comp
 `UNKNOWN` **tidak boleh** diperlakukan sebagai `PROVEN`.
 
 ### 16.5 Backend solver
-Primary Z3; fallback CVC5; verifier internal ringan untuk fragmen sederhana (orde/linear). Tier 3 wajib menghasilkan **proof certificate** yang diperiksa checker independen (v0.1: sertifikat = jejak义务 + model; checker independen = v0.2).
+Backend aktual toolchain v0.1.1 adalah Z3 4.x melalui C API. CVC5 fallback dan verifier internal ringan untuk fragmen sederhana masih merupakan rancangan, belum diimplementasikan. Jika Z3 tidak tersedia atau kewajiban berada di luar fragmen yang dienkode, verifier harus fail-closed ke `UNKNOWN`. Tier 3 dan proof certificate yang diperiksa checker independen belum tersedia pada toolchain v0.1.1; keduanya tidak boleh diklaim sebagai kemampuan implementasi saat ini.
 
 ---
 

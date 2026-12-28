@@ -1,7 +1,8 @@
 program        ::= realm_decl bring_decl* top_decl* ;
 realm_decl     ::= "realm" dotted_name ;
 bring_decl     ::= "bring" dotted_name [ "." "{" ident ("," ident)* "}" ] ;
-dotted_name    ::= ident ("." ident)* ;
+dotted_name    ::= ident ("." path_ident)* ;
+path_ident     ::= ident | "result" | "bond" ;
 
 top_decl       ::= form_decl | shape_decl | bond_decl | seal_decl | act_decl ;
 bond_decl      ::= "bond" ident "{" [ field ("," field)* [","] ] "}" ;

@@ -243,8 +243,9 @@ separate engineering fixtures and are not included in the 20-model denominator.
 
 The archived DeepSeek source parses and type-checks, but its precondition is
 incomplete: it declares \`ask b != 0\` and puts \`a % b == 0\` in a \`vow\`.
-That vow must hold for every non-zero divisor, so the DSA solver correctly finds
-a counterexample (for example, an integer pair such as \`a = 1, b = 2\`).
+That vow must hold for every non-zero divisor. Runner #126's DSA report gives
+the exact counterexample (a = -1, b = -2, result = 0): division truncates toward
+zero, while the remainder is -1, so the divisibility vow is false.
 The required task semantics instead restrict the admitted inputs with
 \`ask a % b == 0\`; only then is \`give a / b\` required to satisfy
 \`vow result * b == a\`.

@@ -61,4 +61,14 @@ act f [i ~ Int, n ~ Int] give Int {
         p = parse(src)
         self.assertEqual(p.acts[0].body[0].kind, "loop")
 
+    def test_reserved_words_are_allowed_in_dotted_realm_and_bring_paths(self):
+        src = """realm syntax.result.bond
+bring std.result
+bring std.bond
+act main [] give Int { give 0 }
+"""
+        p = parse(src)
+        self.assertEqual(p.realm, "syntax.result.bond")
+        self.assertEqual(p.brings, ["std.result", "std.bond"])
+
 if __name__=='__main__': unittest.main()

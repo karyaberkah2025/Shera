@@ -1,6 +1,6 @@
 # Changelog — Shera Specification
 
-`SHERA-SPEC-v0.1.1` is the canonical contract; v0.1.0 is retained as historical record. `grammar/shera.ebnf` is copied exactly from Bab 6 of v0.1.1.
+`spec/SHERA-SPEC-v0.1.1.md` is the sole canonical contract. The superseded v0.1.0 file was removed from the live `spec/` directory on 2026-12-28; its contents remain recoverable from Git history. `grammar/shera.ebnf` is copied exactly from Bab 6 of v0.1.1.
 
 ## 2026-12-26 — implementation audit (no scope change)
 
@@ -84,3 +84,17 @@
 The first section dated 2026-12-26 records mismatches found against an earlier specification snapshot. It must not be read as the current v0.1.1 state: the current `grammar/shera.ebnf` and parser now include `bond_decl`, `assign_stmt`, and comparison operators (`=`, `<`, `<=`, `>`, `>=`) for proof/budget bounds. The corresponding v0.1.1 implementation and G1 acceptance evidence supersede those earlier parser-blocker statements.
 
 In particular, `tests/golden/bond_leak.sx` is expected to parse and then fail the checker because ownership is not consumed on every exit path. The unresolved public/export visibility declaration and the contextual handling of `result` in import paths remain separate specification/design questions; this correction does not claim they are solved.
+
+
+## 2026-12-28 — specification cleanup and audit reconciliation
+
+- Removed `spec/SHERA-SPEC-v0.1.md` from the live specification directory. `spec/SHERA-SPEC-v0.1.1.md` is retained as the single current contract; the removed snapshot remains available through Git history.
+- Clarified the existing parser rule for dotted realm/import paths: the first component is an identifier, while subsequent components may be identifiers or the reserved path components `result` and `bond`. This documents existing parser behavior; it does not introduce a new parser feature.
+- Clarified that visibility/export syntax does not exist in v0.1.1, so public/private act classification and export-based `touch` enforcement remain unresolved design work.
+- Clarified actual solver availability: Z3 4.x via C API is implemented; CVC5 fallback, the lightweight internal verifier, and independent Tier-3 proof-certificate checking are not implemented.
+- Corrected the v0.2 roadmap description: v0.1.1 includes move/consume bond ownership checks; borrowing remains deferred.
+- Reconciled implementation documentation with the implemented bond-checker subset and added regression coverage for reserved dotted-path components and the single-canonical-spec rule.
+- Updated current benchmark status from Runner #126: M1 86.67% (PASS), M3 1%/3% fixture rework (PASS), M4 4/4 (PASS), M5 15/15 trust events with zero skipped files/mismatches (PASS). Official M2 remains NOT_RUN; G4 remains INCOMPLETE; release remains BLOCKED.
+- Updated the DeepSeek M2-002 note to use the exact counterexample emitted in Runner #126. The original response remains immutable and failed; the corrected form is only an engineering control.
+
+Historical audit notes above remain as dated records and are superseded where the subsequent v0.1.1 revision or later Runner evidence explicitly resolves them.
