@@ -79,7 +79,7 @@ def record_optional_m2(out, m2):
     return out
 
 def run_benchmarks():
-    out={"spec_version":"0.1.1","metrics":{},"optional_benchmarks":{},"gate_status":"PASS"}
+    out={"spec_version":"0.1.2","metrics":{},"optional_benchmarks":{},"gate_status":"PASS"}
     # M1: contract mutation score on the shipped weak/strong fixtures.
     mut_paths=[ROOT/"tests"/"golden"/"clamp_strong.sx",ROOT/"tests"/"golden"/"diskon_strong.sx",
                ROOT/"tests"/"golden"/"max_ok.sx",ROOT/"tests"/"golden"/"safe_div_fixed.sx",
@@ -196,7 +196,7 @@ def run_benchmarks():
         "gate":m5_gate,"gate_reason":m5_reason}
     if out["metrics"]["M5"]["gate"]!="PASS": out["gate_status"]="FAIL"
     # Weekly implementation gates are reported separately from individual M1-M5 metrics.
-    # G1 is evaluated against the revised v0.1.1 contract and executable fixtures.
+    # G1 checks executable fixtures against the sole active v0.1.2 contract; v0.1.1 is historical archive only.
     # A parse-only pass is insufficient: the leak fixture must reach the checker and fail
     # for a linear-ownership violation, while valid transfer and assignment fixtures pass.
     g1_blockers=[]
@@ -219,8 +219,10 @@ def run_benchmarks():
                 g1_blockers.append("bond_leak.sx did not reach a failing linear-ownership check")
         except Exception as exc:
             g1_blockers.append(f"{filename} failed to parse/check: {exc}")
-    if not (ROOT/"spec"/"SHERA-SPEC-v0.1.1.md").exists():
-        g1_blockers.append("canonical SHERA-SPEC-v0.1.1.md is missing")
+    if not (ROOT/"spec"/"SHERA-SPEC-v0.1.2.md").is_file():
+        g1_blockers.append("canonical SHERA-SPEC-v0.1.2.md is missing")
+    if not (ROOT/"spec"/"archive"/"SHERA-SPEC-v0.1.1.md").is_file():
+        g1_blockers.append("historical SHERA-SPEC-v0.1.1.md archive is missing")
     try:
         from src.interp.interpreter import run_program
         assignment_program=load(ROOT/"tests"/"golden"/"g1_assignment.sx")
@@ -269,7 +271,7 @@ def run_benchmarks():
     }
     out["gate_status"]="BLOCKED" if g1_blockers or g2_blockers else out["gate_status"]
     out["notes"]=[
-        "G1 is evaluated against the canonical v0.1.1 grammar and executable bond/assignment/bounds fixtures.",
+        "G1 checks the executable bond/assignment/bounds fixtures against the sole active v0.1.2 contract; v0.1.1 is retained only as an immutable historical archive.",
         "G2/G3 metrics remain diagnostic and do not substitute for independent product evidence.",
         "M2 is the optional AI Capability Benchmark; it never changes core gate_status.",
         "M2 evaluates archived model responses only; this benchmark harness does not make external model API calls.",

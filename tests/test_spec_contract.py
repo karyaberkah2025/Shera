@@ -16,6 +16,13 @@ class SpecContractTests(unittest.TestCase):
         self.assertIn("spec/SHERA-SPEC-v0.1.2.md", readme)
         self.assertNotIn("binding v0.1.1 specification", readme)
 
+    def test_benchmark_gate_uses_v012_as_canonical_and_v011_as_archive(self):
+        bench = (ROOT / "src" / "cli" / "bench.py").read_text(encoding="utf-8")
+        self.assertIn('out={"spec_version":"0.1.2"', bench)
+        self.assertIn('ROOT/"spec"/"SHERA-SPEC-v0.1.2.md"', bench)
+        self.assertIn('ROOT/"spec"/"archive"/"SHERA-SPEC-v0.1.1.md"', bench)
+        self.assertNotIn('ROOT/"spec"/"SHERA-SPEC-v0.1.1.md"', bench)
+
     def test_grammar_file_is_exact_bab6_copy_of_current_spec(self):
         spec = CURRENT_SPEC.read_text(encoding="utf-8")
         grammar = (ROOT / "grammar" / "shera.ebnf").read_text(encoding="utf-8").rstrip("\n")
