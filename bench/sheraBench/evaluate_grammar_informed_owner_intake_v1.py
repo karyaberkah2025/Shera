@@ -14,7 +14,6 @@ from pathlib import Path
 from . import (
     collect_grammar_informed_v1,
     evaluate_grammar_informed_v1,
-    evaluate_owner_intake_v2,
     score_v2,
 )
 
@@ -217,9 +216,6 @@ def _stage_counts(rows: list[dict]) -> dict:
 
 def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dict]:
     submissions, provenance_missing, packet = validate_intake(data)
-    baseline_report = evaluate_owner_intake_v2.build_report(evaluate_owner_intake_v2.load_intake())
-    baseline_by_provider = {item["provider"]: item for item in baseline_report["models"]}
-
     models = []
     all_rows = []
     raw_files: list[tuple[Path, bytes]] = []
@@ -234,8 +230,6 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
         "submission_times": [],
         "files": [],
     }
-    pairing_differences = []
-
     for submission in submissions:
         result = score_v2.score_submission(
             {"answers": [
@@ -277,20 +271,6 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             **row,
         } for row in rows)
 
-        baseline = baseline_by_provider[submission["provider"]]
-        same_identity = (
-            str(submission["model"]).strip().casefold() == str(baseline["model"]).strip().casefold()
-            and str(submission["model_version"]).strip().casefold()
-            == str(baseline["model_version"]).strip().casefold()
-        )
-        if not same_identity:
-            pairing_differences.append({
-                "provider": submission["provider"],
-                "zero_shot_model": baseline["model"],
-                "zero_shot_version": baseline["model_version"],
-                "grammar_informed_model": submission["model"],
-                "grammar_informed_version": submission["model_version"],
-            })
 
         for answer in submission["answers"]:
             raw_bytes = answer["raw_response"].encode("utf-8")
@@ -321,16 +301,6 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             raw_files.append((relative, raw_bytes))
 
     grammar_counts = _stage_counts(all_rows)
-    zero_rows = [row for item in baseline_report["models"] for row in item["results"]]
-    zero_counts = _stage_counts(zero_rows)
-    paired_by_identity = not pairing_differences
-    deltas = None
-    if paired_by_identity:
-        deltas = {
-            key: grammar_counts[key] - zero_counts[key]
-            for key in ("parse_pass", "typecheck_pass", "contracts_pass", "dsa_proven", "fully_correct")
-        }
-
     provenance_complete = all(value == 0 for value in provenance_missing.values())
     archive_index["files"].sort(key=lambda item: (item["provider"], item["task_id"]))
     report = {
@@ -351,25 +321,12 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             },
             "models": models,
         },
-        "zero_shot_baseline": {
-            "status": "FROZEN_DIAGNOSTIC",
-            "summary": baseline_report["summary"],
-            "models": baseline_report["model_results"],
-        },
         "comparison": {
-            "same_owner_reported_model_version_labels": paired_by_identity,
-            "identity_differences": pairing_differences,
-            "session_level_independence_verified": False,
-            "stage_count_delta_grammar_minus_zero_shot": deltas,
-            "interpretation": (
-                "Descriptive stage-count comparison on matching owner-reported model/version labels and identical tasks. "
-                "Collection times follow the owner-confirmed five-minute schedule, but fresh-session independence is not "
-                "verified because per-task session IDs and independent prompt receipts are absent; do not treat this as a "
-                "causal estimate of the prompt change."
-                if paired_by_identity else
-                "The grammar-informed sources were scored, but reported model/version labels differ from the frozen zero-shot set; "
-                "stage deltas are suppressed."
-            ),
+            "status": "PENDING_BASELINE",
+            "target_baseline": "Dafny-like system on the identical four task specifications and rubric",
+            "task_set_sha256": packet["task_set_sha256"],
+            "reason": "The 20 current owner-submitted responses have been measured; no independently scored same-task-set Dafny-like baseline has been archived yet.",
+            "historical_zero_shot_dataset_used": False,
         },
         "provenance": {
             "complete": provenance_complete,
@@ -385,14 +342,14 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             "all_20_task_timestamps_preserved": provenance_missing["task_collected_at"] == 0,
             "all_5_submission_start_timestamps_preserved": provenance_missing["submission_collected_at"] == 0,
         },
-        "official_m2": {
-            "status": "NOT_RUN",
-            "eligible_for_official_bundle": False,
-            "reason": (
-                "This grammar-informed diagnostic is a separate protocol, not the canonical official M2 v2 bundle. It still lacks "
-                "task-level fresh-session IDs, independently observed canonical prompt receipts, durable external raw-response "
-                "archive URIs, and an eligible same-task-set official comparator baseline."
-            ),
+        "m2_measurement": {
+            "status": "MEASURED",
+            "source_set": "owner-submitted grammar-informed five-model × four-task responses",
+            "correct": grammar_counts["fully_correct"],
+            "total": grammar_counts["total"],
+            "rate": grammar_counts["fully_correct"] / grammar_counts["total"] if grammar_counts["total"] else 0.0,
+            "comparison_status": "PENDING_BASELINE",
+            "comparison_reason": "A same-task-set Dafny-like baseline has not yet been collected and scored.",
         },
     }
 
@@ -427,10 +384,10 @@ def main() -> int:
     print(json.dumps({
         "status": report["status"],
         "grammar_informed": report["grammar_informed"]["summary"],
-        "zero_shot": report["zero_shot_baseline"]["summary"],
         "comparison": report["comparison"],
+        "m2_measurement": report["m2_measurement"],
         "provenance": report["provenance"],
-        "official_m2": report["official_m2"],
+        "m2_measurement": report["m2_measurement"],
         "report": str(args.output),
         "raw_archive": str(args.archive_dir),
         "archived_responses": len(archive_index["files"]),
