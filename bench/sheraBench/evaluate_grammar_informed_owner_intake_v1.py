@@ -323,6 +323,7 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
         },
         "comparison": {
             "status": "PENDING_BASELINE",
+            "session_level_independence_verified": False,
             "target_baseline": "Dafny-like system on the identical four task specifications and rubric",
             "task_set_sha256": packet["task_set_sha256"],
             "reason": "The 20 current owner-submitted responses have been measured; no independently scored same-task-set Dafny-like baseline has been archived yet.",
@@ -387,7 +388,6 @@ def main() -> int:
         "comparison": report["comparison"],
         "m2_measurement": report["m2_measurement"],
         "provenance": report["provenance"],
-        "m2_measurement": report["m2_measurement"],
         "report": str(args.output),
         "raw_archive": str(args.archive_dir),
         "archived_responses": len(archive_index["files"]),
