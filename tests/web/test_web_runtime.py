@@ -60,6 +60,7 @@ class SheraWebVerticalSliceTests(unittest.TestCase):
             [render.body[2]],
             {"tasks": list_type, "page": "Text"},
             "render_page",
+            mutable={"page"},
         )
         self.assertEqual(checker.errors, [])
 
