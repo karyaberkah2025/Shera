@@ -1,14 +1,17 @@
 from __future__ import annotations
 import time
 from src.ast.nodes import *
+from src.runtime.capabilities import HostFunctionRegistry
 
 class RuntimeGuardError(RuntimeError): pass
 class ReturnSignal(Exception):
     def __init__(self,value): self.value=value
 
 class Interpreter:
-    def __init__(self,program:Program,max_steps=100000):
+    def __init__(self,program:Program,max_steps=100000,host_functions=None):
         self.program=program; self.max_steps=max_steps; self.steps=0
+        self.host_functions=host_functions or HostFunctionRegistry()
+        self.call_stack=[]
         self.acts={a.name:a for a in program.acts}
         self.forms={f.name:{x.name:str(x.type) for x in f.fields} for f in program.forms}
         self.form_type_refs={f.name:{x.name:x.type for x in f.fields} for f in program.forms}
@@ -165,36 +168,76 @@ class Interpreter:
         rt=self.expr_type(right,types,hint)
         return rt if rt not in ("Unknown",None) else (hint or "Int")
 
+    def _invoke_foreign(self,name,act,args):
+        binding=self.host_functions.resolve(act.foreign)
+        if binding is None:
+            raise RuntimeGuardError(
+                f"{name}: foreign host binding {act.foreign!r} is not registered"
+            )
+        declared=set(act.touch or [])
+        missing=sorted(binding.effects-declared)
+        if missing:
+            raise RuntimeGuardError(
+                f"{name}: foreign binding {act.foreign!r} requires declared touch effect(s): "
+                + ", ".join(missing)
+            )
+        try:
+            result=binding.handler(tuple(args),self)
+        except RuntimeGuardError:
+            raise
+        except Exception as exc:
+            raise RuntimeGuardError(
+                f"{name}: host capability {act.foreign!r} failed: {exc}"
+            ) from exc
+        return self.validate_runtime_value(result,act.return_type,f"{name} foreign return")
+
     def call(self,name,args):
         if name not in self.acts: raise RuntimeGuardError(f"unknown act {name}")
         act=self.acts[name]
         if len(args)!=len(act.params): raise RuntimeGuardError(f"{name}: wrong argument count")
-        env=dict(self.seals); types=dict(self.seal_types)
-        for p,v in zip(act.params,args):
-            typ=str(p.type)
-            env[p.name]=self.validate_runtime_value(v,p.type,f"{name} parameter {p.name}")
-            types[p.name]=typ
-            env["old_"+p.name]=env[p.name]; types["old_"+p.name]=typ
-        start=time.monotonic()
-        for ask in act.asks:
-            if not self.eval_expr(ask,env,types,"Bool"):
-                raise RuntimeGuardError(f"ask guard failed in {name}: {ask.kind}")
+        if self.call_stack:
+            caller=self.acts[self.call_stack[-1]]
+            caller_effects=set(caller.touch or [])
+            missing=sorted(set(act.touch or [])-caller_effects)
+            if missing:
+                raise RuntimeGuardError(
+                    f"{caller.name}: calling {name} requires propagated touch effect(s): "
+                    + ", ".join(missing)
+                )
+        self.call_stack.append(name)
         try:
-            self.exec_block(act.body,env,types)
-        except ReturnSignal as ret:
-            value=self.validate_runtime_value(ret.value,act.return_type,f"{name} return")
-        else: raise RuntimeGuardError(f"{name}: missing return")
-        postenv=dict(env); posttypes=dict(types)
-        postenv["result"]=value; posttypes["result"]=str(act.return_type)
-        for vow in act.vows:
-            if not self.eval_expr(vow,postenv,posttypes,"Bool"):
-                raise RuntimeGuardError(f"vow guard failed in {name}")
-        for b in act.budget_bounds:
-            if b.name in ("millis","ms"):
-                limit=self.eval_expr(b.expr,env,types,"Int")
-                elapsed=(time.monotonic()-start)*1000
-                if elapsed>limit: raise RuntimeGuardError(f"RUNTIME-MONITORED budget {b.name} exceeded")
-        return value
+            env=dict(self.seals); types=dict(self.seal_types)
+            for p,v in zip(act.params,args):
+                typ=str(p.type)
+                env[p.name]=self.validate_runtime_value(v,p.type,f"{name} parameter {p.name}")
+                types[p.name]=typ
+                env["old_"+p.name]=env[p.name]; types["old_"+p.name]=typ
+            start=time.monotonic()
+            for ask in act.asks:
+                if not self.eval_expr(ask,env,types,"Bool"):
+                    raise RuntimeGuardError(f"ask guard failed in {name}: {ask.kind}")
+            if act.foreign:
+                value=self._invoke_foreign(name,act,[env[p.name] for p in act.params])
+            else:
+                try:
+                    self.exec_block(act.body,env,types)
+                except ReturnSignal as ret:
+                    value=self.validate_runtime_value(ret.value,act.return_type,f"{name} return")
+                else:
+                    raise RuntimeGuardError(f"{name}: missing return")
+            postenv=dict(env); posttypes=dict(types)
+            postenv["result"]=value; posttypes["result"]=str(act.return_type)
+            for vow in act.vows:
+                if not self.eval_expr(vow,postenv,posttypes,"Bool"):
+                    raise RuntimeGuardError(f"vow guard failed in {name}")
+            for b in act.budget_bounds:
+                if b.name in ("millis","ms"):
+                    limit=self.eval_expr(b.expr,env,types,"Int")
+                    elapsed=(time.monotonic()-start)*1000
+                    if elapsed>limit: raise RuntimeGuardError(f"RUNTIME-MONITORED budget {b.name} exceeded")
+            return value
+        finally:
+            self.call_stack.pop()
 
     def eval_expr(self,e,env,types=None,hint=None):
         self.tick(); types=types or {}
@@ -377,8 +420,8 @@ class Interpreter:
             return self.eval_expr(pattern,env,types)==value
         return False
 
-def run_program(program,act_name=None,args=None):
-    interpreter=Interpreter(program)
+def run_program(program,act_name=None,args=None,host_functions=None):
+    interpreter=Interpreter(program,host_functions=host_functions)
     candidates=[a for a in program.acts if len(a.params)==0]
     name=act_name or ("main" if "main" in interpreter.acts else candidates[0].name if candidates else None)
     if name is None: raise RuntimeGuardError("no zero-argument entry act; specify --act and --args")
