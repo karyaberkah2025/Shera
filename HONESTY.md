@@ -31,11 +31,13 @@ The 20 code-only responses (five owner-reported model/version labels × four tas
 
 Per-model fully-correct diagnostic: Grok 4.5 **2/4**; DeepSeek V4 **1/4**; Qwen 4 **2/4**; Claude Sonnet 5.4 **2/4**; Gemini 4 Hydrogen Free **2/4**. The frozen zero-shot condition remains 0/20 parse and 0/20 fully correct; this is a diagnostic comparison, not a causal prompt-effect estimate, because separate fresh-session provenance was not supplied.
 
-**Provenance limits:** five submission timestamps, five external raw-response URIs, 20 task session IDs, and 20 task collection timestamps are missing. Canonical prompt hashes were checked against the generated packet but were not independently observed in the original model sessions. Model/version labels are owner-reported, not authenticated. Session-level independence is therefore unverified. The intake is a technical diagnostic, not an official M2 v2 evidence bundle; official M2 remains **NOT_RUN**.
+**Provenance limits:** five submission timestamps, five external raw-response URIs, 20 task session IDs, 20 task collection timestamps, and 20 independently observed prompt receipts are missing. Canonical prompt hashes were checked against the generated packet but were not independently observed in the original model sessions. Model/version labels are owner-reported, not authenticated. Session-level independence is therefore unverified. The intake is a technical diagnostic, not an official M2 v2 evidence bundle; official M2 remains **NOT_RUN**.
 
 The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexample `a=-1, b=-2, result=0` for its submitted postcondition `a % b == 0`; the original response is retained unchanged. The corrected precondition form is an engineering control only, not a replacement model submission.
 
 ### Current specification limits
+
+The v0.1.1 parser/checker/interpreter now cover closed `shape` variant construction and exhaustive pattern matching, including recursive payload binding and write-back of outer assignments from match/iteration scopes. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
 
 The v0.1.1 grammar still has no visibility/export declaration, so public/private act status and export-based `touch` enforcement are not implementable as written. The implemented solver is Z3 4.x via C API; CVC5 fallback, the internal verifier, and Tier-3 independent proof-certificate checking are not implemented. The `bond` checker covers the documented move/consume/leak/use-after-move subset; borrowing and complete runtime foreign-resource execution remain outside that subset.
 

@@ -10,9 +10,20 @@ class Interpreter:
     def __init__(self,program:Program,max_steps=100000):
         self.program=program; self.max_steps=max_steps; self.steps=0
         self.acts={a.name:a for a in program.acts}
+        self.forms={f.name:{x.name:str(x.type) for x in f.fields} for f in program.forms}
+        self.shapes={
+            shape.name:{
+                variant_name:[(field.name,str(field.type)) for field in fields]
+                for variant_name,fields in shape.variants
+            }
+            for shape in program.shapes
+        }
+        self.variant_owners={}
+        for shape_name,variants in self.shapes.items():
+            for variant_name in variants:
+                self.variant_owners[variant_name]=shape_name
         self.seal_types={s.name:str(s.type) for s in program.seals}
         self.seals={s.name:self.wrap(self.eval_expr(s.value,{},self.seal_types,str(s.type)),str(s.type)) for s in program.seals}
-        self.forms={f.name:{x.name:str(x.type) for x in f.fields} for f in program.forms}
 
     def tick(self):
         self.steps+=1
@@ -31,7 +42,9 @@ class Interpreter:
         if e.kind=="number": return hint or "Int"
         if e.kind=="text": return "Text"
         if e.kind=="bool": return "Bool"
-        if e.kind=="ident": return types.get(e.value,"Unknown")
+        if e.kind=="ident":
+            if e.value in types: return types[e.value]
+            if e.value in self.variant_owners: return self.variant_owners[e.value]
         if e.kind=="old": return types.get("old_"+e.value,types.get(e.value,"Unknown"))
         if e.kind=="result": return types.get("result",hint or "Unknown")
         if e.kind=="unary": return "Bool" if e.value=="!" else self.expr_type(e.children[0],types,hint)
@@ -42,6 +55,8 @@ class Interpreter:
             return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
         if e.kind=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value in self.variant_owners:
+                return self.variant_owners[target.value]
             if target.kind=="ident" and target.value in self.acts:
                 return str(self.acts[target.value].return_type)
         if e.kind=="list":
@@ -104,8 +119,13 @@ class Interpreter:
         if k=="number": return self.wrap(e.value,hint or "Int")
         if k in ("text","bool"): return e.value
         if k=="ident":
-            if e.value not in env: raise RuntimeGuardError(f"unbound name {e.value}")
-            return env[e.value]
+            if e.value in env: return env[e.value]
+            if e.value in self.variant_owners:
+                shape_name=self.variant_owners[e.value]
+                if self.shapes[shape_name][e.value]:
+                    raise RuntimeGuardError(f"variant {e.value} requires payload arguments")
+                return {"tag":e.value,"values":[]}
+            raise RuntimeGuardError(f"unbound name {e.value}")
         if k=="result":
             if "result" not in env: raise RuntimeGuardError("result is only available in vow")
             return env["result"]
@@ -160,6 +180,19 @@ class Interpreter:
             raise RuntimeGuardError(f"member {e.value} not available")
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value in self.variant_owners:
+                shape_name=self.variant_owners[target.value]
+                fields=self.shapes[shape_name][target.value]
+                args=e.children[1:]
+                if len(args)!=len(fields):
+                    raise RuntimeGuardError(
+                        f"variant {target.value} expects {len(fields)} payload argument(s), got {len(args)}"
+                    )
+                values=[
+                    self.eval_expr(arg,env,types,field_type)
+                    for arg,(_,field_type) in zip(args,fields)
+                ]
+                return {"tag":target.value,"values":values}
             if target.kind=="ident" and target.value in self.acts:
                 act=self.acts[target.value]
                 args=[self.eval_expr(x,env,types,str(p.type)) for x,p in zip(e.children[1:],act.params)]
@@ -203,24 +236,61 @@ class Interpreter:
                     nested=dict(env); nested_types=dict(types)
                     nested[s.name]=item; nested_types[s.name]=item_type
                     self.exec_block(s.body,nested,nested_types)
+                    # Persist writes to outer bindings, but keep the iteration binder local.
+                    for name in env:
+                        if name in nested: env[name]=nested[name]
+                    for name in types:
+                        if name in nested_types: types[name]=nested_types[name]
             elif s.kind=="match":
                 value=self.eval_expr(s.expr,env,types)
                 scrutinee_type=self.expr_type(s.expr,types)
+                matched=False
                 for pattern,arm in s.arms:
                     nested=dict(env); nested_types=dict(types)
                     if self.match_pattern(pattern,value,nested,nested_types,scrutinee_type):
+                        matched=True
                         if isinstance(arm,list): self.exec_block(arm,nested,nested_types)
                         else: self.eval_expr(arm,nested,nested_types)
+                        # Persist writes to outer bindings; pattern binders remain arm-local.
+                        for name in env:
+                            if name in nested: env[name]=nested[name]
+                        for name in types:
+                            if name in nested_types: types[name]=nested_types[name]
                         break
+                if not matched:
+                    raise RuntimeGuardError(f"non-exhaustive match at runtime for {scrutinee_type}")
             elif s.kind in ("expr","flow_expr") and s.expr:
                 self.eval_expr(s.expr,env,types)
 
     def match_pattern(self,pattern,value,env,types,scrutinee_type="Unknown"):
-        if pattern=="_": return True
-        if isinstance(pattern,Expr):
-            if pattern.kind=="binding":
-                env[pattern.value]=value; types[pattern.value]=scrutinee_type; return True
-            if pattern.kind=="variant": return isinstance(value,dict) and value.get("tag")==pattern.value
+        if pattern=="_":
+            return True
+        if not isinstance(pattern,Expr):
+            return False
+        if pattern.kind=="binding":
+            variants=self.shapes.get(scrutinee_type,{})
+            if pattern.value in variants:
+                return (
+                    not variants[pattern.value]
+                    and isinstance(value,dict)
+                    and value.get("tag")==pattern.value
+                )
+            env[pattern.value]=value
+            types[pattern.value]=scrutinee_type
+            return True
+        if pattern.kind=="variant":
+            variants=self.shapes.get(scrutinee_type,{})
+            fields=variants.get(pattern.value)
+            if fields is None or not isinstance(value,dict) or value.get("tag")!=pattern.value:
+                return False
+            payload=value.get("values",[])
+            if len(payload)!=len(fields) or len(pattern.children)!=len(fields):
+                return False
+            for child,field_value,(_,field_type) in zip(pattern.children,payload,fields):
+                if not self.match_pattern(child,field_value,env,types,field_type):
+                    return False
+            return True
+        if pattern.kind in ("number","text","bool"):
             return self.eval_expr(pattern,env,types)==value
         return False
 

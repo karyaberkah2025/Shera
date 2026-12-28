@@ -86,6 +86,15 @@ The first section dated 2026-12-26 records mismatches found against an earlier s
 In particular, `tests/golden/bond_leak.sx` is expected to parse and then fail the checker because ownership is not consumed on every exit path. The unresolved public/export visibility declaration and the contextual handling of `result` in import paths remain separate specification/design questions; this correction does not claim they are solved.
 
 
+## 2026-12-28 — implementasi semantik shape dan flow matching
+
+- Menutup gap v0.1.1 pada pencocokan pola: nama varian nullary kini dibedakan dari binding generik berdasarkan tipe `shape` scrutinee.
+- Menambahkan konstruksi nilai varian nullary (`Paid`) dan ber-payload (`Rejected[...]`) pada ekspresi yang sudah didukung grammar postfix.
+- Checker kini memvalidasi nama varian, arity dan tipe payload, scope/immutability binding, arm duplikat, serta exhaustiveness untuk `shape` tertutup.
+- Interpreter kini mencocokkan payload secara rekursif dan menolak match runtime tanpa arm yang cocok.
+- Memperbaiki propagasi assignment dari arm `match` dan iterasi koleksi ke binding luar, tanpa membocorkan binding lokal arm/iterasi.
+- Tidak ada perubahan EBNF; sintaks konstruksi memakai produksi postfix call yang sudah ada.
+
 ## 2026-12-28 — specification cleanup and audit reconciliation
 
 - Removed `spec/SHERA-SPEC-v0.1.md` from the live specification directory. `spec/SHERA-SPEC-v0.1.1.md` is retained as the single current contract; the removed snapshot remains available through Git history.

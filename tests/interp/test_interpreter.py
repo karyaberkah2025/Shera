@@ -34,5 +34,50 @@ act main [] give Int {
         self.assertEqual(Interpreter(parse(source)).call("main", []), 3)
 
 
+    def test_shape_matching_distinguishes_nullary_variants_and_binds_payloads(self):
+        source = """realm shape.runtime
+shape Outcome { Paid, Rejected[reason ~ Text], Pending[until ~ Int] }
+act classify [outcome ~ Outcome] give Int {
+    hold answer = 0
+    flow outcome
+        | Paid -> { answer = 1 }
+        | Rejected[reason] -> { answer = reason.len }
+        | Pending[until] -> { answer = until }
+    give answer
+}
+act make_rejected [] give Outcome { give Rejected["oops"] }
+"""
+        interpreter=Interpreter(parse(source))
+        self.assertEqual(interpreter.call("classify",[{"tag":"Paid","values":[]}]),1)
+        rejected=interpreter.call("make_rejected",[])
+        self.assertEqual(interpreter.call("classify",[rejected]),4)
+        self.assertEqual(interpreter.call("classify",[{"tag":"Pending","values":[7]}]),7)
+
+    def test_match_arm_writes_persist_but_pattern_bindings_do_not_escape(self):
+        source = """realm shape.scope
+shape Outcome { Rejected[reason ~ Text] }
+act classify [outcome ~ Outcome] give Int {
+    hold answer = 0
+    flow outcome
+        | Rejected[reason] -> { answer = reason.len }
+    give answer
+}
+"""
+        interpreter=Interpreter(parse(source))
+        self.assertEqual(interpreter.call("classify",[{"tag":"Rejected","values":["abc"]}]),3)
+
+    def test_collection_iteration_writes_persist_to_outer_bindings(self):
+        source = """realm flow.iteration
+act total [items ~ List<Int>] give Int {
+    hold sum = 0
+    flow items |item| {
+        sum = sum + item
+    }
+    give sum
+}
+"""
+        interpreter=Interpreter(parse(source))
+        self.assertEqual(interpreter.call("total",[[2,3,5]]),10)
+
 if __name__ == "__main__":
     unittest.main()

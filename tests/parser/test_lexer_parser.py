@@ -71,4 +71,21 @@ act main [] give Int { give 0 }
         self.assertEqual(p.realm, "syntax.result.bond")
         self.assertEqual(p.brings, ["std.result", "std.bond"])
 
+    def test_parse_shape_variant_constructor_and_payload_patterns(self):
+        src="""realm shape.syntax
+shape Outcome { Paid, Rejected[reason ~ Text] }
+act rejected [] give Outcome { give Rejected["bad"] }
+act inspect [outcome ~ Outcome] give Int {
+    flow outcome
+        | Paid -> { give 1 }
+        | Rejected[reason] -> { give reason.len }
+}
+"""
+        p=parse(src)
+        constructor=p.acts[0].body[0].expr
+        self.assertEqual(constructor.kind,"call")
+        self.assertEqual(constructor.children[0].value,"Rejected")
+        self.assertEqual(p.acts[1].body[0].arms[1][0].kind,"variant")
+        self.assertEqual(p.acts[1].body[0].arms[1][0].children[0].kind,"binding")
+
 if __name__=='__main__': unittest.main()

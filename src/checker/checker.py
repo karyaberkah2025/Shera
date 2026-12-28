@@ -21,21 +21,47 @@ def compatible(a,b):
 
 class Checker:
     def __init__(self,p:Program):
-        self.p=p; self.errors=[]; self.warnings=[]; self.forms={}; self.bonds={}; self.shapes={}; self.acts={}; self.seals={}
+        self.p=p; self.errors=[]; self.warnings=[]; self.forms={}; self.bonds={}; self.shapes={}; self.variant_owners={}; self.acts={}; self.seals={}
     def error(self,msg): self.errors.append(msg)
     def check(self):
-        for f in self.p.forms: self.forms[f.name]={x.name:str(x.type) for x in f.fields}
+        for f in self.p.forms:
+            if f.name in self.forms:
+                self.error(f"duplicate type declaration {f.name}")
+            self.forms.setdefault(f.name,{x.name:str(x.type) for x in f.fields})
         for b in self.p.bonds:
-            if b.name in self.bonds or b.name in self.forms: self.error(f"duplicate type declaration {b.name}")
+            if b.name in self.bonds or b.name in self.forms:
+                self.error(f"duplicate type declaration {b.name}")
             field_names=set()
             for field in b.fields:
                 if field.name in field_names: self.error(f"bond {b.name}: duplicate field {field.name}")
                 field_names.add(field.name)
-            self.bonds[b.name]={x.name:str(x.type) for x in b.fields}
-        for s in self.p.shapes: self.shapes[s.name]={n:{x.name:str(x.type) for x in fs} for n,fs in s.variants}
+            self.bonds.setdefault(b.name,{x.name:str(x.type) for x in b.fields})
+        for shape in self.p.shapes:
+            if shape.name in self.forms or shape.name in self.bonds or shape.name in self.shapes:
+                self.error(f"duplicate type declaration {shape.name}")
+            variants={}
+            for variant_name, fields in shape.variants:
+                if variant_name in variants:
+                    self.error(f"shape {shape.name}: duplicate variant {variant_name}")
+                    continue
+                field_map={}
+                for field in fields:
+                    if field.name in field_map:
+                        self.error(f"shape {shape.name}.{variant_name}: duplicate field {field.name}")
+                    else:
+                        field_map[field.name]=str(field.type)
+                variants[variant_name]=field_map
+                previous=self.variant_owners.get(variant_name)
+                if previous is not None and previous!=shape.name:
+                    self.error(f"duplicate shape variant name {variant_name} in {previous} and {shape.name}")
+                else:
+                    self.variant_owners[variant_name]=shape.name
+            self.shapes.setdefault(shape.name,variants)
         for a in self.p.acts:
             if a.name in self.acts: self.error(f"duplicate act {a.name}")
-            self.acts[a.name]=a
+            if a.name in self.variant_owners:
+                self.error(f"act {a.name} collides with a shape variant constructor")
+            self.acts.setdefault(a.name,a)
         for s in self.p.seals:
             if s.name in self.seals:
                 self.error(f"duplicate seal declaration {s.name}")
@@ -63,7 +89,7 @@ class Checker:
             t=self.infer(q,pact_env,allow_result=q in a.vows,allow_old=q in a.vows)
             if t and t!="Bool": self.error(f"{a.name}: pact expression must be Bool, got {t}")
         self.check_block(a.body,env,a.name)
-        if not self.returns(a.body): self.error(f"{a.name}: act does not give a value on every path")
+        if not self.returns(a.body,env): self.error(f"{a.name}: act does not give a value on every path")
         if any(self.is_weak(v) for v in a.vows): self.warnings.append(f"WEAK_PACT: {a.name}")
         for b in a.proof_bounds+a.budget_bounds:
             t=self.infer(b.expr,env)
@@ -72,13 +98,90 @@ class Checker:
             if b.op != "=" and lhs and lhs not in ("Int","Int8","Int16","Int32","Int64"):
                 self.error(f"{a.name}: bound {b.name} must be integer")
         self.check_bond_ownership(a)
-    def returns(self,body):
+    def returns(self,body,env=None):
+        local=dict(env or {})
         for s in body:
-            if s.kind=="give": return True
-            if s.kind=="match" and s.arms:
-                exhaustive=any(pattern=="_" for pattern,_ in s.arms)
-                if exhaustive and all(isinstance(v,list) and self.returns(v) for _,v in s.arms): return True
+            if s.kind=="give":
+                return True
+            if s.kind=="hold":
+                inferred=self.infer(s.expr,local)
+                local[s.name]=str(s.type) if s.type else (inferred or "Unknown")
+            elif s.kind=="match" and s.arms:
+                scrutinee_type=self.infer(s.expr,local)
+                patterns=[pattern for pattern,_ in s.arms]
+                if self.match_is_exhaustive(patterns,scrutinee_type) and all(
+                    isinstance(arm,list) and self.returns(arm,local)
+                    for _,arm in s.arms
+                ):
+                    return True
         return False
+
+    def match_is_exhaustive(self,patterns,scrutinee_type):
+        variants=self.shapes.get(scrutinee_type)
+        covered=set()
+        for pattern in patterns:
+            if pattern=="_":
+                return True
+            if not isinstance(pattern,Expr):
+                continue
+            if pattern.kind=="binding":
+                if variants is not None and pattern.value in variants:
+                    covered.add(pattern.value)
+                else:
+                    return True
+            elif pattern.kind=="variant" and variants is not None and pattern.value in variants:
+                covered.add(pattern.value)
+            elif pattern.kind=="bool":
+                covered.add(bool(pattern.value))
+        if variants is not None:
+            return covered==set(variants)
+        if scrutinee_type=="Bool":
+            return covered=={True,False}
+        return False
+
+    def check_pattern(self,pattern,expected_type,env,act):
+        if pattern=="_":
+            return "*"
+        if not isinstance(pattern,Expr):
+            self.error(f"{act}: unsupported match pattern {pattern!r}")
+            return None
+        if pattern.kind=="binding":
+            variants=self.shapes.get(expected_type,{})
+            if pattern.value in variants:
+                fields=variants[pattern.value]
+                if fields:
+                    self.error(
+                        f"{act}: variant {pattern.value} requires {len(fields)} payload pattern(s)"
+                    )
+                return f"variant:{pattern.value}"
+            if pattern.value in env:
+                self.error(f"{act}: pattern binding {pattern.value} shadows an existing binding")
+            else:
+                env[pattern.value]=expected_type
+            return "*"
+        if pattern.kind=="variant":
+            variants=self.shapes.get(expected_type)
+            if variants is None or pattern.value not in variants:
+                self.error(f"{act}: unknown variant {pattern.value} for shape {expected_type}")
+                return None
+            fields=list(variants[pattern.value].items())
+            if len(pattern.children)!=len(fields):
+                self.error(
+                    f"{act}: variant {pattern.value} expects {len(fields)} payload pattern(s), "
+                    f"got {len(pattern.children)}"
+                )
+            for child,(_,field_type) in zip(pattern.children,fields):
+                self.check_pattern(child,field_type,env,act)
+            return f"variant:{pattern.value}"
+        if pattern.kind in ("number","text","bool"):
+            actual=self.infer(pattern,env)
+            if actual and expected_type and not compatible(actual,expected_type):
+                self.error(
+                    f"{act}: match literal type {actual} does not match scrutinee type {expected_type}"
+                )
+            return f"literal:{pattern.kind}:{pattern.value!r}"
+        self.error(f"{act}: unsupported match pattern kind {pattern.kind}")
+        return None
     def check_block(self,body,env,act,mutable=None):
         local=dict(env)
         mutable=set() if mutable is None else set(mutable)
@@ -112,12 +215,40 @@ class Checker:
                 t=self.infer(s.expr,local); item="Unknown"
                 if t and t.startswith("List<"): item=t[5:-1]
                 else: self.error(f"{act}: flow iteration requires List<T>, got {t}")
-                nested=dict(local); nested[s.name]=item; self.check_block(s.body,nested,act,mutable)
+                nested=dict(local)
+                if s.name in local:
+                    self.error(f"{act}: iteration binding {s.name} shadows an existing binding")
+                nested[s.name]=item
+                self.check_block(s.body,nested,act,mutable)
             elif s.kind=="match":
-                self.infer(s.expr,local)
-                for _,v in s.arms:
-                    if isinstance(v,list): self.check_block(v,local,act,mutable)
-                    elif isinstance(v,Expr): self.infer(v,local)
+                scrutinee_type=self.infer(s.expr,local)
+                patterns=[pattern for pattern,_ in s.arms]
+                seen=set()
+                catch_all=False
+                all_variants={f"variant:{name}" for name in self.shapes.get(scrutinee_type,{})}
+                for index,(pattern,arm) in enumerate(s.arms):
+                    arm_env=dict(local)
+                    key=self.check_pattern(pattern,scrutinee_type,arm_env,act)
+                    if catch_all or (all_variants and seen==all_variants):
+                        self.error(f"{act}: unreachable match arm at position {index+1}")
+                    if key=="*":
+                        catch_all=True
+                    elif key is not None:
+                        if key in seen:
+                            self.error(f"{act}: duplicate match pattern {key}")
+                        seen.add(key)
+                    if isinstance(arm,list):
+                        self.check_block(arm,arm_env,act,mutable)
+                    elif isinstance(arm,Expr):
+                        self.infer(arm,arm_env)
+                if scrutinee_type in self.shapes and not self.match_is_exhaustive(patterns,scrutinee_type):
+                    missing=sorted(set(self.shapes[scrutinee_type])-{
+                        key.split(":",1)[1] for key in seen if key.startswith("variant:")
+                    })
+                    self.error(
+                        f"{act}: non-exhaustive match for {scrutinee_type}; "
+                        f"missing variants: {', '.join(missing)}"
+                    )
             elif s.kind in ("expr","flow_expr") and s.expr: self.infer(s.expr,local)
             elif s.kind=="proof":
                 for q in s.body:
@@ -184,8 +315,7 @@ class Checker:
                 elif stmt.kind == "match":
                     self._bond_check_reads(stmt.expr, live, types, act)
                     patterns = [pat for pat, _ in stmt.arms]
-                    bool_cases = {pat.value for pat in patterns if isinstance(pat, Expr) and pat.kind == "bool"}
-                    exhaustive = any(pat == "_" for pat in patterns) or bool_cases == {True, False}
+                    exhaustive = self.match_is_exhaustive(patterns,self.infer(stmt.expr,types))
                     for _, arm in stmt.arms:
                         if isinstance(arm, list): next_paths.extend(self._bond_analyze_block(arm, [set(live)], dict(types), act, report))
                         elif isinstance(arm, Expr): self._bond_check_reads(arm, live, types, act); next_paths.append(set(live))
@@ -231,6 +361,11 @@ class Checker:
             if e.value in env: return env[e.value]
             if e.value in self.acts: return "Act"
             if e.value in self.forms: return e.value
+            if e.value in self.variant_owners:
+                owner=self.variant_owners[e.value]
+                if self.shapes[owner].get(e.value):
+                    self.error(f"variant {e.value} requires payload; construct it with {e.value}[...]")
+                return owner
             self.error(f"unknown identifier {e.value}"); return "Unknown"
         if k=="result":
             if not allow_result: self.error("result is only valid in vow")
@@ -281,6 +416,21 @@ class Checker:
             self.error(f"unknown field {e.value} on {base}"); return "Unknown"
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value in self.variant_owners:
+                shape_name=self.variant_owners[target.value]
+                fields=list(self.shapes[shape_name][target.value].items())
+                args=e.children[1:]
+                if len(args)!=len(fields):
+                    self.error(
+                        f"{target.value}: expected {len(fields)} payload argument(s), got {len(args)}"
+                    )
+                for arg,(field_name,expected_type) in zip(args,fields):
+                    actual=self.infer(arg,env,allow_result,allow_old)
+                    if actual and not compatible(actual,expected_type):
+                        self.error(
+                            f"{target.value}.{field_name}: expected {expected_type}, got {actual}"
+                        )
+                return shape_name
             if target.kind=="ident" and target.value in self.acts:
                 act=self.acts[target.value]
                 if len(e.children)-1!=len(act.params): self.error(f"{target.value}: expected {len(act.params)} arguments")
