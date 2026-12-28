@@ -110,11 +110,21 @@ jobs:
               assert report["gate_status"] == "FAIL"
               print(f"M2 INVALID_EVIDENCE: {m2['reason']}")
           elif m2["status"] == "MEASURED":
-              expected_g4 = "PASS" if m2["gate"] == "PASS" else "FAIL"
-              assert g4 == expected_g4
-              expected_release = "PASS" if m2["gate"] == "PASS" else "FAIL"
-              assert report["gate_status"] == expected_release
-              print(f"M2 MEASURED: {m2['aggregate_correct']}/{m2['aggregate_total']} ({m2['rate']:.1%}); comparator gate {m2['gate']}.")
+              assert g4 == "PASS"
+              if m2.get("comparison_status") == "PENDING_BASELINE":
+                  assert report["gate_status"] == "BLOCKED"
+                  print(
+                      f"M2 MEASURED: {m2['aggregate_correct']}/{m2['aggregate_total']} "
+                      f"({m2['rate']:.1%}); same-task-set Dafny-like comparison PENDING."
+                  )
+              elif m2.get("gate") == "PASS":
+                  assert report["gate_status"] == "PASS"
+                  print(f"M2 comparison PASS: {m2['aggregate_correct']}/{m2['aggregate_total']} ({m2['rate']:.1%}).")
+              elif m2.get("gate") == "FAIL":
+                  assert report["gate_status"] == "FAIL"
+                  print(f"M2 comparison FAIL: {m2['aggregate_correct']}/{m2['aggregate_total']} ({m2['rate']:.1%}).")
+              else:
+                  raise AssertionError(f"unknown measured M2 comparison state: {m2.get('gate')}")
           else:
               raise AssertionError(f"unknown M2 status: {m2['status']}")
           for blocker in report["gates"]["G1"]["blockers"]:
