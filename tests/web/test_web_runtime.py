@@ -34,6 +34,7 @@ class SheraWebVerticalSliceTests(unittest.TestCase):
         linked = load_linked_project(ROOT / "examples/web_tasks/main.sx", ROOT)
         checker = Checker(linked.program)
         checker.check()
+        self.assertEqual(checker.errors, [])
 
         self.assertIn("Task", checker.forms)
         self.assertIn("all_tasks", checker.acts)
@@ -56,7 +57,7 @@ class SheraWebVerticalSliceTests(unittest.TestCase):
         self.assertEqual(list_type, "List<Task>")
         checker.errors.clear()
         checker.check_block(
-            render.body[2].body,
+            [render.body[2]],
             {"tasks": list_type, "page": "Text"},
             "render_page",
         )
