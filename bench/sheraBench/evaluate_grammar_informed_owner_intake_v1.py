@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import (
@@ -61,6 +61,18 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
             raise ValueError(f"{field} does not match the checked-in prompt packet")
 
     prompts = {item["task_id"]: item for item in packet["prompts"]}
+    schedule = data.get("collection_schedule")
+    if not isinstance(schedule, dict) or schedule.get("status") != "OWNER_CONFIRMED_SCHEDULE_RECONSTRUCTED":
+        raise ValueError("owner-confirmed collection_schedule is required")
+    if schedule.get("timezone") != "Asia/Jakarta" or schedule.get("interval_minutes") != 5 or schedule.get("response_count") != 20:
+        raise ValueError("owner-confirmed collection schedule metadata is inconsistent")
+    try:
+        schedule_start = datetime.fromisoformat(schedule["first_response_at"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("collection_schedule.first_response_at must be timezone-aware ISO-8601") from None
+    if schedule_start.tzinfo is None or schedule_start.utcoffset() is None:
+        raise ValueError("collection_schedule.first_response_at must include a UTC offset")
+    schedule_index = 0
     submissions = data.get("submissions")
     if not isinstance(submissions, list) or len(submissions) != len(PROVIDER_ORDER):
         raise ValueError("exactly five provider submissions are required")
@@ -141,6 +153,11 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
                 provenance_missing["task_collected_at"] += 1
             else:
                 _check_timestamp(collected_at, f"{provider}/{task_id} collected_at")
+                expected_time = schedule_start + timedelta(minutes=5 * schedule_index)
+                actual_time = datetime.fromisoformat(collected_at.replace("Z", "+00:00"))
+                if actual_time != expected_time:
+                    raise ValueError(f"{provider}/{task_id} collected_at does not match owner-confirmed five-minute sequence")
+            schedule_index += 1
 
             raw = answer.get("raw_response")
             source = answer.get("source")
@@ -171,6 +188,8 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
 
     if seen_providers != set(PROVIDER_ORDER):
         raise ValueError("all five provider families must be present exactly once")
+    if schedule_index != 20:
+        raise ValueError("owner-confirmed collection schedule must cover all 20 responses")
     if data.get("response_count") != 20:
         raise ValueError("response_count must be exactly 20")
 
@@ -321,8 +340,9 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             "stage_count_delta_grammar_minus_zero_shot": deltas,
             "interpretation": (
                 "Descriptive stage-count comparison on matching owner-reported model/version labels and identical tasks. "
-                "Fresh-session independence is not verified because session IDs and collection timestamps were not supplied; "
-                "do not treat this as a causal estimate of the prompt change."
+                "Collection times follow the owner-confirmed five-minute schedule, but fresh-session independence is not "
+                "verified because per-task session IDs and independent prompt receipts are absent; do not treat this as a "
+                "causal estimate of the prompt change."
                 if paired_by_identity else
                 "The grammar-informed sources were scored, but reported model/version labels differ from the frozen zero-shot set; "
                 "stage deltas are suppressed."
@@ -337,13 +357,16 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             "canonical_task_prompt_hashes_checked_against_packet": True,
             "prompt_hashes_independently_observed_in_model_session": False,
             "collection_date_not_inferred_from_received_date": True,
+            "collection_schedule_owner_attested": True,
+            "collection_schedule_independently_authenticated": False,
         },
         "official_m2": {
             "status": "NOT_RUN",
             "eligible_for_official_bundle": False,
             "reason": (
-                "This source-only grammar-informed diagnostic lacks task-level session IDs, collection timestamps, "
-                "independently observed prompt receipts, external raw-response archive URIs, and an eligible official M2 v2 comparator."
+                "This grammar-informed diagnostic is a separate protocol, not the canonical official M2 v2 bundle. It still lacks "
+                "task-level fresh-session IDs, independently observed canonical prompt receipts, durable external raw-response "
+                "archive URIs, and an eligible same-task-set official comparator baseline."
             ),
         },
     }
