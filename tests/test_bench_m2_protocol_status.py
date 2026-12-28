@@ -28,38 +28,28 @@ class ActiveM2ProtocolStatusTests(unittest.TestCase):
     def test_unknown_m2_state_fails_closed(self):
         self.assertEqual(m2_g4_status({"status": "UNKNOWN_STATE"}), "FAIL")
 
-    def test_legacy_v1_submissions_never_mark_active_m2_as_measured(self):
+    def test_official_m2_requires_ten_task_body_locked_pact_only_protocol(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "submissions.json").write_text(
-                json.dumps({"protocol_version": "sherabench-m2-v1", "submissions": []}),
-                encoding="utf-8",
-            )
-            result = m2_v2_metric(root)
+            result = m2_v2_metric(Path(directory))
         self.assertEqual(result["status"], "NOT_RUN")
-        self.assertEqual(result["protocol"], "sherabench-m2-v2")
-        self.assertEqual(result["tasks"], 4)
-        self.assertEqual(result["scorer"], "bench/sheraBench/score_v2.py")
-        self.assertEqual(result["task_set_sha256"], score_v2.task_set_sha256())
-        self.assertEqual(result["required_provider_count"], 5)
-        self.assertEqual(
-            set(result["required_provider_families"]),
-            {"xai", "deepseek", "alibaba", "anthropic", "google"},
-        )
+        self.assertEqual(result["required_tasks"], 10)
+        self.assertIn("body-locked", result["protocol"])
+        self.assertIn("pact-only", result["protocol"])
+        self.assertIn("four-task full-act", result["reason"])
 
-    def test_invalid_v2_bundle_is_reported_as_invalid_not_not_run(self):
+    def test_legacy_four_task_full_act_bundle_is_rejected_for_official_m2(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "evaluation_bundle_v2.json").write_text(
-                json.dumps({"protocol_version": "sherabench-m2-v1"}),
+                json.dumps({"protocol_version": "sherabench-m2-v2"}),
                 encoding="utf-8",
             )
             result = m2_v2_metric(root)
         self.assertEqual(result["status"], "INVALID_EVIDENCE")
-        self.assertEqual(result["protocol"], "sherabench-m2-v2")
-        self.assertIn("protocol_version", result["reason"])
+        self.assertEqual(result["required_tasks"], 10)
+        self.assertIn("superseded four-task full-act protocol", result["reason"])
 
-    def test_current_owner_twenty_response_set_is_measured_without_a_comparator(self):
+    def test_twenty_full_act_responses_remain_diagnostic_not_official_m2(self):
         repository_root = Path(__file__).resolve().parents[1]
         intake_source = repository_root / "bench" / "sheraBench" / "owner_grammar_informed_intake_v1.json"
         with tempfile.TemporaryDirectory() as directory:
@@ -68,16 +58,9 @@ class ActiveM2ProtocolStatusTests(unittest.TestCase):
             intake_path.parent.mkdir(parents=True)
             intake_path.write_text(intake_source.read_text(encoding="utf-8"), encoding="utf-8")
             result = m2_v2_metric(root)
-        self.assertEqual(result["status"], "MEASURED")
-        self.assertEqual(result["aggregate_correct"], 9)
-        self.assertEqual(result["aggregate_total"], 20)
-        self.assertEqual(result["rate"], 0.45)
-        self.assertEqual(result["parse_pass"], 20)
-        self.assertEqual(result["typecheck_pass"], 20)
-        self.assertEqual(result["required_contracts_pass"], 9)
-        self.assertEqual(result["dsa_proven"], 19)
-        self.assertEqual(result["comparison_status"], "PENDING_BASELINE")
-        self.assertEqual(m2_g4_status(result), "PASS")
+        self.assertEqual(result["status"], "NOT_RUN")
+        self.assertEqual(result["required_tasks"], 10)
+        self.assertIn("20-response full-act collection", result["reason"])
 
     def test_valid_v2_bundle_uses_v2_scorer(self):
         expected = {"gate": "PASS", "rate": 1.0, "protocol_version": "sherabench-m2-v2"}
