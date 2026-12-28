@@ -23,7 +23,7 @@ def m2_v2_metric(root=ROOT):
     legacy_bundle=root/"evaluation_bundle_v2.json"
     base={"measurement_target":"10-task fixed-body paired contract-syntax authoring experiment",
           "required_tasks":10,
-          "protocol":"Qwen-designed paired Shera vs controlled Dafny-like syntax",
+          "protocol":"Qwen ten-task body-locked paired Shera vs controlled Dafny-like syntax",
           "scorer":"same Shera parse/typecheck/DSA/ask-skip/mutation pipeline for both arms"}
     if legacy_bundle.exists():
         return {**base,"status":"INVALID_EVIDENCE",
@@ -33,7 +33,7 @@ def m2_v2_metric(root=ROOT):
     except InvalidEvidence as exc:
         return {**base,"status":"INVALID_EVIDENCE","reason":str(exc)}
     if report["status"]=="NOT_RUN":
-        return {**base,**report,"reason":"No official paired raw response files exist; M2 remains NOT_RUN."}
+        return {**base,**report,"reason":"No official paired raw response files exist for the Qwen ten-task body-locked pact-only protocol; M2 remains NOT_RUN."}
     return {**base,**report}
 
 
