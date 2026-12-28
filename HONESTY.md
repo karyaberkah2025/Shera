@@ -298,3 +298,42 @@ The owner has now re-supplied the complete original artifact verbatim from `SHER
 **Important incomplete work:** this restoration and its acceptance tests do not yet constitute a completed official M2 scorer or official model evidence. The current DSA encoder supports a direct-return expression fragment and does not model the flow bodies used by most official tasks; those tasks must fail closed as UNKNOWN until the verifier/evaluator supports their semantics. The five official mutation classes must also be implemented and tested against the bounded task domains, including ask-skip handling, before golden calibration can be claimed. No owner/model pact-only submissions against this canonical ten-task pack are currently archived. Official M2 therefore remains **NOT_RUN**, G4 remains **INCOMPLETE**, and release remains **BLOCKED**. Do not claim all ten golden strong scores, the max2 trap score, or task qualification have been independently reproduced by the repository harness until the official scorer actually runs them.
 
 The four-task diagnostic being placed in `tasks.json` and then treated as if it were the intended benchmark was an assistant implementation/process error. The 20-response diagnostic (five models × four prompts) was also wrongly allowed to dominate the official M2 workflow. Qwen's ten-task specification was the source of truth; GPT's deviation and resulting confusion are GPT's responsibility.
+
+
+## Superseding accountability record — Runner #217–#227 (28 December 2026)
+
+This section supersedes stale statements above that say the ten-task Qwen artifact is not recovered or that the reconciliation commits have not yet been validated. The owner re-supplied the original artifact in this conversation; it is restored in `bench/sheraBench/tasks.json`. Its verified canonical SHA-256 is `47af4759f472949b1b96862d855a09b0946f824f869491ef07ad48f8b3d1c513`. The earlier manifest value `d1f8ab9f334708af8a6283699bd4a7b069a756dbcd535461a0c1eeaf39f66f17` was wrong and was corrected.
+
+### Exact Runner evidence
+
+| Runner | GitHub run ID | Result | Observed failure / evidence |
+|---|---:|---|---|
+| #217 | 52273939500 | RED | 214-test suite: 14 errors, `TypeError: string indices must be integers, not 'str'`. Legacy SheraBench/G4 tests were still interpreting the newly restored ten-task `tasks.json` as their old diagnostic schema. |
+| #218 | 52273970351 | RED | Same 14 schema-compatibility errors; the initial separation had not yet reached every consumer. |
+| #219 | 52274011796 | RED | Same 14 errors remained. The first preservation change was incomplete; merely copying the old task file did not fix all legacy test/scorer references. |
+| #220 | 52274046873 | RED | 219 tests: 14 compatibility errors plus a manifest digest mismatch. The task-pack split was still incomplete and the derived hash was incorrect. |
+| #221 | 52274061829 | RED | 219 tests: one remaining legacy v2 test raised the same TypeError, and the manifest digest still mismatched. |
+| #222 | 52274067008 | RED | 219 tests: remaining failure was the incorrect canonical task-set digest. |
+| #223 | 52274086751 | RED | Same canonical digest mismatch remained. |
+| #224 | 52274113604 | RED | Same canonical digest mismatch remained. |
+| #225 | 52274128850 | RED | Two failures: canonical digest mismatch and the diagnostic-status regression requiring the exact phrase `20-response full-act collection`. |
+| #226 | 52274194458 | RED | One failure remained: diagnostic-status wording did not satisfy the regression assertion. |
+| #227 | 52274283191 | GREEN | Commit `bd6d3660ab8bd54133c801eae6147a5a56d7b0b9`. The single `validate` job completed SUCCESS. Full unit suite: 219 tests passed; official pack acceptance: 5 tests passed; G3: 12; G4: 11; M2 v2 adversarial bundle: 20; reproducible collection: 4; authentic importer: 14; grammar-informed prompt/reference: 2; owner intake: 7; 20-response scoring: 10; 15-response diagnostic: 10. Unified acceptance printed `ACCEPTANCE: PASS`. All 26 workflow steps completed successfully.
+
+### Root-cause ownership and disposition
+
+1. **Assistant-owned integration failure — task schema migration (#217–#221).** I restored the canonical Qwen ten-task file before tracing every existing consumer of the old four-task diagnostic schema. That caused 14 repeated TypeErrors, then one residual TypeError. The old diagnostic was separated into `tasks-v1-diagnostic.json`; the legacy scorer and v2 regression test were redirected to their own task file. These were my integration omissions, not Qwen errors.
+2. **Assistant-owned manifest error (#220–#225).** I wrote an incorrect derived canonical digest. CI recomputation exposed the discrepancy; I corrected the manifest to `47af4759...`. The same failing regression remained across multiple commits because I triggered new workflows before consolidating the correction. That was avoidable rework caused by my process.
+3. **Assistant-owned status-contract regression (#225–#226).** I changed the diagnostic reason text but omitted the exact phrase expected by an existing protocol regression. I restored the explicit phrase in the next commit.
+4. **#227 is a current-state validation, not retroactive absolution.** It proves that the 219-test suite and listed workflow checks passed on commit `bd6d3660...`. It does not change the historical conclusion that #217–#226 were RED, and it does not prove official M2 is complete. The specific regressions above are now covered by the passing test suite; no claim is made that a green workflow erases the cost or rework of the failed runs.
+
+### Remaining official M2 blockers after #227
+
+- The canonical ten-task pack and its derived hashes are restored and integrity-tested.
+- The complete official mutation scorer for all five Qwen classes (`op_swap`, `const_pm1`, `branch_swap`, `var_swap`, `drop_neg`) is not yet implemented and independently tested over all official task domains.
+- The verifier still cannot prove the flow-based bodies for most official tasks; unsupported cases must remain `UNKNOWN`, not be reported as `PROVEN`.
+- Full ten-task golden calibration and the required ask-skip semantics have not been reproduced end-to-end by the official scorer.
+- No eligible pact-only submission bundle from at least three independent model sources per task has been archived and scored.
+- Therefore official M2 remains **NOT_RUN**, G4 remains **INCOMPLETE**, and release remains **BLOCKED**.
+
+The owner was right to challenge the claim that one GREEN automatically settled ten REDs. The correct claim is narrower: #227 validates the corrected repository state for the checks listed above, while #217–#226 remain permanent engineering failure history and the official M2 work remains unfinished.
