@@ -305,7 +305,7 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
     archive_index["files"].sort(key=lambda item: (item["provider"], item["task_id"]))
     report = {
         "schema": "shera-grammar-informed-owner-intake-evaluation-report-v1",
-        "status": "DIAGNOSTIC_SCORED" if provenance_complete else "DIAGNOSTIC_SCORED_PROVENANCE_INCOMPLETE",
+        "status": "MEASURED" if provenance_complete else "MEASURED_WITH_PROVENANCE_LIMITS",
         "received_date": data.get("received_date"),
         "collection_schedule": data.get("collection_schedule"),
         "protocol_version": packet["protocol_version"],
