@@ -27,7 +27,13 @@ class Checker:
         for f in self.p.forms:
             if f.name in self.forms:
                 self.error(f"duplicate type declaration {f.name}")
-            self.forms.setdefault(f.name,{x.name:str(x.type) for x in f.fields})
+            field_map={}
+            for field in f.fields:
+                if field.name in field_map:
+                    self.error(f"form {f.name}: duplicate field {field.name}")
+                else:
+                    field_map[field.name]=str(field.type)
+            self.forms.setdefault(f.name,field_map)
         for b in self.p.bonds:
             if b.name in self.bonds or b.name in self.forms:
                 self.error(f"duplicate type declaration {b.name}")
@@ -76,15 +82,62 @@ class Checker:
                 self.error(
                     f"shape variant constructor {variant_name} collides with a seal"
                 )
+        # Linear resources cannot be hidden inside aggregates or generic
+        # containers in v0.1.1: the ownership checker tracks direct bond bindings.
+        for declaration in [*self.p.forms,*self.p.bonds]:
+            for field in declaration.fields:
+                if self._type_carries_bond(field.type):
+                    self.error(
+                        f"{declaration.name}.{field.name}: aggregate fields cannot embed bond resources in v0.1.1"
+                    )
+        for shape in self.p.shapes:
+            for variant_name,fields in shape.variants:
+                for field in fields:
+                    if self._type_carries_bond(field.type):
+                        self.error(
+                            f"{shape.name}.{variant_name}.{field.name}: shape payloads cannot embed bond resources in v0.1.1"
+                        )
         for s in self.p.seals:
             inferred=self.infer(s.value,{})
             if inferred and not compatible(inferred,str(s.type)): self.error(f"seal {s.name}: expected {s.type}, got {inferred}")
         for a in self.p.acts: self.check_act(a)
         return CheckResult(self.errors,self.warnings)
+    def _type_carries_bond(self,type_ref,seen=None):
+        """Return true for a direct or transitively nested linear bond type."""
+        seen=set() if seen is None else set(seen)
+        if not isinstance(type_ref,TypeRef):
+            return False
+        if type_ref.name in self.bonds:
+            return True
+        if any(self._type_carries_bond(arg,seen) for arg in type_ref.args):
+            return True
+        if type_ref.name in seen:
+            return False
+        seen.add(type_ref.name)
+        for declaration in self.p.forms:
+            if declaration.name==type_ref.name:
+                return any(self._type_carries_bond(field.type,seen) for field in declaration.fields)
+        for shape in self.p.shapes:
+            if shape.name==type_ref.name:
+                return any(
+                    self._type_carries_bond(field.type,seen)
+                    for _,fields in shape.variants for field in fields
+                )
+        return False
+
+    def check_act(self,a):
     def check_act(self,a):
         env={}
         parameter_names=set()
+        if self._type_carries_bond(a.return_type) and str(a.return_type) not in self.bonds:
+            self.error(
+                f"{a.name}: return type {a.return_type} cannot hide a bond inside an aggregate or generic container"
+            )
         for x in a.params:
+            if self._type_carries_bond(x.type) and str(x.type) not in self.bonds:
+                self.error(
+                    f"{a.name}: parameter {x.name} cannot hide a bond inside an aggregate or generic container"
+                )
             if x.name in parameter_names:
                 self.error(f"{a.name}: duplicate parameter {x.name}")
             if x.name in self.seals:
@@ -466,11 +519,19 @@ class Checker:
         if k=="form":
             if e.value not in self.forms: self.error(f"unknown form {e.value}"); return "Unknown"
             fields=self.forms[e.value]
+            provided=set()
             for x in e.children:
+                if x.value in provided:
+                    self.error(f"{e.value}: duplicate field initializer {x.value}")
+                    continue
+                provided.add(x.value)
                 if x.value not in fields: self.error(f"unknown field {x.value} on {e.value}")
                 else:
                     t=self.infer(x.children[0],env,allow_result,allow_old)
                     if t and not compatible(t,fields[x.value]): self.error(f"{e.value}.{x.value}: expected {fields[x.value]}, got {t}")
+            missing=sorted(set(fields)-provided)
+            if missing:
+                self.error(f"{e.value}: missing required field(s): {', '.join(missing)}")
             return e.value
         return "Unknown"
     def is_weak(self,e):

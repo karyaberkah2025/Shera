@@ -280,4 +280,52 @@ act f [outcome ~ Outcome] give Int {
 """)
         self.assertTrue(any("collides with a shape variant constructor" in e for e in check(p).errors))
 
+    def test_duplicate_form_declaration_fields_are_rejected(self):
+        p=parse("""realm forms.duplicate_fields
+form Account { id ~ Int, id ~ Text }
+act main [] give Int { give 0 }
+""")
+        self.assertTrue(any("form Account: duplicate field id" in e for e in check(p).errors))
+
+    def test_form_literal_must_supply_every_required_field(self):
+        p=parse("""realm forms.missing_field
+form Account { id ~ Int, name ~ Text }
+act make [] give Account {
+    give Account { id = 1 }
+}
+""")
+        self.assertTrue(any("missing required field(s): name" in e for e in check(p).errors))
+
+    def test_form_literal_with_all_fields_typechecks(self):
+        p=parse("""realm forms.complete
+form Account { id ~ Int, name ~ Text }
+act make [] give Account {
+    give Account { id = 1, name = "Ada" }
+}
+""")
+        self.assertEqual(check(p).errors, [])
+
+    def test_form_cannot_hide_a_linear_bond_in_a_field(self):
+        p=parse("""realm bonds.in_form
+bond Handle { fd ~ Int }
+form FileRecord { handle ~ Handle }
+act drop [record ~ FileRecord] give Int { give 0 }
+""")
+        self.assertTrue(any("aggregate fields cannot embed bond resources" in e for e in check(p).errors))
+
+    def test_shape_cannot_hide_a_linear_bond_in_payload(self):
+        p=parse("""realm bonds.in_shape
+bond Handle { fd ~ Int }
+shape Resource { Owned[handle ~ Handle] }
+act drop [resource ~ Resource] give Int { give 0 }
+""")
+        self.assertTrue(any("shape payloads cannot embed bond resources" in e for e in check(p).errors))
+
+    def test_generic_parameter_cannot_hide_a_linear_bond(self):
+        p=parse("""realm bonds.generic
+bond Handle { fd ~ Int }
+act drop [handles ~ List<Handle>] give Int { give 0 }
+""")
+        self.assertTrue(any("cannot hide a bond inside an aggregate" in e for e in check(p).errors))
+
 if __name__=='__main__': unittest.main()

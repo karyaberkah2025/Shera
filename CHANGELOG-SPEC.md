@@ -94,6 +94,8 @@ In particular, `tests/golden/bond_leak.sx` is expected to parse and then fail th
 - Interpreter kini mencocokkan payload secara rekursif dan menolak match runtime tanpa arm yang cocok.
 - Memperbaiki propagasi assignment dari arm `match` dan iterasi koleksi ke binding luar, tanpa membocorkan binding lokal arm/iterasi.
 - Nama constructor varian dijaga unik terhadap type declaration, `act`, `seal`, parameter, local `hold`, dan pattern binding untuk mencegah ambiguitas resolusi identifier.
+- Form declaration/literal kini menolak field duplikat dan literal yang menghilangkan field wajib.
+- Checker menolak embedding `bond` dalam aggregate atau generic/container type yang belum bisa dianalisis oleh direct-binding ownership checker.
 - Tidak ada perubahan EBNF; sintaks konstruksi memakai produksi postfix call yang sudah ada.
 
 ## 2026-12-28 — specification cleanup and audit reconciliation

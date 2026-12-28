@@ -239,7 +239,10 @@ class Parser:
                 fields={}
                 if not self.at("}"):
                     while True:
-                        fn=self.name(); self.expect("="); fields[fn]=self.expr()
+                        fn=self.name(); self.expect("=")
+                        if fn in fields:
+                            raise ParseError(f"duplicate form literal field {fn} at {self.t().line}:{self.t().column}")
+                        fields[fn]=self.expr()
                         if not self.accept(","): break
                         if self.at("}"): break
                 self.expect("}"); return Expr("form",n,[Expr("field",k,[v]) for k,v in fields.items()],tok.line,tok.column)

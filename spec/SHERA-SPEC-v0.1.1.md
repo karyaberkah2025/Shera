@@ -296,6 +296,8 @@ bond FileHandle {
 ```
 Aturan v0.1.1: nilai `bond` **tidak boleh diduplikasi** dan **wajib dikonsumsi tepat sekali** pada semua jalur. Pelanggaran = error kompilasi di **semua tier** (ini cek mekanis, bukan pembuktian SMT). Transfer kepemilikan antar-act melalui argumen dan return bertipe `bond` termasuk cakupan v0.1.1. Borrowing/peminjaman tanpa transfer kepemilikan ditunda ke v0.2.
 
+Batas implementasi aman v0.1.1: `bond` hanya boleh muncul sebagai binding bertipe bond secara langsung pada parameter, return, atau local `hold`. Menyembunyikan bond di dalam field `form`, payload `shape`, `bond` lain, atau generic/container seperti `List<Handle>` / `Option<Handle>` belum didukung dan wajib ditolak checker. Ini mencegah resource linear lolos dari analisis ownership yang saat ini melacak binding bond langsung; dukungan aggregate ownership memerlukan revisi semantik dan acceptance test khusus.
+
 ### 8.4 `seal`
 ```shera
 seal MAX_INT32 ~ Int = 2147483647

@@ -88,4 +88,14 @@ act inspect [outcome ~ Outcome] give Int {
         self.assertEqual(p.acts[1].body[0].arms[1][0].kind,"variant")
         self.assertEqual(p.acts[1].body[0].arms[1][0].children[0].kind,"binding")
 
+    def test_duplicate_form_literal_field_is_rejected(self):
+        src="""realm forms.duplicate_literal
+form Account { id ~ Int, name ~ Text }
+act main [] give Account {
+    give Account { id = 1, id = 2, name = "Ada" }
+}
+"""
+        with self.assertRaisesRegex(ParseError,"duplicate form literal field id"):
+            parse(src)
+
 if __name__=='__main__': unittest.main()
