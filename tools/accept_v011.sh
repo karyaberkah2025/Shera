@@ -21,7 +21,7 @@ python -c 'import json,sys; result=json.load(sys.stdin); assert result["result"]
 
 echo "[accept-v0.1.1] negative parser control"
 set +e
-shera parse tests/golden/g1_neg_syntax.sx >/dev/null 2>&1
+shera parse tests/parser/fixtures/g1_neg_syntax.sx >/dev/null 2>&1
 parse_status=$?
 set -e
 test "$parse_status" -eq 2
