@@ -126,7 +126,6 @@ class Checker:
         return False
 
     def check_act(self,a):
-    def check_act(self,a):
         env={}
         parameter_names=set()
         if self._type_carries_bond(a.return_type) and str(a.return_type) not in self.bonds:
