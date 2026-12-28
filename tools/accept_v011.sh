@@ -8,6 +8,9 @@ echo "[accept-v0.1.1] full unit suite"
 python -m unittest discover -s tests -v
 python -m compileall -q src tests bench
 
+echo "[accept-v0.1.1] official Qwen ten-task M2 pack + ask-skip controls"
+python -m unittest tests.test_official_m2_pack -v
+
 echo "[accept-v0.1.1] positive G1 fixtures"
 shera parse tests/golden/g1_bond_decl.sx >/dev/null
 shera check tests/golden/g1_bond_decl.sx >/dev/null
