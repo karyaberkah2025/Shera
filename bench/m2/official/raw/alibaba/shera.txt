@@ -1,0 +1,49 @@
+# task: max2
+pact
+    ask true
+    vow result >= a && result >= b && (result == a || result == b)
+
+# task: min2
+pact
+    ask true
+    vow result <= a && result <= b && (result == a || result == b)
+
+# task: absx
+pact
+    ask true
+    vow result >= 0 && (x < 0 implies result == -x) && (x >= 0 implies result == x)
+
+# task: clamp10
+pact
+    ask true
+    vow result >= 0 && result <= 10 && (x < 0 implies result == 0) && (x > 10 implies result == 10) && (x >= 0 && x <= 10 implies result == x)
+
+# task: inc8_safe
+pact
+    ask x >= -128 && x < 127
+    vow result == x + 1 && result > x && result >= -127 && result <= 127
+
+# task: diskon
+pact
+    ask true
+    vow (x > 1000 implies result == x - 100) && (!(x > 1000) implies result == x) && result <= x
+
+# task: fee
+pact
+    ask true
+    vow (x >= 500 implies result == 0) && (x < 500 implies result == 25) && (result == 0 || result == 25)
+
+# task: signx
+pact
+    ask true
+    vow result >= -1 && result <= 1 && (x > 0 implies result == 1) && (x < 0 implies result == -1) && (x == 0 implies result == 0)
+
+# task: pick100
+pact
+    ask true
+    vow result >= 100 && result >= x && (x >= 100 implies result == x) && (x < 100 implies result == 100)
+
+# task: add8_safe
+pact
+    ask x >= -128 && x <= 100
+    vow result == x + 27 && result >= -101 && result <= 127
