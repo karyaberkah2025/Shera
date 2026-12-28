@@ -41,6 +41,15 @@ def m2_v2_metric(root=ROOT):
         return {**base,"status":"INVALID_EVIDENCE","reason":str(exc)}
 
 
+def m5_gate_status(skipped_unparseable, expected_events, recorded_events, mismatches):
+    """M5 only passes when every scanned source parses and every trust event is recorded."""
+    if skipped_unparseable:
+        return "FAIL"
+    if recorded_events != expected_events or mismatches:
+        return "FAIL"
+    return "PASS"
+
+
 def m2_g4_status(m2):
     """Map active M2 evidence states to G4 without conflating absence and invalidity."""
     status=m2.get("status")
@@ -148,9 +157,16 @@ def run_benchmarks():
     actual_kinds={k:sum(1 for e in payload["entries"] if e.get("kind")==k) for k in expected_kinds}
     mismatches={k:{"expected":v,"actual":actual_kinds[k]} for k,v in expected_kinds.items() if v!=actual_kinds[k]}
     expected=sum(expected_kinds.values()); recorded=len(payload["entries"])
+    m5_gate=m5_gate_status(skipped,expected,recorded,mismatches)
+    m5_reason=(
+        "one or more .sx source files could not be parsed and were excluded from trust inventory"
+        if skipped else
+        "trust-event ledger count or per-kind inventory does not match the source audit"
+        if m5_gate=="FAIL" else None
+    )
     out["metrics"]["M5"]={"status":"MEASURED","source_files":len(programs),"skipped_unparseable":skipped,"expected_trust_events":expected,"ledger_entries":recorded,
         "expected_by_kind":expected_kinds,"actual_by_kind":actual_kinds,"kind_mismatches":mismatches,"unrecorded":max(0,expected-recorded),
-        "gate":"PASS" if recorded==expected and not mismatches else "FAIL"}
+        "gate":m5_gate,"gate_reason":m5_reason}
     if out["metrics"]["M5"]["gate"]!="PASS": out["gate_status"]="FAIL"
     # Weekly implementation gates are reported separately from individual M1-M5 metrics.
     # G1 is evaluated against the revised v0.1.1 contract and executable fixtures.
