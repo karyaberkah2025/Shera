@@ -34,6 +34,22 @@ class GrammarInformedOwnerIntakeTests(unittest.TestCase):
                     self.assertEqual(raw_path.read_text(encoding="utf-8"), answer["raw_response"])
                     self.assertEqual(answer["raw_response"], answer["source"])
 
+    def test_archived_deepseek_m2_002_preserves_the_real_dsa_counterexample(self):
+        data = self.load_data()
+        report, _ = evaluator.build_report(data)
+        deepseek = next(
+            model for model in report["grammar_informed"]["models"]
+            if model["provider"] == "deepseek"
+        )
+        row = next(result for result in deepseek["results"] if result["id"] == "M2-002")
+        self.assertEqual(row["parse"], "PASS")
+        self.assertEqual(row["typecheck"], "PASS")
+        self.assertEqual(row["required_contracts"], "FAIL")
+        self.assertEqual(row["dsa"], "BREACH")
+        self.assertEqual(row["dsa_evidence"]["verdict"], "BREACH")
+        self.assertEqual(row["missing_asks"], ["a % b == 0"])
+        self.assertIsInstance(row["dsa_evidence"]["counter_example"], dict)
+
     def test_tampered_canonical_prompt_hash_is_rejected(self):
         data = self.load_data()
         data["submissions"][0]["answers"][0]["prompt_sha256"] = "0" * 64

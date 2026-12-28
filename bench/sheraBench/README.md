@@ -237,3 +237,22 @@ zero-shot set are descriptive only because fresh-session independence cannot
 be verified. Official M2 remains NOT_RUN, and this intake must not be imported
 as an official M2 v2 evidence bundle. Synthetic reference programs remain
 separate engineering fixtures and are not included in the 20-model denominator.
+
+
+### DeepSeek V4 — M2-002 failure analysis
+
+The archived DeepSeek source parses and type-checks, but its precondition is
+incomplete: it declares \`ask b != 0\` and puts \`a % b == 0\` in a \`vow\`.
+That vow must hold for every non-zero divisor, so the DSA solver correctly finds
+a counterexample (for example, an integer pair such as \`a = 1, b = 2\`).
+The required task semantics instead restrict the admitted inputs with
+\`ask a % b == 0\`; only then is \`give a / b\` required to satisfy
+\`vow result * b == a\`.
+
+The original DeepSeek response remains immutable in the raw archive and remains
+a failed model result. Tests separately verify that the original source is
+BREACH with a solver counterexample, while the corrected contract direction is
+PROVEN. The corrected variant is an engineering control, not a replacement
+model submission and not an addition to the model-response denominator.
+The scorer now carries the DSA obligation, explanation, solver and
+counterexample into each row of the JSON report for auditability.

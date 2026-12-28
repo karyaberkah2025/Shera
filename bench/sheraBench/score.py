@@ -84,7 +84,22 @@ def score_submission(submission, require_complete=True, tasks=None):
         row["missing_vows"]=sorted(required_vows-actual_vows)
         row["missing"]=sorted(set(row["missing_asks"]+row["missing_vows"]))
         reports=verify_program(program,task["tier"])
-        row["verdict"]=reports[0].verdict if reports else "UNKNOWN"
+        verification=reports[0] if reports else None
+        row["verdict"]=verification.verdict if verification else "UNKNOWN"
+        # Preserve the solver's actual obligation and counterexample in the
+        # benchmark result. A bare PROVEN/BREACH label is insufficient for audit.
+        row["dsa_evidence"]=(
+            {
+                "verdict": verification.verdict,
+                "obligation": verification.obligation,
+                "counter_example": verification.counter_example,
+                "explanation": verification.explanation,
+                "solver": verification.solver,
+            }
+            if verification else
+            {"verdict": "UNKNOWN", "obligation": None, "counter_example": None,
+             "explanation": "DSA returned no verification report", "solver": None}
+        )
         row["correct"]=not row["missing"] and row["verdict"]=="PROVEN"
         rows.append(row)
     total=len(rows); correct=sum(x["correct"] for x in rows)
