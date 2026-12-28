@@ -12,6 +12,8 @@ The interpreter validates runtime arguments and return values against primitive,
 
 The v0.1 interpreter is intentionally not a native backend. There is no LLVM, WASM, JIT, garbage collector, or native executable backend in this release. Runtime host IO/Net integrations are not provided; foreign/effect metadata is accounted for in the trust ledger only.
 
+The current project loader parses each .sx file independently. The parser stores bring paths on the AST, but there is no cross-realm resolver/linker that loads imported declarations or validates public exports. stdlib/io.sx is a placeholder, not an executable I/O implementation. Option<T> and Result<T,E> are recognized by the type parser/checker but intentionally fail at runtime. The current shera build command writes .shera/build/manifest.json with lowering metadata; it does not produce an executable binary or WASM module. There is no HTTP server, network stack, routing runtime, database adapter, browser binding, or end-to-end web application in v0.1.1.
+
 Run locally:
 
 ```sh

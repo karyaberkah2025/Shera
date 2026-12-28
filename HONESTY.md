@@ -1,5 +1,445 @@
 # HONESTY
 
+## Current product-quality policy — 28 December 2026
+
+**M2 is an optional AI Capability Benchmark, not a product-quality verdict or release gate.** The official M2 v1 result remains MEASURED / FAIL (Shera 40/50 versus the controlled Dafny-like syntax baseline 48/50); historical raw files, scorer outputs, per-task rows, owner calculation, and provenance remain preserved exactly as recorded below. This policy does not alter that result and does not authorize new model-response collection.
+
+The repository may re-evaluate archived responses as a reproducible diagnostic, but CI and shera bench must not call external model APIs. An M2 result of NOT_RUN, MEASURED/PASS, or MEASURED/FAIL does not change core gate status. M2 describes model performance on a limited task set, not compiler correctness, runtime safety, human usability, speed, memory efficiency, or application readiness.
+
+**Web-app capability is not implemented in v0.1.1.** Current evidence shows a tree-walking interpreter, no host I/O/Net runtime, no cross-realm module linker, no runtime support for Option/Result, no native/WASM executable backend, and no end-to-end web app. Runner #276 (run 52318306873) passed the existing CI workflow on commit acac637857a6db02173e7ee00a282e98a90e4c5c; that is evidence for the checks listed in that workflow only, not evidence of a web application or production readiness.
+
+The current engineering objective is the G5-WebApp vertical slice defined in the canonical spec. It requires a real Shera application with HTTP/browser end-to-end behavior and persistent data. A static HTML example, mocked request handler, or Python/JavaScript implementation of business logic does not satisfy that milestone.
+
+---
+
+# HONESTY
+
+## Current reconciliation state — 28 December 2026
+
+**Validation boundary:** the last fully validated baseline before the current reconciliation commits is GitHub Actions [Runner #167](https://github.com/karyaberkah2025/Shera/actions/runs/52264600087), tested commit `f1a91baecc11d81efff8ad23aad40a7d07fc1fd2`, completed with SUCCESS. It ran 207 unit tests. The reconciliation commits described below have not yet completed their own Runner; they must not inherit #167's GREEN status.
+
+### M2 correction: three different tracks were conflated
+
+The repository previously promoted the 20-response full-act collection to official M2. That was incorrect. It is a four-task, model-writes-the-whole-act diagnostic and does not implement the Qwen-designed 10-task fixed-body, pact-only, mutation-qualified protocol. It cannot be used to close official M2 or G4.
+
+The evidence is now separated explicitly:
+
+1. **Former 20-response full-act diagnostic (superseded and deleted):** five owner-reported model families × four tasks (max, exact_div, increment, clamp). At the time it was evaluated, it measured 20/20 parse, 20/20 type-check, 9/20 complete required contracts, 19/20 DSA PROVEN, and 9/20 fully correct (45%). The owner later directed that the raw 20-answer intake be removed and replaced by Qwen's canonical ten-task fixed-body pack. The raw JSON, evaluator and intake test are deleted; these numbers are historical audit results only.
+2. **15-response pact-only diagnostic:** five model families × three tasks (diskon, max2, inc8_safe). The original raw answers, fixed act bodies, evaluator and tests have been restored under `bench/sheraBench/custom_m2/` from historical commit `d85657b063a4d337bf260431cf985d99b0d3f80`. The source strings are preserved verbatim. The original archive has null model versions and timestamps because those were not supplied with that collection; no metadata was fabricated.
+3. **Official M2 target:** the previously agreed 10-task, fixed-body, pact-only protocol. Each model must supply only its pact; the harness owns the immutable body and task/domain. Qualification requires a PROVEN result and Contract Mutation Score ≥ 0.8; the trivial `vow true` trap must score 0; the weak `inc8_safe` pact must BREACH at x=127. The 10-task pack's previously agreed task identifiers are now recovered from prior project context: `max2`, `min2`, `absx`, `clamp10`, `inc8_safe`, `diskon`, `fee`, `signx`, `pick100`, and `add8_safe`. The agreed qualification rule is DSA `PROVEN` plus Contract Mutation Score ≥ 0.8; the `max2` `vow true` trap must score 0; weak `inc8_safe` must BREACH at x=127. A prior assistant conversation summary explicitly records that the complete original ten-task JSON artifact was supplied in the 26 December conversation, including signatures, fixed bodies, domains, boundary vectors, strong/weak pact goldens, mutation classes/configuration, tau=0.8, and calibration rules. The literal artifact itself has not been recovered into the current accessible conversation context, Library files, or repository. This is an assistant preservation/retrieval failure; it is not evidence that the owner never supplied the design. The exact body bytes and hashes must be recovered from that original artifact before official scoring. Do not fabricate replacements or claim the source was never provided. Consequently official M2 is **NOT_RUN**, G4 is **INCOMPLETE**, and release remains **BLOCKED**.
+
+The M2 gate implementation was corrected so the 15-response diagnostic cannot be promoted into official M2. The superseded four-task full-act intake, evaluator and intake test have now been removed at the owner's explicit direction. The official ten-task Qwen pack is canonical; the 15-response evaluator remains a separate historical diagnostic.
+
+### Timestamp and model-label provenance
+
+Historical provenance note: the deleted 20-response intake had an owner-attested schedule (Asia/Jakarta, first response 26 December 2026 at 23:00 WIB, then five-minute intervals through 00:35 WIB) and owner-reported model/version labels. These were not provider telemetry or independently authenticated metadata. The raw response file has been deleted under the owner's later instruction. The separate 15-response archive retains its incomplete metadata and null values.
+
+### Qwen architecture audit findings and corrections
+
+- **D-1 — protocol/body-lock drift:** confirmed. The active four-task full-act path lacked fixed body hashes and mutation-qualified scoring. It is now classified as diagnostic, not official M2. The 10-task official protocol still requires exact task definitions and body hashes; these are not fabricated.
+- **D-2 — dataset mismatch:** confirmed. The 20 full-act intake was not equivalent to Qwen's official protocol and has now been deleted at the owner's direction. The 15 pact-only responses remain a separate historical diagnostic; Qwen's ten-task fixed-body pact-only specification is the active official task set.
+- **D-3 — provenance:** the deleted 20-response archive's model/version labels and schedule were owner-reported/owner-attested, not independently authenticated. The older 15-response set retains null metadata.
+- **D-4 — G1 parser controls:** `g1_bond_decl.sx` and malformed `g1_neg_syntax.sx` are present; `tools/accept_v011.sh` checks positive bond parsing/checking, assignment runtime value 10, and parser rejection. Unified acceptance passed in Runner #211, #212, and #213.
+- **D-5 — acceptance pack/calibration:** `tools/accept_v011.sh` executes the full suite, Python compilation, positive/negative G1 checks, assignment output, strong-contract mutation threshold, trivial-`vow true` trap, and Int8 overflow counterexample. CI invokes this script in its single job; the script passed in Runner #211, #212, and #213. The official 10-task calibration protocol remains incomplete until its canonical task/body set is restored.
+- **D-6 — comparator identity:** no comparator without a verified project identity and reproducible toolchain may enter the comparison set. The unverified “Blood” label has been removed from active README comparator language; no benchmark may use it without a pinned, independently verified identity.
+- **D-7 — disclosed implementation debt:** imported symbol/type resolution, visibility/export and complete effect enforcement, Option/Result runtime representation, aggregate/borrowing bond ownership, broad DSA over flow/collections/shape, CVC5 fallback, internal verifier, and independent Tier-3 certificate checking remain incomplete. They are not represented as complete.
+
+### Diagnostic measurements (not official M2)
+
+| Collection | Parse | Type check | Complete contracts | DSA PROVEN | Fully correct |
+|---|---:|---:|---:|---:|---:|
+| Former 20 full-act responses (raw dataset deleted) | 20/20 | 20/20 | 9/20 | 19/20 | 9/20 (45%) |
+| 15 pact-only responses | Evaluated separately by restored historical harness; see its report | — | — | — | Grok 0/3; DeepSeek 1/3; Qwen 0/3; Claude 2/3; Gemini 2/3 |
+
+The owner subsequently instructed deletion of the 20-response raw answers and replacement of the active benchmark set with Qwen's ten-task pack. The table above is retained only as a historical audit of results measured before deletion; no 20-answer raw intake remains active in the repository. The 15-response collection remains distinct and neither diagnostic closes official M2.
+
+### Current gates
+
+| Gate / metric | Current status | Meaning |
+|---|---|---|
+| G1 | Previous baseline PASS; new negative parser and runtime controls await Runner | Do not claim new controls passed until CI verifies them |
+| G2 | Previous baseline PASS | DSA fail-closed acceptance remains fixture-scoped |
+| G3 | Previous baseline PASS | M3 and trust diagnostics remain fixture/corpus-scoped |
+| M1 | 86.67% on prior golden mutation suite | PASS on that suite only |
+| Official M2 | **NOT_RUN** | 10-task fixed-body pact-only protocol is not yet fully restored/implemented/collected |
+| Former M2 diagnostic 20 | **HISTORICAL: 9/20 fully correct** | Raw response dataset deleted at owner direction; not active evidence |
+| M2 diagnostic 15 | **MEASURED: see custom_m2 evaluator** | Three-task pact-only diagnostic only |
+| G4 | **INCOMPLETE** | Official M2 not yet measured |
+| Release | **BLOCKED** | Official M2 remains incomplete |
+
+### Current specification limits
+
+Runner #166's full unit suite ran 207 tests. The v0.1.1 parser/checker/interpreter cover closed `shape` variant construction, nullary and payload constructors, exhaustive and nested pattern matching, immutable arm bindings, and write-back of outer assignments from match/iteration scopes. Runtime act boundaries validate primitive, list, form, bond, and shape parameter/return values; malformed host-provided JSON values fail with runtime guards. `Option<T>` and `Result<T,E>` have type-arity recognition but no runtime representation and fail closed. The checker rejects unresolved type names, malformed built-in generic arities, form-literal duplicate/missing fields, bond hiding inside aggregates or discarded expressions, and ambiguous variant namespace collisions. `tests/interp` is included in CI discovery; Runner #145 ran 209 unit tests, and `examples/shape_match.sx` is parsed, checked, and executed in CI. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
+
+The v0.1.1 grammar still has no visibility/export declaration, so public/private act status and export-based `touch` enforcement are not implementable as written. `bring` paths parse, but module loading and imported symbol/type resolution are not implemented. The implemented solver is Z3 4.x via C API; CVC5 fallback, the internal verifier, and Tier-3 independent proof-certificate checking are not implemented. DSA remains limited to Bool/Int/IntN direct-return expressions; flow, collections, forms, shapes, inter-realm obligations and full effect checking return `UNKNOWN`. The `bond` checker fails closed for nested aggregate/generic values and discarded bond-bearing expressions; borrowing and complete runtime foreign-resource execution remain outside that subset.
+
+### Recent engineering audit trail — 28 December 2026
+
+The failures below are retained as engineering evidence rather than erased by later green runs.
+
+| Runner | Result | Finding and correction |
+|---|---|---|
+| #130–#133 | RED, RED, RED, then GREEN | Initial pattern tests used reserved words in realm identifiers; interpreter tests were not discovered because `tests/interp/__init__.py` was missing; one diagnostic assertion also disagreed with the checker message. Test realms, discovery package, and assertion were corrected. #133 passed with 179 tests. |
+| #137–#138 | RED, then GREEN | A duplicate `def check_act` line introduced during checker-helper insertion caused one import-time indentation error and 45 cascading test errors. The duplicate was removed; #138 passed with 192 tests. |
+| #139–#140 | RED, then GREEN | A duplicate `def _type_carries_bond` line caused another import-time indentation error and cascading failures. The duplicate was removed; #140 passed with 196 tests. |
+| #142–#143 | RED, then GREEN | The new bond-bearing match-arm analysis block had incorrect indentation. It was corrected; #143 passed with 203 tests. |
+| #144 | GREEN | M5 inventory was expanded to include all four G2 DSA source fixtures. Report: 35 source files, 22 expected trust events, 22 ledger entries, zero skipped files, zero mismatches. |
+| #145 | GREEN | Runtime argument/return type guards were added. Full suite: 209 tests; all CI steps succeeded. |
+| #150 | GREEN | README/spec alignment and M2 timestamp archive corrections remained compatible with CI; 209 tests passed. |
+| #159 | GREEN | The latest 20 grammar-informed owner responses were scored; raw archive contains 20 task files. Stage results: 20 parse, 20 typecheck, 9 complete contracts, 19 DSA PROVEN, 9 fully correct. |
+| #160–#161 | RED, RED | First attempt to replace the old M2 intake and separate G4 measurement from comparator outcome had incomplete evaluator/test wiring. The failures were not accepted as valid implementation. |
+| #162 | GREEN | Intermediate M2 evaluator metadata repair passed; 211 tests. It did not yet include the final G4/status correction. |
+| #164 | RED | Two unit-test errors because the active owner evaluator still imported the paired zero-shot module after that superseded module was deleted. The stale import was removed. |
+| #165 | RED | Four unit-test errors because the active evaluator still called the deleted module's row-normalizer helper. The helper was reimplemented locally so the active evaluator no longer depends on the old evaluator. |
+| #166 | GREEN | Final M2/G4 correction passed. Full unit suite: 207 tests; all dedicated acceptance and release-readiness steps succeeded. Report: M2 MEASURED 9/20 (45%), G4 PASS, same-task-set Dafny-like comparison PENDING_BASELINE, overall release BLOCKED. M1 86.67%, M3 1%/3% fixture rework, M4 4/4, M5 35 files and 22/22 trust events. |
+
+These corrections were implemented directly on `main`. The latest green run does not erase the failed attempts; it records that their diagnosed causes were corrected and re-tested.
+
+
+The dated records below are retained as engineering history. Where a historical snapshot conflicts with this current section, the current section and its cited Runner artifact are authoritative for the current state.
+
+
+## Status pemilik visi (Bab 27; dipertahankan apa adanya)
+
+| Klaim | Status |
+|---|---|
+| Parser subset Shera berfungsi | **TERBUKTI** (sandbox) |
+| DSA menangkap bug tersembunyi + counter-example | **TERBUKTI** (sandbox) |
+| Essence hash tahan rename & komutatif | **TERBUKTI** (sandbox) |
+| Essence hash ≠ ekuivalensi semantik | **TERBUKTI (batas)** |
+| Proof cache inkremental 3% kerja ulang | **TERBUKTI** (skala mainan) |
+| Contract mutation score + loop penguatan | **TERBUKTI** (skala mainan) |
+| Trust ledger gate PASS/FAIL | **TERBUKTI** (sandbox) |
+| Shera lebih ringkas dari bahasa lain | **TERBANTAH** (30 vs 27 token) |
+| Shera lebih cepat/aman dari Rust | **BELUM ADA BUKTI**; comparative track not yet run |
+| Shera ramah AI (LLM sukses lebih tinggi) | **HIPOTESIS**, uji M2 |
+| Backend secepat C | **BELUM**, v0.1 interpreter |
+
+## Historical snapshot — status implementasi repo ini (26 Desember 2026; superseded by current state above)
+
+| Area | Status implementasi | Bukti lokal / batas |
+|---|---|---|
+| Lexer + parser | **IMPLEMENTED v0.1.1** | EBNF Bab 6, bond declaration, assignment, bounds operators, flow block disambiguation; GitHub Actions #25 lulus. |
+| Type checker | **IMPLEMENTED v0.1.1 SUBSET** | Primitive, list, form, bond field typing, assignment compatibility, mutable hold, immutable params/seals, linear bond transfer/leak/use-after-move checks; GitHub Actions #25 lulus. Shape/effect coverage remains incomplete. |
+| DSA | **IMPLEMENTED v0.1.1 SUBSET** | Native Z3 C API for Int and signed Int8/16/32/64; direct-return expression fragment only. Type checker is mandatory before DSA; unsupported bodies, invalid types, proof bounds and Tier 3 certificates return `UNKNOWN`. Division/modulo require nonzero-divisor proof. Foreign implementations are never `PROVEN` from declaration bodies. No CVC5 fallback or independent certificate checker. |
+| Tier lowering | **DESAIN / IMPLEMENTASI AWAL** | Metadata tier, guard manifest dan label artefak; belum ada biner native atau proof-carrying binary. |
+| Interpreter | **IMPLEMENTED SUBSET** | Tree walker, pact runtime guards, IntN wrapping, list/form, assignment persistence and loop-local scope; not all flow/shape/effect and host IO/Net forms execute. |
+| Essence hash | **TERBUKTI, batas struktural** | SHA3-256; alpha-renaming dan operator komutatif yang ditentukan. Seal value masuk ke hash. Bukan ekuivalensi semantik. |
+| Proof cache | **TERBUKTI PADA FIXTURE** | Kunci essence/tier/solver/spec/options + `dsa_semantics`; invalid source tidak boleh memakai cache, foreign verdicts bypass cache. M3 tetap workload fixture terkontrol. |
+| Mutation | **TERBUKTI PADA GOLDEN SUITE** | Single-point operator/constant/branch mutation; skor non-mutatable act tidak diperlakukan sebagai skor 100%. Klasifikasi ekuivalensi terbatas pada fragmen DSA. |
+| Trust ledger | **TERBUKTI PADA KORPUS TERPARSING** | `assumed`, `foreign`, `budget`, `weak_pact`, `unknown`, `unverified` dan production policy diuji; bukan bukti formal bahwa semua sumber eksternal mungkin ter-cover. |
+| SGR | **DESAIN / IMPLEMENTASI AWAL** | JSON turunan untuk act, tanpa LSP dan tanpa round-trip AI tervalidasi. |
+| Bond | **IMPLEMENTED CHECKER SUBSET v0.1.1** | Linear checker rejects unconsumed bonds, duplicate transfer, use-after-move, aliases/copies, and incomplete boolean match paths. Transfer to foreign acts is an explicit ownership boundary. Runtime foreign execution and borrowing remain outside this subset. |
+| Assignment / mutable local | **IMPLEMENTED v0.1.1** | `assign_stmt` parsed; checker allows assignment only to `hold` locals with type compatibility; interpreter updates existing bindings and preserves outer loop-local state. |
+
+## Historical benchmark snapshot — hasil `shera bench` (26 Desember 2026; superseded by Runner #126)
+
+| Metrik | Hasil aktual | Interpretasi |
+|---|---:|---|
+| M1 | 16 `KILLED`, 3 `SURVIVED_SPEC_GAP`; skor 84,21% | **PASS** pada golden mutation suite yang tercantum di harness. |
+| M2 | NOT RUN; 4 tugas, tidak ada submission LLM independen | **BELUM DIUKUR**. Tidak ada angka keberhasilan LLM atau klaim melampaui baseline. |
+| M3 | 2/200 act berubah: 198 cache-hit, 2 verifier call (1% kerja ulang). Fixture 6/200: 194 cache-hit, 6 verifier call (3%). | **PASS** pada benchmark source-edit 200 act terkontrol; belum mewakili workload repositori produksi. |
+| M4 | 4/4 bug tertanam tertangkap | **PASS** pada empat fixture representatif (`max_bug`, `inc_overflow`, `safe_div`, `div_zero_unchecked`), bukan klaim atas semua kelas bug. |
+| M5 | 26 file `.sx` berhasil diparse; 9 event trust diharapkan dan 9 tercatat; 0 mismatch | **PASS** pada korpus yang dipindai. `bond_leak.sx` sengaja tidak dapat diparse karena konflik grammar dan dicatat sebagai pengecualian. |
+
+**Validasi lokal 26 Desember 2026:** 44/44 unit test lulus; `compileall` lulus; sembilan subcommand CLI terdaftar; enam contoh di `examples/` lulus parse/check; tiga proof fixture positif menghasilkan `PROVEN`; empat fixture negatif menghasilkan `BREACH` (exit 4); Tier 3 yang belum memiliki certificate tetap `UNKNOWN` (exit 5); interpreter, SGR JSON, mutation, build Tier 1, production audit (FAIL yang diharapkan, exit 8), dan `shera bench` berhasil dieksekusi. Hasil tersebut adalah bukti lokal, bukan hasil GitHub Actions.
+
+**Status keseluruhan gate: BLOCKED pada G4/M2.** G1 acceptance kini diuji terhadap kontrak v0.1.1 melalui fixture bond transfer, bond leak, assignment, dan bounds. M2 belum dijalankan karena tidak ada submission LLM independen dan baseline Dafny-like. M1/M3/M4/M5 tetap dibatasi pada fixture/harness yang dijelaskan. `shera bench` tidak mengarang hasilnya. Exit code CLI `bench` tetap 0 sesuai tabel Bab 20; pipeline CI secara terpisah menahan gate sampai `gate_status` menjadi `PASS`.
+
+Tidak ada angka kinerja atau klaim keunggulan umum yang dipublikasikan di README. `UNKNOWN` tetap berbeda dari `PROVEN`.
+
+## Bukti GitHub Actions — 26 Desember 2026
+
+- **Source bootstrap:** commit `b271633b5c33ca8a378c5da377c9efeeece4f610` pada `main` memuat 108 file perubahan (3.366 insertions, 65 deletions). Run #3 `51921619046` memverifikasi 25/25 chunk dan mengekstrak 114 entri arsip.
+- **Validasi Runner:** instalasi Z3/Shera, unit tests, kompilasi Python, parse/check seluruh contoh, positive/negative DSA golden cases, interpreter, SGR JSON, mutation, build Tier 1, dan audit policy berjalan sukses. Langkah release-gate berikutnya memeriksa metrik aktual lalu menghentikan job dengan status gagal yang disengaja karena G1 masih `BLOCKED` dan G4 `INCOMPLETE`. Ini bukan klaim bahwa gate rilis lulus.
+- **Benchmark Runner:** M1/M3/M4/M5 berstatus PASS hanya pada fixture yang dijelaskan di atas; M2 tetap `NOT_RUN`. Kesimpulan benchmark `BLOCKED` sesuai kontrak.
+- **Bootstrap satu-kali:** run #4 `51921785500` sempat terpicu lagi ketika workflow bootstrap masih terpasang setelah arsip sumber sudah diekstrak dan dihapus. Run tersebut gagal karena manifest bootstrap sudah tidak ada; workflow satu-kali kemudian dihapus pada commit `0106e5d24dd5fedb00a2638af09c34742427bc3b`. Workflow permanen `.github/workflows/ci.yml` menggantikannya dan hanya berjalan pada `main`.
+
+Kesimpulan yang boleh diambil: source tree kini terpasang dan pemeriksaan implementasi yang dijalankan Runner lulus; **release Shera v0.1 tetap BLOCKED**, bukan GREEN, sampai konflik grammar Bab 6 diselesaikan melalui revisi spesifikasi eksplisit dan bukti G4 tersedia.
+
+
+## Audit hardening — 26 Desember 2026
+
+- Interpreter kini menerapkan wrapping two's-complement pada setiap operasi aritmetika Int8/16/32/64, termasuk hasil antara dan unary minus. Sebelumnya wrapping hanya dijamin pada beberapa titik penyimpanan/pengembalian.
+- DSA kini memakai Z3_mk_bvneg untuk unary minus pada bit-vector. Binding sebelumnya memanggil operasi sort Int terhadap BitVec, yang menghasilkan Z3 sort mismatch pada kasus unary minus Int8.
+- Expression arm pada statement flow match kini dievaluasi dalam scope arm dan tidak menghentikan eksekusi act secara tidak sengaja.
+
+Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbaikan ini menunggu validasi Runner pada commit setelah perubahan ini. Gate rilis tetap BLOCKED oleh konflik grammar G1 dan bukti G4 yang belum tersedia.
+
+## Runner validation after IntN hardening — 26 Desember 2026
+
+- Commit: `df4a06f55d90e351c1d9ca9aa8979b2adfae2e45` pada `main`.
+- GitHub Actions run #7 (`51922670635`) mengeksekusi **44 tests**; seluruh test lulus dalam 1.415 detik. `compileall`, parse/check semua contoh, positive/negative DSA golden cases, interpreter/SGR/mutation/ledger/build, dan benchmark harness juga selesai sukses.
+- Regression coverage baru yang lulus Runner: Int8 unary negation pada solver bit-vector, wrapping Int8 di ekspresi antara, wrapping unary negation Int8, serta kelanjutan act setelah expression arm pada match.
+- Langkah `Enforce truthful release gate` tetap gagal secara disengaja dan benar: G1 `BLOCKED`, G4 `INCOMPLETE`, M2 `NOT_RUN`, keseluruhan `gate_status=BLOCKED`. Run ini bukan release PASS.
+
+
+## Revisi kontrak SHERA v0.1.1 — 26 Desember 2026
+
+- Kontrak v0.1.1 diterbitkan di `spec/SHERA-SPEC-v0.1.1.md`; dokumen v0.1.0 dipertahankan sebagai sejarah dan tidak ditimpa.
+- G1 grammar-level authorization: bond declaration, assignment statement, comparison operators for bounds, and flow-statement brace disambiguation are now specified.
+- **Implementation status remains INCOMPLETE.** Parser, checker, interpreter, DSA/bounds handling, acceptance fixtures, SheraBench expansion, CLI acceptance orchestration, and CI integration still require code changes and local verification. This spec revision alone does not clear G1/G4 and does not change M2 from NOT_RUN.
+
+
+## Bukti G1 Bond Linear Ownership — 26 Desember 2026
+
+- Branch `feat/v0.1.1-g1-runtime`, commit `cb8ac03ea1246fba2f3e1983752859bb88fd7c20` (sebelum acceptance gate update): GitHub Actions #25 SUCCESS, 56 unit tests passed, parse/check examples, DSA golden cases, interpreter, SGR, mutation, build, audit, and benchmark steps passed.
+- CI #23 dan #24 RED selama pengembangan ownership checker; keduanya menghasilkan dua kegagalan yang ditelusuri ke pemodelan act penerima dan diperbaiki dengan explicit foreign ownership boundary.
+- CI #25 PASS tidak berarti release ready: M2/G4 masih incomplete. G1 acceptance gate sudah lulus pada Runner #29 dengan fixture v0.1.1; G4/M2 tetap incomplete.
+
+
+## Bukti G1 Acceptance — GitHub Actions #29
+
+- Commit: `aa50227f207c1583376ce6d1ec61d6bd390f1053` pada `feat/v0.1.1-g1-runtime`.
+- Run #29: `51959849199` — **SUCCESS**. 56 unit tests lulus; Python compileall, parse/check examples, DSA positive/negative golden cases, interpreter, SGR, mutation, build, audit, benchmark, dan report checks lulus.
+- G1 acceptance: **PASS** berdasarkan pemeriksaan executable `bond_transfer.sx`, `bond_leak.sx` (harus ditolak checker), `g1_assignment.sx`, dan `g1_steps_bound.sx` terhadap kontrak v0.1.1.
+- G4/M2: **INCOMPLETE / NOT_RUN** karena belum ada submission LLM independen dan baseline Dafny-like. Overall release status tetap **BLOCKED**; CI SUCCESS bukan release approval.
+- Pull request #1 tetap terbuka, belum di-merge. `main` tidak diubah oleh pekerjaan branch ini.
+
+
+## Bukti G2 DSA Semantic Integrity — 26 Desember 2026
+
+- Branch: `feat/v0.1.1-g2-dsa-integrity`; tested commit: `41a5c13c91b614e6d4d2571a742253e313ffa9fa`.
+- GitHub Actions #36 / run `51961292132`: **SUCCESS**. Unit suite: **63 tests passed**; compileall, examples parse/check, positive/negative DSA golden cases, interpreter/SGR/mutation/ledger/build, benchmark, and release-readiness assertions all passed.
+- G2 acceptance: **PASS**. Exact verdict fixtures cover `PROVEN` (`max_ok`), `BREACH` (`max_bug`), and `UNKNOWN` (unsupported fragment, ill-typed pact, foreign implementation, parameter/seal collision, duplicate seal). M4 planted-bug corpus: **4/4 caught (100%)**.
+- Fail-closed changes: type-check before DSA; type-check before proof-cache lookup; invalid programs cannot reuse cached `PROVEN`; foreign acts return `UNKNOWN` and bypass cached verdicts; cache key includes `dsa_semantics=g2-integrity-1`.
+- Namespace fixes: parameters cannot shadow seals; duplicate seal declarations are rejected; SMT identifier resolution prefers a parameter binding over a same-named constant (and the checker rejects that collision).
+- Runner #32–#35 exposed integration defects in fixture placement, reserved realm identifiers, and the proof-cache test sentinel / acceptance fixture path. Those were corrected before #36. No failed run is represented as a pass.
+- G1 remains PASS. G4/M2 remains INCOMPLETE because independent LLM submissions and a comparable Dafny-like baseline have not been collected. Overall release remains BLOCKED.
+
+
+## G3 — Incremental Verification & Trust Integrity (implementasi branch)
+
+- `program_context_hash` menghitung SHA3-256 atas konteks semantik program: realm, daftar `bring`, deklarasi, seal, serta seluruh act yang dinormalisasi secara alpha. Source-location dan nama deklarasi act/parameter/local tidak mengubah fingerprint jika semantik act tetap sama.
+- Proof-cache key mengikat fingerprint konteks act bersama essence act, tier, versi solver, spec, dan semantik G2. Perubahan realm atau deklarasi program membatalkan reuse verdict sebelumnya; strategi ini sengaja konservatif dan dapat menginvalidasi act yang sebenarnya tidak terpengaruh.
+- Fingerprint mencakup referensi `bring`, tetapi parser/CLI saat ini belum memuat dan mengikat isi file dependency eksternal. Tidak ada klaim bahwa perubahan isi modul eksternal sudah terdeteksi.
+- Ledger schema v2 menyimpan SHA3-256 checksum atas project, spec version, dan entries. Production/development audit menolak ledger lama tanpa metadata, checksum mismatch, serta struktur root/entries yang malformed.
+- **Batas trust:** checksum bukan tanda tangan digital atau autentikasi. Pihak yang dapat mengubah ledger sekaligus menghitung ulang checksum masih dapat memalsukan ledger. Authenticity memerlukan trust anchor/signature atau MAC yang dikelola terpisah; fitur itu belum diimplementasikan.
+- Regression tests G3 ditambahkan untuk perubahan realm/seal/import, stabilitas terhadap source-location, cache key lintas realm, ledger tampering, legacy ledger, dan malformed ledger.
+- Status acceptance G3 menunggu hasil GitHub Actions pada branch ini. G1/G2 PASS tidak berubah menjadi klaim release-ready; G4/M2 tetap INCOMPLETE dan release tetap BLOCKED.
+
+
+### Bukti Runner G3 — GitHub Actions #52
+
+- Tested head: `c541ef12ff3b2430e6cb70eff7bf09462fd405ea`; run `51962647660` — **SUCCESS**.
+- Full unit suite: **75 tests passed**. Dedicated G3 acceptance suite: **12 tests passed**. Python compileall, examples parse/check, positive/negative DSA, interpreter/SGR/mutation/ledger/build, benchmark, truthful release-readiness checks, and artifact upload all succeeded.
+- M3 incremental cache evidence: baseline 200/200 verifier calls; 2 changed acts caused 198 cache hits and 2 re-verifications (**1% rework**); 6 changed acts caused 194 cache hits and 6 re-verifications (**3% rework**). Both are below the 5% fixture target; M3 gate **PASS**.
+- Runner #39 was RED on a legacy alpha-renaming cache expectation. Runner #44 passed unit/G3 tests but was RED because whole-program fingerprinting forced 100% re-verification. The implementation was narrowed to per-act context; Runner #52 confirms M3 returned to 1%/3% rework while retaining realm isolation.
+- G3 acceptance: **PASS** on this tested head. G4/M2 remains **INCOMPLETE**; overall release remains **BLOCKED**. CI success is not release approval.
+
+
+## G4 — Independent Verification & Comparative Evidence (engineering implementation)
+
+- G4 work is scoped to M2/SheraBench evidence integrity. The scorer now requires at least three distinct provider/model/version submissions, each carrying a prompt SHA-256, collection timestamp, raw-response evidence URI, exact task-set digest, and source answers for every task.
+- The comparator is no longer an arbitrary `baseline_rate` scalar. It must include system/version, method, evaluator, evaluation timestamp, task-level correct/total counts, evidence URI, protocol version, and the same task-set digest.
+- The scorer rejects missing/duplicate/extra task answers, duplicate model identities, task-set drift, incomplete task-level baseline coverage, invalid prompt digests/timestamps, and missing/non-HTTP evidence references. The aggregate model correctness rate must strictly exceed the measured baseline rate for M2 PASS.
+- Provenance fields and evidence URLs are declared metadata, not cryptographic authentication. Human review must inspect the archived raw responses and baseline execution; this implementation does not verify provider identity or independently fetch/attest external evidence.
+- Protocol and collection instructions are in `bench/sheraBench/README.md`; regression coverage is in `tests/test_sherabench_g4.py`; CI runs a dedicated G4 evidence-protocol acceptance step.
+- **No independent model submissions or comparator results were collected or fabricated during this implementation.** There is no `submissions.json` evidence bundle in the repository. M2 remains `NOT_RUN`; G4 remains `INCOMPLETE`; release remains `BLOCKED`.
+- The four-task corpus is small and measures only the declared task rubric. Even a future PASS would not establish general superiority, broad LLM usability, or performance against all verified-programming languages.
+
+
+### Runner evidence — G4 protocol implementation
+
+- GitHub Actions #58 (51963676345) on tested head 0d901b67a49316a84e1d6a369851ead8ff68b55b: **SUCCESS**.
+- Full unit suite: **86 tests passed**. Dedicated G4 evidence-protocol suite: **11 tests passed**. G3 acceptance, compileall, examples parse/check, DSA positive/negative cases, interpreter/SGR/mutation/ledger/build, benchmark harness, truthful release-readiness assertions, and benchmark artifact upload all succeeded.
+- Existing SheraBench single-submission API compatibility is preserved. The M2 aggregate path exclusively uses the strict evidence-bundle validator.
+- Benchmark report still correctly records M2 NOT_RUN, G4 INCOMPLETE, and release BLOCKED; this Runner proves the evidence protocol implementation, not the empirical comparison.
+- M3 remained at 1% rework for 2/200 changed acts and 3% for 6/200 changed acts on the controlled fixture.
+
+
+## Reconciliation work after Qwen's architecture audit — 28 December 2026
+
+This section records the corrective work and its actual validation boundary. It does not overwrite earlier runner history.
+
+### Confirmed implementation mistakes
+
+1. The four-task full-act owner diagnostic was previously described too close to the official M2 track. It is not the Qwen-designed official protocol. The 15-response three-task pact-only collection is also distinct. Official M2 remains the 10-task fixed-body pact-only protocol with mutation qualification and calibration.
+2. The initial fixed-body hash test did not actually raise when the body changed. Runner #196 exposed this. The evaluator was changed so body integrity is checked before parsing/scoring, and the regression test now exercises the exception path.
+3. The first G1 malformed parser fixture was placed under `tests/golden/`, which M5 intentionally inventories as valid Shera source. Runner #198 correctly failed M5 because it found the intentionally malformed file among valid source files. The fixture has now been moved to `tests/parser/fixtures/g1_neg_syntax.sx`; parser tests, G1 acceptance and the shell acceptance pack reference that dedicated negative-fixture location. It is no longer part of the M5 source corpus.
+4. The acceptance and calibration script was introduced before every CLI assumption had been independently validated. Runner #198 shows the script step passed, but that does not make the overall workflow pass: the release-readiness assertion failed on M5. This distinction is retained.
+5. README contained an unverified "Blood" comparator candidate. It has been removed from the runnable candidate list; the README now requires verified project identity and reproducible toolchains.
+
+### Corrective changes made directly on main
+
+- Added G1 positive bond declaration fixture and a dedicated malformed parser fixture outside the M5 source inventory.
+- G1 acceptance checks the bond declaration, assignment runtime output 10, and rejection of malformed syntax.
+- Added `tools/accept_v011.sh` and wired it into the single CI job. It runs unit tests, compile checks, G1 positive/negative controls, mutation calibration, the `vow true` zero-score trap, and the Int8 overflow negative case.
+- Restored/retained the 15-response pact-only diagnostic separately from the 20-response full-act diagnostic. Its evaluator now reports mutation score and a separate qualification field; raw model answers are not rewritten.
+- Added fixed-body hashes for the three pact-only diagnostic tasks and a regression test for body tampering. These hashes protect that diagnostic task body; they do **not** constitute the missing official 10-task M2 body set.
+- Corrected the 20-response intake note: the owner-attested schedule is 26 December 2026 23:00 WIB, then five-minute increments through 27 December 2026 00:35 WIB. These are explicitly reconstructed from the owner's confirmation, not provider telemetry. Model/version labels remain owner-reported and unauthenticated.
+- Model-version provenance is now validated and propagated into evaluation reports. This is descriptive provenance, not model authentication.
+
+### Runner evidence and remaining validation
+
+- Runner #196 failed on the fixed-body tamper regression: the exception was swallowed as a model parse result. This was an implementation bug and was corrected.
+- Runner #198 completed with **FAIL**. Its unified acceptance-pack step passed, but M5 failed because `tests/golden/g1_neg_syntax.sx` was counted as an unparseable source. The release-readiness step therefore failed. This was an integration error introduced by the assistant.
+- The fixture was moved to `tests/parser/fixtures/g1_neg_syntax.sx`; parser regression, G1 gate, and shell acceptance references were updated. The malformed fixture is now outside M5's valid-source roots.
+- Runner #205 completed **SUCCESS** on the fixture relocation: unified acceptance passed; 214 unit tests passed; M1 mutation score was 86.67% (13 killed, 2 survived spec gaps); M5 inventoried 37 source files, skipped 0, and reconciled 26/26 trust events with no mismatches. Release correctly remained BLOCKED because official M2 is NOT_RUN.
+- Runner #210 completed **SUCCESS** after the Shera identity/spec/README corrections. It repeated the 214-test acceptance, mutation calibration (86.67%, `vow true` trap 0.0), M5 37/37 with zero skipped and 26/26 trust events. The report still correctly says official 10-task M2 NOT_RUN, G4 INCOMPLETE, release BLOCKED.
+- Official M2 remains NOT_RUN; G4 remains INCOMPLETE; release remains BLOCKED. Neither the 20-response full-act diagnostic nor the 15-response pact-only diagnostic is promoted into official M2.
+- The complete canonical 10-task fixed-body protocol and its exact body hashes must be recovered from the original Qwen/owner specification or historical project records. Do not invent substitute tasks or infer that the three-task diagnostic is the official 10-task suite.
+
+
+### Explicit accountability for Runner #176–#202
+
+The RED outcomes in Runner #176 through #202 belong to the assistant-authored engineering/workflow changes and their integration failures. They are not failures caused by Qwen's design or audit. Qwen's audit identified requirements and deviations; responsibility for the failing implementations, regressions, and rework remains with the assistant. Later successful runs validate only the corrected state covered by those runs; they do not erase the RED history. Runner #205, #210, and #211 provide later acceptance evidence, but official ten-task M2 remains NOT_RUN until the original Qwen task pack is restored and scored.
+
+The run-log review groups the repeated failures by root cause rather than treating every commit title as a separate defect:
+
+| Runner range | Assistant-owned failure | Corrective disposition |
+|---|---|---|
+| #176–#193 | The intentionally malformed parser-negative fixture was placed under `tests/golden/`, while the all-valid checker fixture sweep treated that directory as parseable input. Repeated commits added acceptance logic and M2 work without first isolating that fixture, so the same parser error kept failing CI. | Fixture was moved to `tests/parser/fixtures/`; parser-negative test and acceptance-script references were updated. |
+| #192–#195 | The fixed-body tampering regression was initially ineffective: the evaluator did not raise the expected protocol-integrity error when a task body was changed. | Hash validation was moved ahead of parsing/scoring; the regression now checks fail-closed behavior. |
+| #196–#199 | The malformed parser fixture still entered the M5 valid-source inventory, causing the release-readiness step to fail on M5 even when the main acceptance step advanced. | The fixture was moved out of the M5 source roots. |
+| #200–#202 | The fixture relocation left stale references to the old `tests/golden/g1_neg_syntax.sx` path, producing `FileNotFoundError` in the parser regression. | Test and CLI/acceptance references were corrected; Runner #205 passed the integrated fix. |
+
+This is a record of assistant integration mistakes and repeated incomplete fixes. Qwen did not cause these RED runs. The later GREEN runs are evidence of the corrected tree only, not retroactive validation of the failed commits.
+
+
+## Official Qwen M2 pack restoration — 28 December 2026
+
+The owner has now re-supplied the complete original artifact verbatim from `SHERA-AGENT-PACK-v0.1.1.md` §4 in this conversation. The earlier assistant statement that the literal artifact could not be recovered was superseded by this direct source. The previous absence of the artifact from the repository and the assistant's failure to preserve it were assistant-owned errors; they are not Qwen errors.
+
+- Canonical official task pack restored at `bench/sheraBench/tasks.json`: ten tasks `max2`, `min2`, `absx`, `clamp10`, `inc8_safe`, `diskon`, `fee`, `signx`, `pick100`, `add8_safe`.
+- The original task JSON retains `suite_version=0.1`, `tau=0.8`, the five specified mutant classes, bounded equivalence labeling, all exact fixed bodies/domains/golden weak+strong pacts, the Int8 trap note, and the `max2 vow true` trap. No body hashes or precomputed prompt hashes were inserted into the source artifact.
+- Derived-only manifest: `bench/sheraBench/official_m2/manifest.json`. It documents canonical task-set SHA-256 `d1f8ab9f334708af8a6283699bd4a7b069a756dbcd535461a0c1eeaf39f66f17`, per-body SHA3-256 values, and the provenance that these are harness-derived.
+- The former four-task full-act diagnostic task file was preserved separately as `bench/sheraBench/tasks-v1-diagnostic.json`; the legacy `score.py` and its v2 regression test now read that separate diagnostic file. The existing v2 diagnostic continues to use its own `tasks-v2.json`. At the time of the Qwen pack restoration, the 20-response and 15-response raw collections had not been overwritten. The owner later explicitly directed deletion of the 20-response raw intake; that later instruction supersedes this earlier state. The 15-response historical diagnostic remains separate.
+- Added `tests/test_official_m2_pack.py` and wired it into `tools/accept_v011.sh`. These tests check the exact ten-task inventory, canonical task hash, all fixed-body hashes, domain sentinels, explicit trap, and the DSA Int8 ask-skip behavior: strong `inc8_safe` proves under `ask x < 127`; weak `inc8_safe` breaches with counterexample `x=127`.
+
+**Important incomplete work:** this restoration and its acceptance tests do not yet constitute a completed official M2 scorer or official model evidence. The current DSA encoder supports a direct-return expression fragment and does not model the flow bodies used by most official tasks; those tasks must fail closed as UNKNOWN until the verifier/evaluator supports their semantics. The five official mutation classes must also be implemented and tested against the bounded task domains, including ask-skip handling, before golden calibration can be claimed. No owner/model pact-only submissions against this canonical ten-task pack are currently archived. Official M2 therefore remains **NOT_RUN**, G4 remains **INCOMPLETE**, and release remains **BLOCKED**. Do not claim all ten golden strong scores, the max2 trap score, or task qualification have been independently reproduced by the repository harness until the official scorer actually runs them.
+
+The four-task diagnostic being placed in `tasks.json` and then treated as if it were the intended benchmark was an assistant implementation/process error. The 20-response diagnostic (five models × four prompts) was also wrongly allowed to dominate the official M2 workflow. Qwen's ten-task specification was the source of truth; GPT's deviation and resulting confusion are GPT's responsibility.
+
+
+## Superseding accountability record — Runner #217–#227 (28 December 2026)
+
+This section supersedes stale statements above that say the ten-task Qwen artifact is not recovered or that the reconciliation commits have not yet been validated. The owner re-supplied the original artifact in this conversation; it is restored in `bench/sheraBench/tasks.json`. Its verified canonical SHA-256 is `47af4759f472949b1b96862d855a09b0946f824f869491ef07ad48f8b3d1c513`. The earlier manifest value `d1f8ab9f334708af8a6283699bd4a7b069a756dbcd535461a0c1eeaf39f66f17` was wrong and was corrected.
+
+### Exact Runner evidence
+
+| Runner | GitHub run ID | Result | Observed failure / evidence |
+|---|---:|---|---|
+| #217 | 52273939500 | RED | 214-test suite: 14 errors, `TypeError: string indices must be integers, not 'str'`. Legacy SheraBench/G4 tests were still interpreting the newly restored ten-task `tasks.json` as their old diagnostic schema. |
+| #218 | 52273970351 | RED | Same 14 schema-compatibility errors; the initial separation had not yet reached every consumer. |
+| #219 | 52274011796 | RED | Same 14 errors remained. The first preservation change was incomplete; merely copying the old task file did not fix all legacy test/scorer references. |
+| #220 | 52274046873 | RED | 219 tests: 14 compatibility errors plus a manifest digest mismatch. The task-pack split was still incomplete and the derived hash was incorrect. |
+| #221 | 52274061829 | RED | 219 tests: one remaining legacy v2 test raised the same TypeError, and the manifest digest still mismatched. |
+| #222 | 52274067008 | RED | 219 tests: remaining failure was the incorrect canonical task-set digest. |
+| #223 | 52274086751 | RED | Same canonical digest mismatch remained. |
+| #224 | 52274113604 | RED | Same canonical digest mismatch remained. |
+| #225 | 52274128850 | RED | Two failures: canonical digest mismatch and the diagnostic-status regression requiring the exact phrase `20-response full-act collection`. |
+| #226 | 52274194458 | RED | One failure remained: diagnostic-status wording did not satisfy the regression assertion. |
+| #227 | 52274283191 | GREEN | Commit `bd6d3660ab8bd54133c801eae6147a5a56d7b0b9`. The single `validate` job completed SUCCESS. Full unit suite: 219 tests passed; official pack acceptance: 5 tests passed; G3: 12; G4: 11; M2 v2 adversarial bundle: 20; reproducible collection: 4; authentic importer: 14; grammar-informed prompt/reference: 2; owner intake: 7; 20-response scoring: 10; 15-response diagnostic: 10. Unified acceptance printed `ACCEPTANCE: PASS`. All 26 workflow steps completed successfully.
+
+### Root-cause ownership and disposition
+
+1. **Assistant-owned integration failure — task schema migration (#217–#221).** I restored the canonical Qwen ten-task file before tracing every existing consumer of the old four-task diagnostic schema. That caused 14 repeated TypeErrors, then one residual TypeError. The old diagnostic was separated into `tasks-v1-diagnostic.json`; the legacy scorer and v2 regression test were redirected to their own task file. These were my integration omissions, not Qwen errors.
+2. **Assistant-owned manifest error (#220–#225).** I wrote an incorrect derived canonical digest. CI recomputation exposed the discrepancy; I corrected the manifest to `47af4759...`. The same failing regression remained across multiple commits because I triggered new workflows before consolidating the correction. That was avoidable rework caused by my process.
+3. **Assistant-owned status-contract regression (#225–#226).** I changed the diagnostic reason text but omitted the exact phrase expected by an existing protocol regression. I restored the explicit phrase in the next commit.
+4. **#227 is a current-state validation, not retroactive absolution.** It proves that the 219-test suite and listed workflow checks passed on commit `bd6d3660...`. It does not change the historical conclusion that #217–#226 were RED, and it does not prove official M2 is complete. The specific regressions above are now covered by the passing test suite; no claim is made that a green workflow erases the cost or rework of the failed runs.
+
+### Remaining official M2 blockers after #227
+
+- The canonical ten-task pack and its derived hashes are restored and integrity-tested.
+- The complete official mutation scorer for all five Qwen classes (`op_swap`, `const_pm1`, `branch_swap`, `var_swap`, `drop_neg`) is not yet implemented and independently tested over all official task domains.
+- The verifier still cannot prove the flow-based bodies for most official tasks; unsupported cases must remain `UNKNOWN`, not be reported as `PROVEN`.
+- Full ten-task golden calibration and the required ask-skip semantics have not been reproduced end-to-end by the official scorer.
+- No eligible pact-only submission bundle from at least three independent model sources per task has been archived and scored.
+- Therefore official M2 remains **NOT_RUN**, G4 remains **INCOMPLETE**, and release remains **BLOCKED**.
+
+The owner was right to challenge the claim that one GREEN automatically settled ten REDs. The correct claim is narrower: #227 validates the corrected repository state for the checks listed above, while #217–#226 remain permanent engineering failure history and the official M2 work remains unfinished.
+
+
+## Official M2 scorer implementation — 28 December 2026
+
+Added \`bench/sheraBench/official_m2.py\` as a separate official evaluator. It checks the canonical task-set SHA-256 and all ten immutable body SHA3-256 hashes, constructs each model response around the owner-controlled signature and body, parses/type-checks the result, obtains the DSA verdict, and computes mutation killing/equivalence over the declared finite domain. It implements the five specified classes: \`op_swap\`, \`const_pm1\`, \`branch_swap\`, \`var_swap\`, and \`drop_neg\`. Bounded mutation results are explicitly labelled \`BOUNDED\`; pact asks are applied before mutant vow checks so inputs outside preconditions are skipped.
+
+The acceptance suite exercises the ten strong golden pacts, task-domain expansion, body-lock tampering, pact-only response shape, max2 \`vow true\` trap, and weak Int8 overflow counterexample x=127. The calibration report exposes each required gate independently. A failed calibration is not converted into PASS.
+
+This is implementation and calibration infrastructure, not independent model evidence. Official M2 remains \`NOT_RUN\` until at least three independent sources submit all ten pact-only answers with archived raw responses and provenance. Qwen's previously supplied per-task calibration scores remain owner-reported targets until the checked-in harness reproduces them exactly.
+
+
+## Owner-directed removal of the 20-response intake — 28 December 2026
+
+The owner explicitly instructed removal of the old 20 answers and replacement of the active M2 task set with what Qwen supplied. Qwen supplied a **10-task fixed-body, pact-only specification**, not a replacement batch of 20 model answers. The canonical specification is \`bench/sheraBench/tasks.json\`: \`max2\`, \`min2\`, \`absx\`, \`clamp10\`, \`inc8_safe\`, \`diskon\`, \`fee\`, \`signx\`, \`pick100\`, and \`add8_safe\`.
+
+Accordingly, the raw four-task full-act file \`bench/sheraBench/owner_grammar_informed_intake_v1.json\`, its owner-intake evaluator, and its owner-intake acceptance test are removed. The aggregate benchmark no longer reads or reports those 20 answers. The old measured 9/20 figure remains above only as historical accountability; the raw answers are no longer an active dataset. The separate 15-response pact-only diagnostic was not included in the deletion instruction and remains separate.
+
+This does not fabricate 20 Qwen answers. Qwen supplied the official task design and golden pact controls; actual official model evidence still requires independent submissions against all ten fixed tasks. Official M2 remains NOT_RUN until scorer calibration succeeds and qualifying submissions are archived.
+
+
+The same owner-directed replacement also retires the superseded four-task grammar-informed full-act prompt track. Its prompt collector, template, grammar reference, acceptance test, CI execution steps, and CI artifact-upload steps were removed so CI no longer attempts to score or preserve the deleted 20-answer collection. The independent 15-response pact-only diagnostic remains as a separate historical dataset.
+## Final owner-directed paired M2 engineering package — 28 December 2026
+
+This package implements the final P1–P7 protocol supplied by the owner from Qwen. The former 20-response intake remains deleted. The separate 15-response pact-only diagnostic remains unchanged and separate.
+
+- P1: batch intake paths are bench/m2/official/raw/<provider>/<arm>.txt. The splitter requires every one of the ten canonical task IDs exactly once and rejects missing, extra, and duplicate IDs as INVALID_EVIDENCE. Raw bytes are not rewritten; raw SHA-256 and per-arm prompt-template SHA-256 are written to the ledger.
+- P2: baseline transpilation performs only requires to ask, ensures to vow, ==> to implies, and whole-word r to result. Unsupported and/or and incorrect result names are not repaired and therefore fail parsing/typechecking.
+- P3: both arms use the same fixed-body scorer: parse, typecheck, DSA, ask-skip, and bounded mutation. Qualification is PROVEN and mutation score >= 0.8.
+- P4: the report includes per-provider/task paired outcomes, per-task counts, aggregate arm rates, and strict Shera > baseline gate. Ties and lower Shera rates are MEASURED/FAIL.
+- P5: CI runs the collector and preserves ledger, paired table, and raw evidence as artifacts. No raw files means NOT_RUN; partial or malformed files mean INVALID_EVIDENCE.
+- P6: M2 documentation records the five pre-registered provider families, small-N limitation, and syntax-authoring-only scope. Dafny-like is not a Dafny toolchain comparison.
+- P7: tests cover missing/duplicate/extra task IDs, non-repair of baseline syntax errors, calibration trap and weak-inc8 control, and tie=FAIL.
+
+No independent collection data has been created by this engineering change. Until all ten raw files are supplied, the official result remains NOT_RUN. The only remaining owner action is supplying the ten model/arm raw-response files.
+
+
+## Owner-supplied paired M2 raw evidence and Runner #247 failure analysis — 28 December 2026
+
+The owner supplied all ten raw batch files (five pre-registered provider families × Shera/baseline arms). They were archived verbatim at `bench/m2/official/raw/<provider>/{shera,baseline}.txt` on main in commits ending `bcf11d4` through `e10db80`. Each of the ten files was read back from GitHub and verified to contain exactly ten `# task:` sections. The raw answers intentionally retain model errors, including xAI Shera syntax such as `ask a ~ Int` and single-`=` result expressions. No raw response was normalized or repaired.
+
+Runner #247 (run `52282925948`) did not reach the M2 report or benchmark readiness step. Acceptance, G3, G4, M2 v2 bundle, collection packet, importer, and 15-response diagnostic steps passed. The official paired collector process terminated before producing its report with the native Z3 error:
+
+`Sort mismatch at argument #2 for function (declare-fun <= (Int Int) Bool) supplied sort is (_ BitVec 8)`
+
+The workflow did upload the ten raw files as artifact `shera-official-m2-paired-evidence`, but `bench-results.json` and a paired table were not produced. This is an assistant-owned evaluator isolation defect: one malformed/incompatible candidate could terminate the whole Python process through the native solver runtime. It is not evidence that the product gate itself passed or failed.
+
+Corrective engineering on main:
+- Each candidate pact is now scored in an isolated Python subprocess. A native Z3 process termination, timeout, or scorer startup/output error is recorded as an unqualified task with verdict UNKNOWN and a precise failure stage; it cannot terminate scoring for the other 99 candidate tasks.
+- The common scoring logic, fixed task bodies, ask-skip semantics, mutation threshold, and raw files remain unchanged. A crashed candidate is not repaired and does not qualify.
+- A complete report with status MEASURED and product gate FAIL exits the collector successfully (exit 0). INVALID_EVIDENCE remains a distinct intake error.
+- CI prints the paired task table to the workflow log and step summary, and the existing `if: always()` artifact upload preserves evaluation output and raw inputs. CI validation success is therefore separate from the experiment's product verdict.
+- Release remains BLOCKED when M2's strict Shera-superiority gate is FAIL.
+
+The owner independently reported a bounded/ask-skip calculation from the same raw files: anthropic 10/10 vs 8/10; xAI 0/10 vs 10/10; DeepSeek 10/10 vs 9/10; Google 10/10 vs 8/10; Alibaba 8/10 vs 10/10; aggregate Shera 38/50 (0.76) vs baseline 45/50 (0.90), gate FAIL. This is explicitly an owner-reported independent calculation, not a result emitted by the repository Z3 scorer. The repository's official paired totals and per-task table must be taken from the newly isolated scorer output and recorded separately; no score is inferred from the owner's calculation.
+
+The measured experiment is not a victory claim. The owner-reported direction is Shera below the controlled Dafny-like syntax baseline. The correct interpretation is limited to this five-family sample and this common Shera evaluation pipeline; it is not a comparison against the Dafny toolchain.
+
+
+## Official paired M2 measurement — 28 December 2026
+
+The ten archived raw files under `bench/m2/official/raw/<provider>/{shera,baseline}.txt` are the owner-supplied verbatim inputs. They were not normalized or edited. Each contains ten task sections. Their archive commit sequence ends at `e10db804d23d62fd3129e37a43ea78643b6da81a`.
+
+The official repository scorer measured **Shera 40/50 (80%)** and the controlled Dafny-like syntax baseline **48/50 (96%)**. Product comparison gate: **FAIL**. Release remains **BLOCKED**. This is not a Dafny toolchain comparison: both arms use the Shera parser, typechecker, DSA and mutation scorer.
+
+Repository scorer provider totals: Anthropic 10/10 vs 10/10; Google 10/10 vs 10/10; DeepSeek 10/10 vs 10/10; xAI 0/10 vs 10/10; Alibaba 10/10 vs 8/10. xAI Shera fails parsing on the `~` annotation in `ask`. Alibaba baseline `inc8_safe` and `add8_safe` pass parse/typecheck but are UNKNOWN/unqualified because the isolated Z3 scorer process exits on an Int/BitVec8 sort mismatch. These are not counted as successes.
+
+The owner separately reported an independent bounded/ask-skip calculation of Shera 38/50 (76%) vs baseline 45/50 (90%). This is recorded as an independent cross-check, not substituted for the repository scorer result. Both measurements produce FAIL.
+
+CI validation and product qualification are separate: Runner #262 completed SUCCESS while printing `M2 comparison FAIL: Shera 40/50 (80.0%) vs baseline 48/50 (96.0%)`; it uploaded `shera-benchmark-report`, `shera-official-m2-paired-evidence`, and the separate 15-response diagnostic artifact. CI GREEN does not change the M2 product verdict or unblock release.
+
+**Correction to the audit trail:** an earlier manually assembled `paired-table.md` and `evaluation.json` included inferred per-task counts that were not verified against scorer output. Those inferred per-task counts have been removed. No per-task table is claimed until copied directly from the exact Runner artifact. The raw inputs remain unchanged.
+
+
+## Verified per-task M2 table recovered from Runner #265 — 28 December 2026
+
+The exact ten-row per-task aggregate was recovered from the JSON report printed by the official collector in GitHub Actions Runner #265 (run `52286719043`, commit `bb941c7202bf3265260531c13be90a90b78d568a`). The rows have been copied into `bench/m2/official/evaluation.json` and `paired-table.md`. This supersedes the earlier note that the per-task breakdown was still unavailable. The previous inferred table was not restored; these rows are sourced from the actual Runner output.
+
+| Task | Shera qualified | Baseline qualified | Models | Both qualified |
+|---|---:|---:|---:|---:|
+| max2 | 4/5 | 5/5 | 5 | 4/5 |
+| min2 | 4/5 | 5/5 | 5 | 4/5 |
+| absx | 4/5 | 5/5 | 5 | 4/5 |
+| clamp10 | 4/5 | 5/5 | 5 | 4/5 |
+| inc8_safe | 4/5 | 4/5 | 5 | 3/5 |
+| diskon | 4/5 | 5/5 | 5 | 4/5 |
+| fee | 4/5 | 5/5 | 5 | 4/5 |
+| signx | 4/5 | 5/5 | 5 | 4/5 |
+| pick100 | 4/5 | 5/5 | 5 | 4/5 |
+| add8_safe | 4/5 | 4/5 | 5 | 3/5 |
+
+Runner #265 completed SUCCESS. The workflow uploaded the benchmark report, official paired M2 evidence (ledger/table/raw inputs), and the separate 15-response diagnostic artifact. The workflow's success is CI validation only; the M2 product comparison remains MEASURED/FAIL and release remains BLOCKED. The ten archived raw response files were not changed.
 ## Current reconciliation state — 28 December 2026
 
 **Validation boundary:** the last fully validated baseline before the current reconciliation commits is GitHub Actions [Runner #167](https://github.com/karyaberkah2025/Shera/actions/runs/52264600087), tested commit `f1a91baecc11d81efff8ad23aad40a7d07fc1fd2`, completed with SUCCESS. It ran 207 unit tests. The reconciliation commits described below have not yet completed their own Runner; they must not inherit #167's GREEN status.

@@ -1,3 +1,13 @@
+## 2026-12-28 — M2 advisory policy and real web-application milestone
+
+- Reclassified M2 as the optional AI Capability Benchmark. It evaluates selected model performance on a fixed task protocol; it is not a judge of overall Shera quality and must not block core completion or release readiness.
+- Preserved all historical M2 data and verdicts, including the archived official M2 v1 MEASURED/FAIL result. No raw response, scorer result, or provenance record is rewritten by this policy change.
+- No new external model-response collection is part of this engineering pass. CI may evaluate archived files and deterministic local protocol tests only.
+- Added a concrete web-app vertical-slice target: real module resolution, host capabilities, persistent storage, executable native/WASM output, HTTP/browser end-to-end tests, and a CRUD application whose domain logic is written in Shera.
+- Clarified the current v0.1.1 boundary: no executable native/WASM backend, no host I/O/Net runtime, no cross-realm linker, and no end-to-end web application.
+- Added G5-WebApp acceptance criteria so a static page, mockup, or host-language business-logic demo cannot be presented as proof.
+- M2 is no longer a product release gate. This does not declare Shera production-ready; the core and web-app acceptance evidence remain separate.
+
 ## 2026-12-28 — clarify Shera's language identity and v0.1 scope
 
 - Corrected Bab 1.1: Shera is a new programming language designed to be easy to understand and learn for both humans and AI, under the four requirements easy, fast, very safe, and lightweight. Pact and deterministic verification are safety mechanisms within the language, not the language's sole purpose.

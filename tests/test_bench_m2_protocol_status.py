@@ -6,27 +6,31 @@ from pathlib import Path
 from unittest.mock import patch
 
 from bench.sheraBench import score_v2
-from src.cli.bench import m2_g4_status, m2_v2_metric
+from src.cli.bench import m2_ai_capability_status, record_optional_m2, m2_v2_metric
 
 
 class ActiveM2ProtocolStatusTests(unittest.TestCase):
-    def test_absent_m2_evidence_keeps_g4_incomplete(self):
-        self.assertEqual(m2_g4_status({"status": "NOT_RUN"}), "INCOMPLETE")
+    def test_absent_m2_evidence_is_optional_not_a_product_blocker(self):
+        self.assertEqual(m2_ai_capability_status({"status": "NOT_RUN"}), "NOT_RUN")
 
-    def test_invalid_m2_evidence_fails_g4_instead_of_being_downgraded_to_incomplete(self):
-        self.assertEqual(m2_g4_status({"status": "INVALID_EVIDENCE"}), "FAIL")
+    def test_invalid_m2_evidence_is_reported_without_becoming_a_release_gate(self):
+        self.assertEqual(m2_ai_capability_status({"status": "INVALID_EVIDENCE"}), "INVALID_EVIDENCE")
 
-    def test_measured_m2_pass_closes_g4(self):
-        self.assertEqual(m2_g4_status({"status": "MEASURED", "gate": "PASS"}), "PASS")
+    def test_measured_m2_pass_is_reported_as_a_measurement(self):
+        self.assertEqual(m2_ai_capability_status({"status": "MEASURED", "gate": "PASS"}), "MEASURED")
 
-    def test_measured_m2_below_baseline_still_completes_g4(self):
-        self.assertEqual(m2_g4_status({"status": "MEASURED", "gate": "FAIL"}), "PASS")
+    def test_measured_m2_fail_is_a_measurement_not_product_failure(self):
+        self.assertEqual(m2_ai_capability_status({"status": "MEASURED", "gate": "FAIL"}), "MEASURED")
 
-    def test_measured_m2_pending_comparator_still_completes_g4(self):
-        self.assertEqual(m2_g4_status({"status": "MEASURED", "gate": "PENDING_BASELINE"}), "PASS")
+    def test_unknown_m2_state_is_labeled_unknown_without_product_gate_semantics(self):
+        self.assertEqual(m2_ai_capability_status({"status": "UNKNOWN_STATE"}), "UNKNOWN_STATE")
 
-    def test_unknown_m2_state_fails_closed(self):
-        self.assertEqual(m2_g4_status({"status": "UNKNOWN_STATE"}), "FAIL")
+    def test_m2_fail_does_not_change_core_gate_status(self):
+        report={"gate_status":"PASS", "metrics":{}, "optional_benchmarks":{}}
+        record_optional_m2(report, {"status":"MEASURED", "gate":"FAIL", "shera_rate":0.80})
+        self.assertEqual(report["gate_status"], "PASS")
+        self.assertFalse(report["metrics"]["M2"]["blocks_core_gate"])
+        self.assertFalse(report["optional_benchmarks"]["M2"]["blocks_core_gate"])
 
     def test_official_m2_requires_ten_task_body_locked_pact_only_protocol(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -57,21 +57,29 @@ def m5_gate_status(skipped_unparseable, expected_events, recorded_events, mismat
     return "PASS"
 
 
-def m2_g4_status(m2):
-    """Map active M2 evidence states to G4 without conflating absence and invalidity."""
+def m2_ai_capability_status(m2):
+    """Describe M2 evidence availability without turning it into a product gate."""
     status=m2.get("status")
-    if status=="NOT_RUN":
-        return "INCOMPLETE"
-    if status=="INVALID_EVIDENCE":
-        return "FAIL"
-    if status=="MEASURED":
-        # G4 means M2 has been measured. Comparator superiority is a separate result.
-        return "PASS"
-    return "FAIL"
+    if status in ("NOT_RUN", "INVALID_EVIDENCE", "MEASURED"):
+        return status
+    return "UNKNOWN_STATE"
 
+def record_optional_m2(out, m2):
+    """Attach M2 as an advisory AI benchmark; it never changes core gate_status."""
+    report=dict(m2)
+    report["benchmark_role"]="AI_CAPABILITY_BENCHMARK"
+    report["blocks_core_gate"]=False
+    out["metrics"]["M2"]=report
+    out.setdefault("optional_benchmarks", {})["M2"]={
+        "category":"AI_CAPABILITY_BENCHMARK",
+        "status":m2_ai_capability_status(report),
+        "blocks_core_gate":False,
+        "interpretation":"Model performance on the fixed task protocol only; not an overall Shera quality verdict.",
+    }
+    return out
 
 def run_benchmarks():
-    out={"spec_version":"0.1.1","metrics":{},"gate_status":"PASS"}
+    out={"spec_version":"0.1.1","metrics":{},"optional_benchmarks":{},"gate_status":"PASS"}
     # M1: contract mutation score on the shipped weak/strong fixtures.
     mut_paths=[ROOT/"tests"/"golden"/"clamp_strong.sx",ROOT/"tests"/"golden"/"diskon_strong.sx",
                ROOT/"tests"/"golden"/"max_ok.sx",ROOT/"tests"/"golden"/"safe_div_fixed.sx",
@@ -89,7 +97,7 @@ def run_benchmarks():
     # The superseded 20-response full-act intake was removed at owner direction.
     # The separate 15-response pact-only collection remains a historical diagnostic.
     m2=m2_v2_metric()
-    out["metrics"]["M2"]=m2
+    record_optional_m2(out, m2)
     from bench.sheraBench.custom_m2.evaluate import run as run_pact_only_diagnostic
     pact_only_report=run_pact_only_diagnostic()
     out["diagnostics"]={
@@ -104,11 +112,8 @@ def run_benchmarks():
             ],
         },
     }
-    m2_gate=m2_g4_status(m2)
-    if m2_gate=="INCOMPLETE":
-        if out["gate_status"]=="PASS": out["gate_status"]="INCOMPLETE"
-    elif m2_gate=="FAIL":
-        out["gate_status"]="FAIL"
+
+
     # M3: edit real Shera source, reparse it, and verify all acts through the real proof cache.
     def fixture_source(changed_indices):
         lines=["realm bench.incremental"]
@@ -256,37 +261,20 @@ def run_benchmarks():
     g2_status="PASS" if not g2_blockers else "BLOCKED"
     g2_diag="PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL"
     g3_diag="PASS" if all(out["metrics"][k]["gate"]=="PASS" for k in ("M1","M3","M5")) else "FAIL"
-    g4=m2_g4_status(out["metrics"]["M2"])
     out["gates"]={
         "G1":{"status":"PASS" if not g1_blockers else "BLOCKED","blockers":g1_blockers},
         "G2":{"status":g2_status,"blockers":g2_blockers,"basis":"DSA positive/negative/unknown and fail-closed semantic fixtures plus M4"},
         "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; diagnostic evidence for G2"},
         "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; diagnostic evidence for G3"},
-        "G4":{"status":g4,"reason":(
-            "official 10-task body-locked pact-only M2 has not been collected; the separate 15-response pact-only dataset remains diagnostic"
-            if out["metrics"]["M2"].get("status")=="NOT_RUN" else
-            out["metrics"]["M2"].get("reason")
-            if out["metrics"]["M2"].get("status")=="INVALID_EVIDENCE" else
-            "measured model aggregate did not exceed its same-task-set baseline"
-            if g4=="FAIL" else None
-        )},
     }
-    comparison_pending=(
-        out["metrics"]["M2"].get("status")=="MEASURED"
-        and out["metrics"]["M2"].get("comparison_status")=="PENDING_BASELINE"
-    )
-    if out["metrics"]["M2"].get("status")=="MEASURED" and out["metrics"]["M2"].get("gate")=="FAIL":
-        out["gate_status"]="FAIL"
-    out["gate_status"]="BLOCKED" if g1_blockers or g2_blockers or g4=="INCOMPLETE" or comparison_pending else out["gate_status"]
-    if comparison_pending:
-        out["gates"]["G4"]["comparison_status"]="PENDING_BASELINE"
-        out["gates"]["G4"]["comparison_reason"]=out["metrics"]["M2"].get("comparison_reason")
+    out["gate_status"]="BLOCKED" if g1_blockers or g2_blockers else out["gate_status"]
     out["notes"]=[
         "G1 is evaluated against the canonical v0.1.1 grammar and executable bond/assignment/bounds fixtures.",
         "G2/G3 metrics remain diagnostic and do not substitute for independent product evidence.",
-        "Official M2 remains NOT_RUN until the 10-task fixed-body pact-only protocol is implemented and collected.",
-        "The superseded 20-response full-act intake has been removed; the separate 15-response pact-only set remains diagnostic and is not official M2.",
-        "G4 means M2 has been measured; comparator superiority is a separate outcome and release blocker.",
+        "M2 is the optional AI Capability Benchmark; it never changes core gate_status.",
+        "M2 evaluates archived model responses only; this benchmark harness does not make external model API calls.",
+        "M2 measures selected models on a fixed task protocol, not overall Shera language quality.",
         "M3 reparses controlled 200-act Shera source edits; this is not a production repository workload benchmark."
     ]
+
     return out

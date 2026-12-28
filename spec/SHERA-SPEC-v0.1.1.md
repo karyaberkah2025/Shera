@@ -29,7 +29,7 @@ Shera adalah **bahasa pemrograman baru** yang dirancang agar mudah dipahami dan 
 ### 1.2 Empat Syarat Mutlak (dari pemilik visi)
 | Syarat | Definisi Operasional | Cara Diukur |
 |---|---|---|
-| **Mudah** | Dipahami manusia, mesin, dan AI tanpa ambiguitas | Uji keterbacaan + keberhasilan LLM menulis pact (M2) |
+| **Mudah** | Dipahami dan dipelajari manusia maupun AI dengan aturan yang konsisten | Uji keterbacaan, tugas belajar manusia, dokumentasi, dan keberhasilan AI sebagai bukti tambahan (M2 opsional) |
 | **Cepat** | Kompilasi inkremental cepat; runtime tanpa beban bukti | Rasio kerja ulang (M3), benchmark runtime |
 | **Sangat Aman** | Kelas bug tertentu tertutup bukti; sisa kepercayaan tercatat | Bug tertangkap (M4), nol lubang diam-diam (M5) |
 | **Ringan** | Beban verifikasi di compiler, bukan runtime; biner tanpa GC | Ukuran biner, alokasi per operasi |
@@ -37,14 +37,14 @@ Shera adalah **bahasa pemrograman baru** yang dirancang agar mudah dipahami dan 
 ### 1.3 Ruang Lingkup Implementasi v0.1 (bukan batas visi bahasa)
 Implementasi awal memprioritaskan aturan validasi, matematika uang/harga, kebijakan akses, state-machine protokol, dan integritas save-state karena domain tersebut memberi kasus uji yang jelas untuk kontrak dan keselamatan. Prioritas implementasi ini **tidak** mendefinisikan Shera sebagai DSL khusus logika kritis dan **tidak** membatasi arah Shera sebagai bahasa pemrograman baru. Perluasan kemampuan bahasa tetap mengikuti versi spesifikasi dan acceptance tests yang eksplisit.
 
-### 1.4 Jalur Pertumbuhan (bukan janji v0.1)
+### 1.4 Jalur Pertumbuhan (bukan janji tanggal)
 | Tahap | Sasaran | Prasyarat |
 |---|---|---|
-| v0.1 | Core berjalan: parser → checker → DSA → interpreter + alat audit | Dokumen ini |
-| v0.2 | Kuantifier, generics, borrowing/peminjaman untuk bond, proof bounds lebih luas | Gate v0.1 hijau |
-| v0.3 | Backend LLVM → biner native; WASM untuk modul web | v0.2 stabil |
-| v0.4 | Logika game: zero-alloc loop, bebas data-race | v0.3 + stdlib |
-| v1.0 | Self-hosting bertahap; sistem/kernel | Horizon panjang, tanpa janji tanggal |
+| v0.1 | Core bahasa berjalan: parser → checker → DSA → interpreter + alat audit. Belum mendukung aplikasi web. | Dokumen ini |
+| v0.2 | Fondasi aplikasi nyata: resolver/linker realm dan bring; runtime Option/Result; implementasi nyata batas efek dan host capability untuk file, jaringan, serta penyimpanan; generics, borrowing/peminjaman untuk bond, dan proof bounds lebih luas. | Semantik v0.1 stabil dan acceptance tests untuk tiap capability |
+| v0.3 | Backend LLVM/native dan WASM; vertical slice aplikasi web nyata yang dibangun dari proyek Shera, bukan mockup atau halaman statis. | v0.2 stabil, host API terdefinisi, compiler/backend dan browser/server integration tests |
+| v0.4 | Optimasi runtime dan memori, termasuk zero-allocation paths bila dapat dibuktikan; concurrency dengan model data-race yang teruji. | v0.3 + stdlib dan benchmark workload nyata |
+| v1.0 | Self-hosting bertahap; sistem/kernel. | Horizon panjang, tanpa janji tanggal |
 
 ### 1.5 BUKAN-TUJUAN v0.1 (wajib ditulis di README)
 - Bukan backend terverifikasi end-to-end.
@@ -57,6 +57,21 @@ Implementasi awal memprioritaskan aturan validasi, matematika uang/harga, kebija
 - Bukan jaminan "lebih aman/cepat dari Rust" — belum ada bukti.
 
 ---
+
+### 1.6 Bukti produk nyata pertama: aplikasi web
+
+Target aplikasi web adalah acceptance milestone, bukan klaim kemampuan v0.1.1. Aplikasi pertama harus kecil tetapi benar-benar berfungsi; target workload yang disarankan adalah task manager CRUD.
+
+Kriteria penerimaan minimum:
+1. Proyek memiliki beberapa realm dan deklarasi bring yang benar-benar di-resolve serta di-link, bukan hanya disimpan sebagai metadata parser.
+2. Kode Shera menangani aturan domain, validasi input, route/handler, dan operasi aplikasi. Host runtime boleh menyediakan batas I/O, jaringan, database, dan browser, tetapi logika bisnis tidak boleh dipindahkan ke Python/JavaScript hanya untuk membuat demo tampak bekerja.
+3. Pengguna dapat melihat daftar, menambah data, mengubah status, dan menghapus data melalui browser. Data tetap ada setelah server dimulai ulang.
+4. HTML/JSON output di-escape atau diserialisasi dengan aman; input, ukuran request, akses penyimpanan, dan kegagalan runtime memiliki aturan yang diuji.
+5. Build dari clean checkout menghasilkan artefak yang benar-benar dapat dijalankan pada target yang didukung; manifest lowering saja tidak dihitung sebagai executable build.
+6. End-to-end tests menjalankan server dan mengirim request HTTP nyata, lalu browser test memverifikasi alur pengguna dan persistensi. Parser/checker/DSA negative tests tetap wajib.
+7. Waktu build, waktu respons, penggunaan RAM, ukuran artefak, dan mode runtime dicatat; tidak ada klaim cepat atau ringan sebelum hasil terukur.
+
+HTML/CSS/JavaScript boleh dipakai sebagai aset presentasi atau boundary browser ketika spesifikasi interop menjelaskannya. Kriteria utamanya: perilaku aplikasi dan aturan domain benar-benar ditulis serta dijalankan oleh Shera. Aplikasi tidak dinyatakan selesai hanya karena HTML statis berhasil ditampilkan.
 
 ## 2. FILOSOFI: LIMA PRINSIP
 
@@ -84,7 +99,7 @@ Implementasi awal memprioritaskan aturan validasi, matematika uang/harga, kebija
 | Mutation testing | PIT; mutmut; cargo-mutants | **ADAPTASI** |
 | **Mutation score terhadap KONTRAK + loop penguatan vow** | Tidak ditemukan sebagai loop compiler native pada bahasa mainstream | **SINTESIS INTEGRASI (unggulan utama)** |
 | **Trust Ledger terpadu + gerbang CI** | cargo-geiger hanya `unsafe`; tidak ada ledger terpadu assumed/foreign/budget/tier | **SINTESIS INTEGRASI** |
-| **SGR ber-hash untuk round-trip AI** | AST/LSP ada di mana-mana | **SINTESIS INTEGRASI (hipotesis, uji M2)** |
+| **SGR ber-hash untuk round-trip AI** | AST/LSP ada di mana-mana | **SINTESIS INTEGRASI (hipotesis; perlu evaluasi konsumsi SGR oleh tool/AI, M2 hanya bukti tambahan)** |
 | Kosakata (`realm/bring/form/shape/act/hold/give/flow/pact/ask/vow/bond/touch/seal`) | Tidak ditemukan kombinasi ini pada bahasa mana pun | **SINTESIS BARU** |
 
 **Pernyataan orisinalitas yang SAH**: "Shera adalah sintesis orisinal pada tataran arsitektur, kosakata, dan kebijakan integrasi. Primitif matematisnya bukan temuan baru."  
@@ -95,19 +110,19 @@ Rattle adalah bahasa **eksperimental / research preview**, bersintaks Rust, depe
 
 ---
 
-## 4. SCOREBOARD "MELAMPAUI" — TERUKUR, ADA KILL-GATE
+## 4. SCOREBOARD KUALITAS — M2 BUKAN HAKIM TUNGGAL
 
-| ID | Metrik | Target v0.1 | Kill-Gate (berhenti/pivot) |
+| ID | Metrik | Cara ukur | Peran terhadap kesiapan produk |
 |---|---|---|---|
-| **M1** | Contract Mutation Score (mutan non-ekuivalen terbunuh oleh pact) | ≥ 80% pada suite golden | < 50% |
-| **M2** | Keberhasilan LLM menulis pact benar (SheraBench) | Di atas baseline Dafny-like pada tugas setara | Di bawah baseline |
-| **M3** | Rasio kerja ulang verifikasi inkremental | < 5% saat 1% kode berubah | > 30% |
-| **M4** | Bug batas tertanam yang tertangkap | 100% pada suite tertanam | Lolos > 10% |
-| **M5** | Lubang kepercayaan tak tercatat | **0** (by construction) | Ada 1 saja |
+| **M1** | Contract Mutation Score (mutan non-ekuivalen terbunuh oleh pact) | Harness mutasi pada suite golden | Bukti kualitas kontrak; target v0.1 ≥ 80% |
+| **M2** | **AI Capability Benchmark**: kemampuan model memahami dan menulis kode/kontrak Shera | Task pack, prompt, versi model, hasil parse/typecheck/DSA/mutation, dan baseline yang dikontrol | **Opsional dan advisory. Bukan kill-gate, bukan release blocker, dan bukan ukuran tunggal kualitas bahasa.** |
+| **M3** | Rasio kerja ulang verifikasi inkremental | Perubahan sumber terkontrol dan cache verifier nyata | Bukti efisiensi inkremental; target v0.1 < 5% saat 1% kode berubah |
+| **M4** | Bug batas tertanam yang tertangkap | Regression corpus dengan expected BREACH | Bukti deteksi pada kelas bug yang diuji; target v0.1 100% |
+| **M5** | Lubang kepercayaan tak tercatat | Rekonsiliasi sumber dengan trust ledger | Target v0.1 **0** (by construction) |
 
-**Aturan**: setiap metrik WAJIB punya harness di `bench/`. Angka tanpa harness = dilarang masuk README.
+M2 menjawab pertanyaan terbatas: seberapa baik model yang diuji mengerjakan task Shera pada protokol tertentu. M2 **tidak** membuktikan compiler benar, runtime aman, bahasa mudah dipelajari manusia, cepat, ringan, atau layak produksi. Status M2 NOT_RUN, MEASURED, atau FAIL tidak boleh mengubah core product gate. Hasil historis tetap disimpan apa adanya; pengumpulan respons model baru hanya dilakukan bila pemilik proyek secara eksplisit memintanya.
 
----
+**Aturan**: metrik yang dipakai untuk klaim wajib punya harness di bench/. Angka tanpa harness = dilarang masuk README.
 
 ## 5. STRUKTUR LEKSIKAL
 
@@ -662,7 +677,7 @@ v0.1 memakai **tree-walking interpreter**. Alasan: memvalidasi semantik dan pact
 | `shera mutate --suggest` | Skor + usulan vow | 0 ok, 7 skor di bawah ambang |
 | `shera audit --policy=P` | Ledger gate | 0 pass, 8 fail |
 | `shera sgr <file>` | Cetak SGR JSON | 0 |
-| `shera bench` | Jalankan harness M1–M5 | 0 |
+| `shera bench` | Jalankan harness metrik core + benchmark AI opsional (M2) | 0 |
 
 ---
 
@@ -746,7 +761,7 @@ shera/
 | **1** | Lexer, parser EBNF Bab 6, AST, checker tipe dasar, bond mekanis | `shera parse`, `shera check` hijau di golden | **G1**: 100% golden parser/checker lolos |
 | **2** | DSA + bridge SMT, breach report, lowering guard | `shera verify --tier=2`, `shera run` | **G2**: 100% bug tertanam tertangkap (M4) |
 | **3** | Essence hash, proof cache, mutate-loop, trust ledger, audit gate | `shera mutate`, `shera audit` | **G3**: M1 ≥ 80%, M3 < 5%, M5 = 0 |
-| **4** | Interpreter lengkap, SGR emit, SheraBench v0, CI, benchmark pertama | `shera bench`, CI hijau | **G4**: M2 terukur (bukan harus menang), semua metrik punya angka nyata |
+| **4 — Executable foundations** | Interpreter, SGR emit, CLI, CI, dan benchmark core | `shera bench`, CI hijau | **G4-Core**: core tests dan metrik M1/M3/M4/M5 punya bukti; M2 opsional |
 
 **Jika sebuah gate merah**: berhenti, perbaiki, jangan lanjut menambah fitur. Ini pengganti "mangkrak di tengah jalan".
 
@@ -769,7 +784,7 @@ shera/
 | Kekurangan | Status | Jalur Pengembangan |
 |---|---|---|
 | Backend belum terverifikasi | Kalah dari Rattle | v0.2 proof certificate; v0.3+ backend bertahap |
-| Ergonomi belum terbukti (token tidak lebih pendek: Shera 30 vs Rust-like 27) | Hipotesis | Uji M2; iterasi kosakata berbasis data |
+| Ergonomi / kemudahan belajar belum terbukti pada manusia | Hipotesis | Studi tugas belajar manusia, waktu penyelesaian, error, dan umpan balik; M2 hanya pelengkap untuk AI |
 | Ekosistem nol | Fakta | Interop `foreign` + stdlib kualitas-dulu |
 | Verifikasi bounded di sandbox | Fakta | SMT unbounded di CI |
 | Undecidability | Hukum CS | `UNKNOWN` eksplisit + `assumed` tercatat |
@@ -804,7 +819,8 @@ shera/
 | Trust ledger gate PASS/FAIL | **TERBUKTI** (sandbox) |
 | Shera lebih ringkas dari bahasa lain | **TERBANTAH** (30 vs 27 token) |
 | Shera lebih cepat/aman dari Rust | **BELUM ADA BUKTI** |
-| Shera ramah AI (LLM sukses lebih tinggi) | **HIPOTESIS**, uji M2 |
+| AI Capability Benchmark M2 | **Opsional/advisory**; hasil mengukur model pada task pack, bukan keseluruhan kualitas Shera |
+| Aplikasi web end-to-end | **BELUM DIIMPLEMENTASIKAN** pada v0.1.1 | G5-WebApp; wajib ada server HTTP, browser E2E, persistence, dan executable artifact |
 | Backend secepat C | **BELUM**, v0.1 interpreter |
 
 ---
@@ -864,7 +880,7 @@ act total_belanja [harga ~ List<Int>] give Int
 3. Minggu 1: lexer → parser → AST → checker. Jalankan golden parser/checker sampai hijau.
 4. Minggu 2: DSA + solver bridge + lowering. Jalankan golden DSA; pastikan cx `max_bug`, `inc_overflow`, `safe_div` muncul persis kelasnya.
 5. Minggu 3: essence → cache → mutate → ledger → audit. Ukur M1, M3, M5.
-6. Minggu 4: interpreter → SGR → SheraBench → CI → benchmark. Ukur M2, M4.
+6. Tahap executable foundations: interpreter → SGR → CLI → CI. Ukur M4; jalankan M2 hanya bila pemilik proyek meminta AI Capability Benchmark.
 7. Setiap selesai tahap: commit dengan pesan `feat(<modul>): <ringkas> [gate Gx]`. Jika di `foer-Research`, langsung `main`.
 
 **Larangan keras**:
@@ -875,7 +891,7 @@ act total_belanja [harga ~ List<Int>] give Int
 - Jangan memakai sintaks bahasa lain di contoh Shera.
 - Jangan memperlakukan `UNKNOWN` sebagai `PROVEN`.
 
-**Definisi selesai v0.1**: `shera parse/check/verify/build/run/mutate/audit/sgr/bench` semuanya berjalan; golden tests hijau; M1–M5 punya angka nyata; `HONESTY.md` mutakhir; CI hijau di `main`.
+**Definisi selesai v0.1**: `shera parse/check/verify/build/run/mutate/audit/sgr/bench` berjalan sesuai batas implementasi yang terdokumentasi; golden tests hijau; metrik core M1/M3/M4/M5 memiliki bukti; `HONESTY.md` mutakhir; CI hijau di `main`. M2 boleh NOT_RUN atau FAIL dan tidak memblokir core completion. Aplikasi web bukan klaim v0.1; bukti aplikasi web baru dinyatakan selesai setelah G5-WebApp.
 
 ---
 

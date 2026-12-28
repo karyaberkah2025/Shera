@@ -33,7 +33,15 @@ Tier labels are explicit: Tier 1 artifacts are `unverified`; Tier 2 artifacts ar
 
 ## Benchmarks and evidence
 
-M1–M5 definitions and targets are in the canonical specification. Comparative performance work is a separate benchmark track, not a substitute for M1–M5. The planned comparison set includes Rust, JavaScript, Python, Go, Rattle, and other implementations only after their exact identities and reproducible toolchains are established. Unverified comparator names are excluded. Workloads, versions, optimization flags, hardware, warm-up, repetitions, correctness checks, memory measurements, and execution modes must be pinned before interpreting results. Three distinct evidence tracks are retained: (1) the 20-response, five-model × four-task full-act owner collection; (2) the earlier 15-response, five-model × three-task pact-only collection; and (3) official M2, whose agreed target is a 10-task fixed-body, pact-only protocol with mutation-qualified scoring. The first two are diagnostic collections and must never be promoted into official M2. Official M2 remains NOT_RUN until the 10-task protocol, body locks, calibration gates, and eligible submissions are implemented and collected. The 20-response schedule is owner-attested at 23:00 WIB on 26 December 2026, advancing every five minutes; model/version labels remain owner-reported and unauthenticated.
+M1, M3, M4, and M5 measure engineering properties of the language/toolchain using repository-owned harnesses. **M2 is the optional AI Capability Benchmark**: it measures how selected models perform on a fixed Shera task protocol. It does not measure overall language quality, human learnability, compiler correctness, runtime safety, speed, memory footprint, or production readiness. A low or high M2 result cannot by itself establish that Shera is bad or good.
+
+The archived official M2 v1 result remains **MEASURED / FAIL** (Shera 40/50; controlled Dafny-like syntax baseline 48/50), with full provenance and the independent owner cross-check preserved in [HONESTY.md](HONESTY.md). That result is not erased or rewritten, but it is no longer a product-release blocker. M2 can remain not run; new model-response collection requires an explicit owner decision. CI may evaluate archived evidence and local protocol tests, but it does not call external model APIs.
+
+Comparative performance work is separate. Any comparison with Rust, JavaScript, Python, Go, Rattle, or other languages must pin toolchain versions, workloads, optimization flags, hardware, warm-up, repetitions, correctness, memory, artifact size, and execution mode. No performance claim is asserted before reproducible benchmark evidence exists.
+
+## Real application target
+
+Shera v0.1.1 **cannot yet build a real web application**. Its interpreter has no host I/O or network runtime, bring is not yet linked across realms, Option/Result runtime semantics are incomplete, and the build command writes a lowering manifest rather than a native/WASM executable. The first real web application is a future acceptance milestone defined in the canonical specification and tracked in [the web-app engineering audit](docs/WEB_APP_VERTICAL_SLICE_AUDIT.md). We will not count a static HTML page, mockup, or host-language implementation of business logic as proof that Shera can build a web app.
 
 ## Build and test
 
