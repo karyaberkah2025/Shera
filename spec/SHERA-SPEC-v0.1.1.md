@@ -24,7 +24,7 @@
 ## 1. IDENTITAS, TUJUAN, DAN BUKAN-TUJUAN
 
 ### 1.1 Definisi
-Shera adalah **bahasa pemrograman kontrak-semantik** untuk **kode kritis yang ditulis AI dan wajib dibuktikan mesin**. Setiap tindakan (`act`) menyatakan perjanjiannya (`pact`), dan compiler membuktikan atau menolak — bukan menebak.
+Shera adalah **bahasa pemrograman baru** yang dirancang agar mudah dipahami dan dipelajari oleh **manusia maupun AI**, dengan empat syarat utama: **mudah, cepat, sangat aman, dan ringan**. Bahasa ini memiliki sintaks, tipe, kontrol alur, modul, dan model eksekusinya sendiri. Kontrak (`pact`) dan pemeriksaan deterministik adalah bagian dari mekanisme keselamatan Shera, bukan definisi tunggal atau batas tujuan bahasa. Setiap tindakan (`act`) dapat menyatakan kontraknya; toolchain memeriksa kontrak sesuai kemampuan verifier dan tidak boleh mengklaim bukti yang belum tersedia.
 
 ### 1.2 Empat Syarat Mutlak (dari pemilik visi)
 | Syarat | Definisi Operasional | Cara Diukur |
@@ -34,8 +34,8 @@ Shera adalah **bahasa pemrograman kontrak-semantik** untuk **kode kritis yang di
 | **Sangat Aman** | Kelas bug tertentu tertutup bukti; sisa kepercayaan tercatat | Bug tertangkap (M4), nol lubang diam-diam (M5) |
 | **Ringan** | Beban verifikasi di compiler, bukan runtime; biner tanpa GC | Ukuran biner, alokasi per operasi |
 
-### 1.3 Niche (DIPUTUSKAN, TIDAK BOLEH MELEBAR DI v0.1)
-**Lapisan logika kritis**: aturan validasi, matematika uang/harga, kebijakan akses, state-machine protokol, integritas save-state.
+### 1.3 Ruang Lingkup Implementasi v0.1 (bukan batas visi bahasa)
+Implementasi awal memprioritaskan aturan validasi, matematika uang/harga, kebijakan akses, state-machine protokol, dan integritas save-state karena domain tersebut memberi kasus uji yang jelas untuk kontrak dan keselamatan. Prioritas implementasi ini **tidak** mendefinisikan Shera sebagai DSL khusus logika kritis dan **tidak** membatasi arah Shera sebagai bahasa pemrograman baru. Perluasan kemampuan bahasa tetap mengikuti versi spesifikasi dan acceptance tests yang eksplisit.
 
 ### 1.4 Jalur Pertumbuhan (bukan janji v0.1)
 | Tahap | Sasaran | Prasyarat |
@@ -48,7 +48,7 @@ Shera adalah **bahasa pemrograman kontrak-semantik** untuk **kode kritis yang di
 
 ### 1.5 BUKAN-TUJUAN v0.1 (wajib ditulis di README)
 - Bukan backend terverifikasi end-to-end.
-- Bukan pengganti Python/JS/Rust.
+- v0.1 belum mengklaim menggantikan Python/JavaScript/Rust; perbandingan kemampuan dan performa harus dibuktikan lewat benchmark yang setara.
 - Bukan framework web atau engine game.
 - Bukan tipe Float (sengaja ditunda: kompleksitas SMT floating-point).
 - Bukan kuantifier `forall`/`exists` (ditunda ke v0.2).
