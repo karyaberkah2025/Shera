@@ -18,78 +18,6 @@
   "gate": "FAIL",
   "comparison": "Shera strict superiority over controlled Dafny-like syntax baseline",
   "comparison_status": "COMPLETE",
-  "per_task": [
-    {
-      "task": "max2",
-      "shera_qualified": 4,
-      "baseline_qualified": 5,
-      "models": 5,
-      "paired_models": 4
-    },
-    {
-      "task": "min2",
-      "shera_qualified": 4,
-      "baseline_qualified": 5,
-      "models": 5,
-      "paired_models": 4
-    },
-    {
-      "task": "absx",
-      "shera_qualified": 4,
-      "baseline_qualified": 5,
-      "models": 5,
-      "paired_models": 4
-    },
-    {
-      "task": "clamp10",
-      "shera_qualified": 4,
-      "baseline_qualified": 5,
-      "models": 5,
-      "paired_models": 4
-    },
-    {
-      "task": "inc8_safe",
-      "shera_qualified": 4,
-      "baseline_qualified": 4,
-      "models": 5,
-      "paired_models": 3
-    },
-    {
-      "task": "diskon",
-      "shera_qualified": 4,
-      "baseline_qualified": 5,
-      "models": 5,
-      "paired_models": 4
-    },
-    {
-      "task": "fee",
-      "shera_qualified": 4,
-      "baseline_qualified": 5,
-      "models": 5,
-      "paired_models": 4
-    },
-    {
-      "task": "signx",
-      "shera_qualified": 4,
-      "baseline_qualified": 5,
-      "models": 5,
-      "paired_models": 4
-    },
-    {
-      "task": "pick100",
-      "shera_qualified": 4,
-      "baseline_qualified": 5,
-      "models": 5,
-      "paired_models": 4
-    },
-    {
-      "task": "add8_safe",
-      "shera_qualified": 4,
-      "baseline_qualified": 4,
-      "models": 5,
-      "paired_models": 3
-    }
-  ],
   "provider_results": {
     "anthropic": {
       "shera": {
@@ -423,5 +351,10 @@
     "baseline_rate": 0.9,
     "gate": "FAIL",
     "note": "Absolute counts differ from repository scorer due evaluation details; both measurements show Shera below baseline."
-  }
+  },
+  "notes": [
+    "Per-task aggregate breakdown is intentionally omitted here: the previously committed per-task rows were manually inferred and are not verified scorer output.",
+    "Repository scorer provider totals and aggregate are taken from the official paired M2 CI artifact for Runner #253; inspect that artifact for full raw scorer records.",
+    "The separate owner calculation is owner-reported and must not be conflated with the repository scorer."
+  ]
 }
