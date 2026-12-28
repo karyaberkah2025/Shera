@@ -2,7 +2,7 @@
   "manifest_version": "1",
   "source": "SHERA-AGENT-PACK-v0.1.1.md §4, owner-provided verbatim in conversation",
   "source_artifact": "bench/sheraBench/tasks.json",
-  "source_artifact_sha256": "d1f8ab9f334708af8a6283699bd4a7b069a756dbcd535461a0c1eeaf39f66f17",
+  "source_artifact_sha256": "47af4759f472949b1b96862d855a09b0946f824f869491ef07ad48f8b3d1c513",
   "canonicalization": "JSON UTF-8, recursively sorted object keys, separators comma/colon without spaces, ensure_ascii=false; SHA-256",
   "body_hash_algorithm": "SHA3-256 over exact UTF-8 bytes of each body field; no normalization",
   "body_hashes": {
