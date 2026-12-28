@@ -457,13 +457,18 @@ class Checker:
                     patterns = [pat for pat, _ in stmt.arms]
                     exhaustive = self.match_is_exhaustive(patterns,self.infer(stmt.expr,types))
                     for _, arm in stmt.arms:
-                        if isinstance(arm, list): next_paths.extend(self._bond_analyze_block(arm, [set(live)], dict(types), act, report))
+                        if isinstance(arm, list):
+                            next_paths.extend(
+                                self._bond_analyze_block(arm, [set(live)], dict(types), act, report)
+                            )
                         elif isinstance(arm, Expr):
-                        arm_type=self.infer(arm,types)
-                        if self._type_name_carries_bond(arm_type):
-                            self.error(f"{act}: match arm discards a bond-bearing value of type {arm_type}")
-                        self._bond_check_reads(arm,live,types,act)
-                        next_paths.append(set(live))
+                            arm_type=self.infer(arm,types)
+                            if self._type_name_carries_bond(arm_type):
+                                self.error(
+                                    f"{act}: match arm discards a bond-bearing value of type {arm_type}"
+                                )
+                            self._bond_check_reads(arm,live,types,act)
+                            next_paths.append(set(live))
                     if not exhaustive: next_paths.append(set(live))
                 elif stmt.kind in ("expr", "flow_expr") and stmt.expr and stmt.expr.kind == "call":
                     returned = self._bond_consume_call(stmt.expr, live, types, act)
