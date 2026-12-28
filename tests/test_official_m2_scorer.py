@@ -25,8 +25,11 @@ class OfficialM2ScorerTests(unittest.TestCase):
             "strong_dsa_proven", "strong_mutation_at_least_tau",
             "max2_vow_true_zero", "weak_inc8_breach_x127"
         })
-        # A failing calibration is evidence and must not be silently promoted.
-        self.assertIn(report["status"], ("PASS", "FAIL"))
+        self.assertTrue(report["checks"]["strong_dsa_proven"], report["checks"])
+        self.assertTrue(report["checks"]["strong_mutation_at_least_tau"], report["checks"])
+        self.assertTrue(report["checks"]["max2_vow_true_zero"], report["checks"])
+        self.assertTrue(report["checks"]["weak_inc8_breach_x127"], report["checks"])
+        self.assertEqual(report["status"], "PASS")
 
     def test_max2_trivial_vow_true_trap_scores_zero(self):
         report = official_m2.calibrate()

@@ -139,10 +139,12 @@ def mutants(task, original):
             old = target.value; target.value = OP_SWAP[old]
             out.append(("op_swap", m, f"{old}->{target.value}"))
         if node.kind == "number":
-            for delta in (-1, 1):
-                m = copy.deepcopy(original); target = at_path(m, path)
-                old = target.value; target.value = old + delta
-                out.append(("const_pm1", m, f"{old}->{target.value}"))
+            m = copy.deepcopy(original); target = at_path(m, path)
+            old = target.value
+            # One deterministic nearest-zero ±1 mutation per literal. This
+            # avoids double-counting two directions as independent mutants.
+            target.value = old - 1 if old > 0 else old + 1
+            out.append(("const_pm1", m, f"{old}->{target.value}"))
         if node.kind == "ite":
             m = copy.deepcopy(original); target = at_path(m, path)
             target.children[1], target.children[2] = target.children[2], target.children[1]

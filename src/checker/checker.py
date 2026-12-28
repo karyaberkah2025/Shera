@@ -538,7 +538,11 @@ class Checker:
         if k=="binary":
             a=self.infer(e.children[0],env,allow_result,allow_old); b=self.infer(e.children[1],env,allow_result,allow_old); op=e.value
             if op=="+" and a=="Text" and b=="Text": return "Text"
-            left_lit=e.children[0].kind=="number"; right_lit=e.children[1].kind=="number"
+            def integer_literal(node):
+                return (node.kind == "number" or
+                        (node.kind == "unary" and node.value == "-" and
+                         len(node.children) == 1 and node.children[0].kind == "number"))
+            left_lit=integer_literal(e.children[0]); right_lit=integer_literal(e.children[1])
             if op in ("+","-","*","/","%"):
                 if left_lit and b in ("Int","Int8","Int16","Int32","Int64"): a=b
                 if right_lit and a in ("Int","Int8","Int16","Int32","Int64"): b=a
