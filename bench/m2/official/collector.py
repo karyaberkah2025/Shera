@@ -10,7 +10,7 @@ from bench.sheraBench import official_m2
 
 PROVIDERS=("anthropic","google","deepseek","xai","alibaba")
 ARMS=("shera","baseline")
-PROTOCOL="qwen-official-m2-paired-syntax-v0.1"
+PROTOCOL="qwen-official-m2-body-locked-paired-syntax-v0.1"
 TASK_MARKER=re.compile(r"^# task: ([a-z0-9_]+)\s*$")
 REQUIRES=re.compile(r"^(\s*)requires\b(.*)$")
 ENSURES=re.compile(r"^(\s*)ensures\b(.*)$")
