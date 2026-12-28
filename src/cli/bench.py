@@ -230,6 +230,7 @@ def run_benchmarks():
     g1_blockers=[]
     g1_fixtures={
         "bond_transfer.sx": "valid",
+        "g1_bond_decl.sx": "valid",
         "g1_assignment.sx": "valid",
         "g1_steps_bound.sx": "valid",
         "bond_leak.sx": "bond_leak",
@@ -248,6 +249,19 @@ def run_benchmarks():
             g1_blockers.append(f"{filename} failed to parse/check: {exc}")
     if not (ROOT/"spec"/"SHERA-SPEC-v0.1.1.md").exists():
         g1_blockers.append("canonical SHERA-SPEC-v0.1.1.md is missing")
+    try:
+        from src.interp.interpreter import run_program
+        assignment_program=load(ROOT/"tests"/"golden"/"g1_assignment.sx")
+        assignment_value=run_program(assignment_program,"increment",[])
+        if assignment_value!=10:
+            g1_blockers.append(f"g1_assignment.sx expected runtime result 10, got {assignment_value!r}")
+    except Exception as exc:
+        g1_blockers.append(f"g1_assignment.sx runtime acceptance failed: {exc}")
+    try:
+        parse((ROOT/"tests"/"golden"/"g1_neg_syntax.sx").read_text(encoding="utf-8"))
+        g1_blockers.append("g1_neg_syntax.sx unexpectedly parsed successfully")
+    except Exception:
+        pass
     # G2 semantic-integrity acceptance: positive, negative, unsupported, invalid-type,
     # seal-shadowing and foreign-boundary cases must retain their exact verdict class.
     g2_expectations={
