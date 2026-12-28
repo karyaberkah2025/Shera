@@ -1,5 +1,11 @@
 # Changelog — Shera Specification
 
+## 2026-12-28 — canonical specification reference integrity
+
+- Confirmed `spec/SHERA-SPEC-v0.1.1.md` is the sole live canonical specification; `spec/SHERA-SPEC-v0.1.0.md` returns not found and remains only in Git history.
+- Corrected the v0.1.1 document's internal repository-tree path, example ledger spec_version, and end marker, which still referred to v0.1.0.
+- No language semantics, grammar, scope, or acceptance requirements were changed.
+
 `spec/SHERA-SPEC-v0.1.1.md` is the sole canonical contract. The superseded v0.1.0 file was removed from the live `spec/` directory on 2026-12-28; its contents remain recoverable from Git history. `grammar/shera.ebnf` is copied exactly from Bab 6 of v0.1.1.
 
 ## 2026-12-26 — implementation audit (no scope change)
