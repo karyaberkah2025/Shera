@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from src.parser.parser import parse
-from src.interp.interpreter import Interpreter
+from src.interp.interpreter import Interpreter, RuntimeGuardError
 
 
 class InterpreterAssignmentTests(unittest.TestCase):
@@ -93,6 +93,69 @@ act main [] give Int {
 }
 """
         self.assertEqual(Interpreter(parse(source)).call("main",[]),10)
+
+    def test_runtime_rejects_wrong_primitive_parameter_types(self):
+        source = """realm runtime.type_guard
+act add [x ~ Int] give Int {
+    give x + 1
+}
+"""
+        interpreter=Interpreter(parse(source))
+        for wrong in ("1",True,1.5):
+            with self.subTest(value=wrong):
+                with self.assertRaisesRegex(RuntimeGuardError,"expected Int"):
+                    interpreter.call("add",[wrong])
+
+    def test_runtime_validates_generic_list_elements(self):
+        source = """realm runtime.list_guard
+act total [items ~ List<Int>] give Int {
+    give items.len
+}
+"""
+        interpreter=Interpreter(parse(source))
+        self.assertEqual(interpreter.call("total",[[1,2,3]]),3)
+        with self.assertRaisesRegex(RuntimeGuardError,"expected Int"):
+            interpreter.call("total",[[1,"bad"]])
+
+    def test_runtime_validates_form_fields_at_the_call_boundary(self):
+        source = """realm runtime.form_guard
+form Account { id ~ Int, name ~ Text }
+act label [account ~ Account] give Text {
+    give account.name
+}
+"""
+        interpreter=Interpreter(parse(source))
+        self.assertEqual(interpreter.call("label",[{"id":1,"name":"Ada"}]),"Ada")
+        with self.assertRaisesRegex(RuntimeGuardError,"invalid Account fields"):
+            interpreter.call("label",[{"id":1}])
+        with self.assertRaisesRegex(RuntimeGuardError,"expected Int"):
+            interpreter.call("label",[{"id":"one","name":"Ada"}])
+
+    def test_runtime_validates_shape_tags_and_nested_payload_values(self):
+        source = """realm runtime.shape_guard
+shape Outcome { Paid, Rejected[reason ~ Text] }
+act label [outcome ~ Outcome] give Text {
+    flow outcome
+        | Paid -> { give "paid" }
+        | Rejected[reason] -> { give reason }
+}
+"""
+        interpreter=Interpreter(parse(source))
+        self.assertEqual(interpreter.call("label",[{"tag":"Rejected","values":["no"]}]),"no")
+        with self.assertRaisesRegex(RuntimeGuardError,"unknown Outcome variant"):
+            interpreter.call("label",[{"tag":"Missing","values":[]}])
+        with self.assertRaisesRegex(RuntimeGuardError,"expected Text"):
+            interpreter.call("label",[{"tag":"Rejected","values":[7]}])
+
+    def test_runtime_fails_closed_for_option_and_result_until_their_runtime_semantics_exist(self):
+        source = """realm runtime.option_guard
+act echo [value ~ Option<Int>] give Option<Int> {
+    give value
+}
+"""
+        interpreter=Interpreter(parse(source))
+        with self.assertRaisesRegex(RuntimeGuardError,"runtime semantics for Option"):
+            interpreter.call("echo",[None])
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,6 +11,16 @@ class Interpreter:
         self.program=program; self.max_steps=max_steps; self.steps=0
         self.acts={a.name:a for a in program.acts}
         self.forms={f.name:{x.name:str(x.type) for x in f.fields} for f in program.forms}
+        self.form_type_refs={f.name:{x.name:x.type for x in f.fields} for f in program.forms}
+        self.bonds={b.name:{x.name:str(x.type) for x in b.fields} for b in program.bonds}
+        self.bond_type_refs={b.name:{x.name:x.type for x in b.fields} for b in program.bonds}
+        self.shape_type_refs={
+            shape.name:{
+                variant_name:[(field.name,field.type) for field in fields]
+                for variant_name,fields in shape.variants
+            }
+            for shape in program.shapes
+        }
         self.shapes={
             shape.name:{
                 variant_name:[(field.name,str(field.type)) for field in fields]
@@ -35,6 +45,77 @@ class Interpreter:
             bits=int(typ[3:]); modulus=1<<bits; value%=modulus
             if value >= 1<<(bits-1): value-=modulus
         return value
+
+    def validate_runtime_value(self,value,type_ref,context):
+        """Validate values crossing the interpreter's call boundary."""
+        if not isinstance(type_ref,TypeRef):
+            raise RuntimeGuardError(f"{context}: invalid runtime type descriptor")
+        name=type_ref.name
+        if name=="Bool":
+            if not isinstance(value,bool):
+                raise RuntimeGuardError(f"{context}: expected Bool")
+            return value
+        if name=="Text":
+            if not isinstance(value,str):
+                raise RuntimeGuardError(f"{context}: expected Text")
+            return value
+        if name in ("Int","Int8","Int16","Int32","Int64"):
+            if isinstance(value,bool) or not isinstance(value,int):
+                raise RuntimeGuardError(f"{context}: expected {name}")
+            return self.wrap(value,name)
+        if name=="List":
+            if len(type_ref.args)!=1:
+                raise RuntimeGuardError(f"{context}: invalid List type arity")
+            if not isinstance(value,list):
+                raise RuntimeGuardError(f"{context}: expected {name} value")
+            return [
+                self.validate_runtime_value(item,type_ref.args[0],f"{context}[{index}]")
+                for index,item in enumerate(value)
+            ]
+        if name in ("Option","Result"):
+            raise RuntimeGuardError(
+                f"{context}: runtime semantics for {name} are not implemented in v0.1.1"
+            )
+        if name in self.form_type_refs or name in self.bond_type_refs:
+            fields=(
+                self.form_type_refs.get(name)
+                if name in self.form_type_refs else self.bond_type_refs[name]
+            )
+            if not isinstance(value,dict):
+                raise RuntimeGuardError(f"{context}: expected {name} record")
+            missing=set(fields)-set(value)
+            extra=set(value)-set(fields)
+            if missing or extra:
+                raise RuntimeGuardError(
+                    f"{context}: invalid {name} fields; missing={sorted(missing)}, extra={sorted(extra)}"
+                )
+            return {
+                field_name:self.validate_runtime_value(
+                    value[field_name],field_type,f"{context}.{field_name}"
+                )
+                for field_name,field_type in fields.items()
+            }
+        if name in self.shape_type_refs:
+            if not isinstance(value,dict) or set(value)!={"tag","values"}:
+                raise RuntimeGuardError(f"{context}: expected tagged {name} value")
+            tag=value.get("tag")
+            variants=self.shape_type_refs[name]
+            if not isinstance(tag,str) or tag not in variants:
+                raise RuntimeGuardError(f"{context}: unknown {name} variant {tag!r}")
+            fields=variants[tag]
+            payload=value.get("values")
+            if not isinstance(payload,list) or len(payload)!=len(fields):
+                raise RuntimeGuardError(
+                    f"{context}: variant {tag} expects {len(fields)} payload value(s)"
+                )
+            checked=[
+                self.validate_runtime_value(
+                    item,field_type,f"{context}.{tag}.{field_name}"
+                )
+                for item,(field_name,field_type) in zip(payload,fields)
+            ]
+            return {"tag":tag,"values":checked}
+        raise RuntimeGuardError(f"{context}: unknown runtime type {name}")
 
     def expr_type(self,e,types,hint=None):
         """Infer only the runtime type information needed for IntN semantics."""
@@ -90,7 +171,9 @@ class Interpreter:
         if len(args)!=len(act.params): raise RuntimeGuardError(f"{name}: wrong argument count")
         env=dict(self.seals); types=dict(self.seal_types)
         for p,v in zip(act.params,args):
-            typ=str(p.type); env[p.name]=self.wrap(v,typ); types[p.name]=typ
+            typ=str(p.type)
+            env[p.name]=self.validate_runtime_value(v,p.type,f"{name} parameter {p.name}")
+            types[p.name]=typ
             env["old_"+p.name]=env[p.name]; types["old_"+p.name]=typ
         start=time.monotonic()
         for ask in act.asks:
@@ -99,7 +182,7 @@ class Interpreter:
         try:
             self.exec_block(act.body,env,types)
         except ReturnSignal as ret:
-            value=self.wrap(ret.value,str(act.return_type))
+            value=self.validate_runtime_value(ret.value,act.return_type,f"{name} return")
         else: raise RuntimeGuardError(f"{name}: missing return")
         postenv=dict(env); posttypes=dict(types)
         postenv["result"]=value; posttypes["result"]=str(act.return_type)
