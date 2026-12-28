@@ -2,7 +2,7 @@
 
 ## Normative specification and evidence separation
 
-The canonical language contract is `spec/SHERA-SPEC-v0.1.2.md`. The former v0.1.1 specification is preserved in Git history as a historical snapshot; v0.1.2 is the only live specification file. Application experiments, including the interpreter-hosted web task manager, are tracked separately in `docs/ENGINEERING-CAPABILITY-LEDGER.md`; they are evidence of a use case, not definitions of Shera's language identity. No OS capability is claimed.
+The canonical language contract is `spec/SHERA-SPEC-v0.1.2.md`. The former v0.1.1 specification remains available as an immutable historical snapshot; v0.1.2 is the canonical specification for current changes. Application experiments, including the interpreter-hosted web task manager, are tracked separately in `docs/ENGINEERING-CAPABILITY-LEDGER.md`; they are evidence of a use case, not definitions of Shera's language identity. No OS capability is claimed.
 
 
 ## Current product-quality policy — 28 December 2026

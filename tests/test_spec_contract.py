@@ -8,7 +8,7 @@ CURRENT_SPEC = ROOT / "spec" / "SHERA-SPEC-v0.1.2.md"
 class SpecContractTests(unittest.TestCase):
     def test_exactly_one_current_canonical_spec_is_declared(self):
         files = sorted(path.name for path in (ROOT / "spec").glob("*.md"))
-        self.assertEqual(files, ["SHERA-SPEC-v0.1.2.md"])
+        self.assertEqual(files, ["SHERA-SPEC-v0.1.1.md", "SHERA-SPEC-v0.1.2.md"])
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("spec/SHERA-SPEC-v0.1.2.md", readme)
         self.assertNotIn("binding v0.1.1 specification", readme)
