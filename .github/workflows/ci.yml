@@ -42,6 +42,8 @@ jobs:
           python -m bench.sheraBench.evaluate_grammar_informed_owner_intake_v1 \
             --output m2-grammar-informed-v1-owner-evaluation.json \
             --archive-dir m2-grammar-informed-v1-owner.raw
+      - name: Evaluate and preserve separate 15-response pact-only diagnostic
+        run: python -m bench.sheraBench.custom_m2.evaluate > custom-m2-pact-only-diagnostic.json
       - name: Active M2 v2 release dashboard protocol acceptance
         run: python -m unittest tests.test_bench_m2_protocol_status -v
       - name: Generate grammar-informed M2 v1 prompt packet
@@ -104,7 +106,7 @@ jobs:
           if m2["status"] == "NOT_RUN":
               assert g4 == "INCOMPLETE"
               assert report["gate_status"] == "BLOCKED"
-              print("M2 NOT_RUN: no eligible official evidence bundle; G4 remains INCOMPLETE.")
+              print("M2 NOT_RUN: the agreed 10-task fixed-body pact-only protocol has no eligible submission bundle; both existing collections remain diagnostic and G4 remains INCOMPLETE.")
           elif m2["status"] == "INVALID_EVIDENCE":
               assert g4 == "FAIL"
               assert report["gate_status"] == "FAIL"
@@ -153,4 +155,11 @@ jobs:
           path: |
             m2-grammar-informed-v1-owner-evaluation.json
             m2-grammar-informed-v1-owner.raw/
+          if-no-files-found: warn
+      - name: Preserve pact-only diagnostic evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shera-custom-m2-pact-only-diagnostic
+          path: custom-m2-pact-only-diagnostic.json
           if-no-files-found: warn
