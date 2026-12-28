@@ -79,5 +79,20 @@ act total [items ~ List<Int>] give Int {
         interpreter=Interpreter(parse(source))
         self.assertEqual(interpreter.call("total",[[2,3,5]]),10)
 
+    def test_nested_shape_patterns_bind_payloads_recursively(self):
+        source = """realm tree.nested
+shape LeafValue { Number[value ~ Int] }
+shape Tree { Tip, Pair[left ~ LeafValue, right ~ LeafValue] }
+act sum [tree ~ Tree] give Int {
+    flow tree
+        | Tip -> { give 0 }
+        | Pair[Number[left], Number[right]] -> { give left + right }
+}
+act main [] give Int {
+    give sum[Pair[Number[4], Number[6]]]
+}
+"""
+        self.assertEqual(Interpreter(parse(source)).call("main",[]),10)
+
 if __name__ == "__main__":
     unittest.main()

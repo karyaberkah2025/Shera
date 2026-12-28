@@ -379,12 +379,25 @@ flow items |item| {
     total = total + item
 }
 
--- 4. Pattern match
-flow outcome
-    | Paid            -> "lunas"
-    | Rejected[r]     -> r
-    | Pending[until]  -> "menunggu"
-    | _               -> "tak dikenal"
+`flow outcome` in statement position evaluates the selected expression arm and discards its value. To use a match result, write the selected value into an outer mutable `hold` from a block arm, then `give` that binding after the match. Every closed `shape` variant must be covered, or a wildcard arm must be supplied.
+
+```shera
+act describe [outcome ~ Outcome] give Text
+{
+    hold label = "tak dikenal"
+    flow outcome
+        | Paid -> {
+            label = "lunas"
+        }
+        | Rejected[reason] -> {
+            label = reason
+        }
+        | Pending[until] -> {
+            label = "menunggu"
+        }
+    give label
+}
+```
 ```
 
 **Larangan**: `flow` tidak boleh dipakai untuk menyatakan efek. Efek memakai `touch`. (Ini perbaikan atas beban ganda `flow` pada draf sebelumnya.)

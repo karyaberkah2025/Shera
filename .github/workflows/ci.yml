@@ -84,6 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           shera run examples/hello.sx
+          shera run examples/shape_match.sx | grep -Fq '"result": "saldo tidak cukup"'
           shera sgr examples/diskon.sx --output > /tmp/shera-sgr.json
           python -m json.tool /tmp/shera-sgr.json >/dev/null
           shera mutate --suggest >/dev/null

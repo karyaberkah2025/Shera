@@ -1,0 +1,26 @@
+realm examples.outcome
+
+shape Outcome {
+    Paid,
+    Rejected[reason ~ Text],
+    Pending[until ~ Int],
+}
+
+act describe [outcome ~ Outcome] give Text {
+    hold label = "tak dikenal"
+    flow outcome
+        | Paid -> {
+            label = "lunas"
+        }
+        | Rejected[reason] -> {
+            label = reason
+        }
+        | Pending[until] -> {
+            label = "menunggu"
+        }
+    give label
+}
+
+act main [] give Text {
+    give describe[Rejected["saldo tidak cukup"]]
+}
