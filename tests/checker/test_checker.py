@@ -8,7 +8,7 @@ from src.checker.checker import check
 class CheckerTests(unittest.TestCase):
     def test_all_valid_source_fixtures_typecheck(self):
         files=list((ROOT/'examples').glob('*.sx'))+list((ROOT/'stdlib').glob('*.sx'))
-        files += [p for p in (ROOT/'tests/golden').glob('*.sx') if p.name!='bond_leak.sx']
+        files += [p for p in (ROOT/'tests/golden').glob('*.sx') if p.name not in {'bond_leak.sx', 'g1_neg_syntax.sx'}]
         for f in files:
             with self.subTest(file=str(f)):
                 result=check(parse(f.read_text()))
