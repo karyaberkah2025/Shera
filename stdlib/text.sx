@@ -1,7 +1,0 @@
-realm std.text
-
-act int_to_text [value ~ Int] give Text
-    foreign "host.text.int_to_text"
-{
-    give "0"
-}

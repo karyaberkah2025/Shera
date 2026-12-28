@@ -11,8 +11,6 @@ license = { text = "Proprietary - project specification owned by karyaberkah2025
 authors = [{ name = "karyaberkah2025" }]
 dependencies = []
 
-[project.optional-dependencies]
-web-test = ["playwright>=1.52,<2"]
 
 [project.scripts]
 shera = "src.cli.main:main"

@@ -1,8 +1,0 @@
-realm std.http
-
-act serve [port ~ Int, handler ~ Text] give Int
-    touch [Net, IO, State<Tasks>]
-    foreign "host.http.serve"
-{
-    give 0
-}

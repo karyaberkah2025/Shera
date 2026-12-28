@@ -4,32 +4,8 @@
 - Added ABDR: Detect, Explain, Propose Repair, and Re-verify. Defined tier semantics, fail-closed verdicts, counterexample replay, repair safety, negative controls, and M6 Repair Validation Rate.
 - Corrected the Tier 1 reporting rule: runtime guards mean GUARDED/UNVERIFIED, never PROVEN. Tier 3 remains UNKNOWN until independent proof-certificate checking exists; a longer solver timeout alone is not exhaustive proof.
 - Added the owner's diskon/diskon_broken example as a positive/negative acceptance pair. The ABDR end-to-end pipeline remains DESIGN until implementation and dedicated acceptance pass.
-- Added an engineering capability ledger to keep application experiments and Runner evidence separate from the language's identity and normative design.
+- Added a system-capability ledger to record OS and ABDR implementation status without treating design as evidence.
 - No claim is made that ABDR has been fully implemented or that the current toolchain supports the planned `shera diagnose` / `shera repair` commands.
-
-## 2026-12-28 — Web app parser compatibility and CLI launch test
-
-- Kept the web route dispatch expression on one line to match newline handling supported by the v0.1.1 parser; no grammar semantics were changed.
-- Made the web app port an explicit `main` act argument so the test suite can launch the real CLI on an ephemeral loopback port.
-- Added an end-to-end subprocess test for `shera run --web`, including real HTTP GET and POST requests to Shera-defined routes.
-- Recorded Runner #282's parser RED and its exact cause; no web-app success claim is made until the corrected run passes.
-
-## 2026-12-28 — Interpreter-hosted first web-app path
-
-- Clarified that G5-WebApp will first run through the Shera interpreter using explicitly declared, effect-checked host capabilities for I/O, HTTP/Net, and persistence.
-- Kept domain validation, request handling, and application business rules in Shera source; host-language code is restricted to runtime adapters and must not replace the application logic.
-- Moved native/WASM output to a separate G6-NativeWASM deployment/performance milestone so it does not unnecessarily delay the first real application proof.
-- Defined G5 acceptance around a clean-checkout s hera run launch, real HTTP requests, browser E2E, persistent CRUD data, and security tests.
-
-## 2026-12-28 — M2 advisory policy and real web-application milestone
-
-- Reclassified M2 as the optional AI Capability Benchmark. It evaluates selected model performance on a fixed task protocol; it is not a judge of overall Shera quality and must not block core completion or release readiness.
-- Preserved all historical M2 data and verdicts, including the archived official M2 v1 MEASURED/FAIL result. No raw response, scorer result, or provenance record is rewritten by this policy change.
-- No new external model-response collection is part of this engineering pass. CI may evaluate archived files and deterministic local protocol tests only.
-- Added a concrete web-app vertical-slice target: real module resolution, host capabilities, persistent storage, executable native/WASM output, HTTP/browser end-to-end tests, and a CRUD application whose domain logic is written in Shera.
-- Clarified the current v0.1.1 boundary: no executable native/WASM backend, no host I/O/Net runtime, no cross-realm linker, and no end-to-end web application.
-- Added G5-WebApp acceptance criteria so a static page, mockup, or host-language business-logic demo cannot be presented as proof.
-- M2 is no longer a product release gate. This does not declare Shera production-ready; the core and web-app acceptance evidence remain separate.
 
 ## 2026-12-28 — clarify Shera's language identity and v0.1 scope
 
@@ -37,6 +13,12 @@
 - Reframed Bab 1.3: critical-logic domains are the initial v0.1 implementation priorities and test domains, not a permanent DSL niche or ceiling on Shera's language vision.
 - Clarified the v0.1 non-goal: Shera does not yet claim to replace Python, JavaScript, or Rust; comparative capability/performance claims require equivalent reproducible benchmarks.
 - This is a correction of project identity/scope wording to match the owner's stated vision. It does not silently add language syntax or claim new implementation capabilities.
+
+## 2026-12-29 — retire the web-app/task-manager detour
+
+- Removed the task-manager application, web runtime, app-specific standard-library modules, browser tests, app audit, and web-only CLI/CI setup at the owner's direction.
+- Preserved general-purpose realm linking and the explicit host-capability boundary because they are language/runtime mechanisms, not task-manager features.
+- Restored the specification's growth path away from a web-app acceptance target. The long-term OS/kernel objective is a design goal; no OS implementation or bootable artifact is claimed.
 
 # Changelog — Shera Specification
 

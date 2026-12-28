@@ -40,11 +40,11 @@ Implementasi awal memprioritaskan aturan validasi, matematika uang/harga, kebija
 ### 1.4 Jalur Pertumbuhan (bukan janji tanggal)
 | Tahap | Sasaran | Prasyarat |
 |---|---|---|
-| v0.1 | Core bahasa berjalan: parser → checker → DSA → interpreter + alat audit. Belum mendukung aplikasi web. | Dokumen ini |
-| v0.2 | Fondasi aplikasi nyata: resolver/linker realm dan bring; runtime Option/Result; effect enforcement dan host capability untuk file, HTTP/Net, serta persistence. Target produk: G5-WebApp, task manager CRUD yang dijalankan melalui s hera run pada interpreter; domain logic tetap Shera. | Semantik v0.1 stabil dan acceptance tests untuk tiap capability |
-| v0.3 | Backend LLVM/native dan WASM untuk deployment dan optimasi; jalankan workload web yang sama pada target terkompilasi. | v0.2 stabil, host API terdefinisi, compiler/backend dan differential/integration tests |
+| v0.1 | Core bahasa berjalan: parser → checker → DSA → interpreter + alat audit. | Dokumen ini |
+| v0.2 | Kuantifier, generics, borrowing/peminjaman untuk bond, dan proof bounds yang lebih luas. | Gate v0.1 hijau |
+| v0.3 | Backend LLVM/native dan WASM untuk menghasilkan artefak executable pada target yang dinyatakan. | v0.2 stabil, semantik runtime terdefinisi, compiler/backend dan differential/integration tests |
 | v0.4 | Optimasi runtime dan memori, concurrency dengan model data-race yang teruji, serta benchmark workload nyata. | v0.3 + stdlib dan benchmark reproducible |
-| v1.0 | Self-hosting bertahap; sistem/kernel. | Horizon panjang, tanpa janji tanggal |
+| v1.0 | Self-hosting bertahap dan sistem operasi/kernel yang dibangun dengan Shera. | Horizon panjang; wajib ada bootable artifact dan system-level acceptance sebelum klaim kemampuan |
 
 ### 1.5 BUKAN-TUJUAN v0.1 (wajib ditulis di README)
 - Bukan backend terverifikasi end-to-end.
@@ -58,20 +58,6 @@ Implementasi awal memprioritaskan aturan validasi, matematika uang/harga, kebija
 
 ---
 
-### 1.6 Bukti produk nyata pertama: aplikasi web
-
-Target aplikasi web adalah acceptance milestone, bukan klaim kemampuan v0.1.1. Aplikasi pertama harus kecil tetapi benar-benar berfungsi; target workload yang disarankan adalah task manager CRUD.
-
-Kriteria penerimaan minimum:
-1. Proyek memiliki beberapa realm dan deklarasi bring yang benar-benar di-resolve serta di-link, bukan hanya disimpan sebagai metadata parser.
-2. Kode Shera menangani aturan domain, validasi input, route/handler, dan operasi aplikasi. Host runtime boleh menyediakan batas I/O, jaringan, database, dan browser, tetapi logika bisnis tidak boleh dipindahkan ke Python/JavaScript hanya untuk membuat demo tampak bekerja.
-3. Pengguna dapat melihat daftar, menambah data, mengubah status, dan menghapus data melalui browser. Data tetap ada setelah server dimulai ulang.
-4. HTML/JSON output di-escape atau diserialisasi dengan aman; input, ukuran request, akses penyimpanan, dan kegagalan runtime memiliki aturan yang diuji.
-5. Dari clean checkout, perintah s hera run yang terdokumentasi harus meluncurkan aplikasi nyata melalui interpreter/runtime Shera dan host capabilities yang dinyatakan. Manifest lowering saja bukan aplikasi yang berjalan. Backend native/WASM dinilai terpisah pada G6-NativeWASM.
-6. End-to-end tests menjalankan server dan mengirim request HTTP nyata, lalu browser test memverifikasi alur pengguna dan persistensi. Parser/checker/DSA negative tests tetap wajib.
-7. Waktu build, waktu respons, penggunaan RAM, ukuran artefak, dan mode runtime dicatat; tidak ada klaim cepat atau ringan sebelum hasil terukur.
-
-HTML/CSS/JavaScript boleh dipakai sebagai aset presentasi atau boundary browser ketika spesifikasi interop menjelaskannya. Kriteria utamanya: perilaku aplikasi dan aturan domain benar-benar ditulis serta dijalankan oleh Shera. Aplikasi tidak dinyatakan selesai hanya karena HTML statis berhasil ditampilkan.
 
 ## 2. FILOSOFI: LIMA PRINSIP
 
@@ -762,12 +748,12 @@ shera/
 | **2 — Mathematical safety** | DSA + solver bridge, counterexample, fail-closed UNKNOWN, lowering | Positive/negative/unsupported fixtures; bug tertanam tertangkap | **G2** |
 | **3 — Trust and incremental engineering** | Essence hash, proof cache, mutation, trust ledger, audit | M1, M3, M5 dari harness reproducible; RED/PASS tersimpan | **G3** |
 | **4 — Executable core** | Interpreter, SGR, CLI, standard-library semantics, CI | Full suite dan real runtime acceptance; build tidak mengklaim artefak executable palsu | **G4-Core** |
-| **5 — First real web app (interpreter-hosted)** | Module resolution, Option/Result, effect-safe I/O/HTTP/storage host capabilities, CRUD task manager | Clean-checkout s hera run; live HTTP requests; browser E2E; persistence across restart; domain logic/handlers in Shera; security tests | **G5-WebApp** |
-| **6 — Native/WASM deployment** | Native and/or WASM compiler backend; run the same app on compiled target | Executable artifact, differential correctness, clean build, latency/RAM/artifact-size benchmark | **G6-NativeWASM** |
+| **5 — Native/WASM compiler backend** | Executable backend for declared native and/or WASM targets | Reproducible executable artifact, differential correctness against interpreter, clean build, runtime and memory benchmarks | **G5-Native** |
+| **6 — OS/kernel capability [DESAIN]** | Kernel and system software written in Shera: boot path, memory/process model, scheduling, interrupts, device interfaces, filesystem, and system services | Reproducible bootable image on a declared emulator/target; subsystem integration tests; explicit host/firmware boundary | **G6-OS (DESAIN)** |
 
-**M2 / AI Capability Benchmark adalah eksperimen tambahan**, bukan G4-Core, G5-WebApp, atau G6-NativeWASM. M2 boleh tidak dijalankan; hasilnya tidak menahan pengembangan bahasa maupun acceptance aplikasi.
+**M2 / AI Capability Benchmark adalah eksperimen tambahan**, bukan G4-Core, G5-Native, atau G6-OS. M2 boleh tidak dijalankan; hasilnya tidak menahan pengembangan bahasa maupun target OS.
 
-**Jika G1–G4-Core merah**: berhenti menambah scope dan perbaiki akar masalah dengan negative controls. G5-WebApp tidak boleh PASS sebelum server HTTP, browser workflow, dan persistence benar-benar bekerja. G6-NativeWASM tidak boleh PASS hanya berdasarkan manifest lowering.
+**Jika G1–G4-Core merah**: berhenti menambah scope dan perbaiki akar masalah dengan negative controls. G5-Native tidak boleh PASS hanya berdasarkan manifest lowering. G6-OS tidak boleh PASS sebelum image benar-benar boot dan subsystem tests lulus pada target yang dinyatakan.
 
 ## 24. KELEBIHAN SHERA JIKA TERWUJUD (KONDISIONAL)
 
@@ -787,7 +773,7 @@ shera/
 |---|---|---|
 | Backend belum terverifikasi | Kalah dari Rattle | v0.2 proof certificate; v0.3+ backend bertahap |
 | Ergonomi / kemudahan belajar belum terbukti pada manusia | Hipotesis | Studi tugas belajar manusia, waktu penyelesaian, error, dan umpan balik; M2 hanya pelengkap untuk AI |
-| Aplikasi web end-to-end belum dapat dibangun | Fakta v0.1.1: belum ada module linker, host I/O/Net runtime, database runtime, atau web server | v0.2: host capability dan interpreter-hosted G5-WebApp; v0.3: native/WASM backend |
+| OS/kernel belum diimplementasikan | Fakta: belum ada bootable image, kernel, scheduler, memory manager, driver, filesystem, atau system-call ABI | v1.0 adalah horizon desain; definisikan dan uji tiap subsystem sebelum klaim OS |
 | Ekosistem nol | Fakta | Interop `foreign` + stdlib kualitas-dulu |
 | Verifikasi bounded di sandbox | Fakta | SMT unbounded di CI |
 | Undecidability | Hukum CS | `UNKNOWN` eksplisit + `assumed` tercatat |
@@ -823,7 +809,7 @@ shera/
 | Shera lebih ringkas dari bahasa lain | **TERBANTAH** (30 vs 27 token) |
 | Shera lebih cepat/aman dari Rust | **BELUM ADA BUKTI** |
 | AI Capability Benchmark M2 | **Opsional/advisory**; hasil mengukur model pada task pack, bukan keseluruhan kualitas Shera |
-| Aplikasi web end-to-end | **BELUM DIIMPLEMENTASIKAN** pada v0.1.1 | G5-WebApp; wajib ada server HTTP, browser E2E, persistence, dan executable artifact |
+| OS/kernel | **BELUM DIIMPLEMENTASIKAN** | Target jangka panjang v1.0; butuh bootable image dan system-level acceptance pada target yang dinyatakan |
 | Backend secepat C | **BELUM**, v0.1 interpreter |
 
 ---
@@ -894,7 +880,7 @@ act total_belanja [harga ~ List<Int>] give Int
 - Jangan memakai sintaks bahasa lain di contoh Shera.
 - Jangan memperlakukan `UNKNOWN` sebagai `PROVEN`.
 
-**Definisi selesai v0.1**: `shera parse/check/verify/build/run/mutate/audit/sgr/bench` berjalan sesuai batas implementasi yang terdokumentasi; golden tests hijau; metrik core M1/M3/M4/M5 memiliki bukti; `HONESTY.md` mutakhir; CI hijau di `main`. M2 boleh NOT_RUN atau FAIL dan tidak memblokir core completion. Aplikasi web bukan klaim v0.1; bukti aplikasi web baru dinyatakan selesai setelah G5-WebApp.
+**Definisi selesai v0.1**: `shera parse/check/verify/build/run/mutate/audit/sgr/bench` berjalan sesuai batas implementasi yang terdokumentasi; golden tests hijau; metrik core M1/M3/M4/M5 memiliki bukti; `HONESTY.md` mutakhir; CI hijau di `main`. M2 boleh NOT_RUN atau FAIL dan tidak memblokir core completion. OS/kernel bukan kemampuan v0.1; klaim OS hanya boleh dibuat setelah bootable image dan system-level acceptance terbukti.
 
 ---
 

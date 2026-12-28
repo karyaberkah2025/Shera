@@ -1,7 +1,0 @@
-realm std.html
-
-act escape_text [value ~ Text] give Text
-    foreign "host.html.escape"
-{
-    give value
-}

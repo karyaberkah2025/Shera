@@ -1,55 +1,58 @@
 # Shera Engineering Capability Ledger
 
-**Purpose:** record what has actually been implemented and verified in the repository, separately from the normative identity and design of the Shera programming language.
+**Purpose:** distinguish implemented and tested compiler/runtime capabilities from design goals. This ledger does not promote specification text, a manifest, or a test fixture into a demonstrated product capability.
 
-This ledger is evidence-oriented. A passing application experiment does not redefine Shera as a web language, and a design statement in the language specification does not become an implemented capability without tests.
+## Language and compiler foundations
 
-## Verified application experiment: interpreter-hosted web task manager
+| Capability | Current evidence status | Boundary |
+|---|---|---|
+| Lexer and parser | Implemented; exercised by unit and golden tests | Only the grammar represented by the current implementation is supported |
+| Static type checker | Implemented for a documented subset | Unsupported or invalid constructs must not be treated as verified |
+| Tier 1 runtime pact guards | Implemented in interpreter act execution | Guards execute at runtime; this is not static proof |
+| Tier 2 DSA | Implemented for a limited Bool/Int/IntN direct-return expression fragment using Z3 | Unsupported bodies, invalid types, external implementations, and unsupported proof bounds return `UNKNOWN` |
+| Tier 2 counterexamples | Generated for supported solver models | A counterexample must be replayed against actual interpreter semantics before a repair is accepted |
+| Tier-aware lowering metadata | Implemented as a manifest representation | The current build command does not emit a native executable or proof-carrying binary |
+| Tier 3 | Fail-closed behavior implemented | No independent proof-certificate checker exists; Tier 3 cannot claim `PROVEN` |
+| Realm linking | Implemented for explicit `bring` graphs | Visibility/export semantics and full cross-realm verification remain incomplete |
+| Host capability boundary | Implemented as an explicit allow-list with declared-effect checks | No default host capability is enabled; OS/device capabilities are not implemented |
 
-- **Repository:** `karyaberkah2025/Shera`
-- **Branch:** `main`
-- **Verified commit:** `25faba8c5a7bc664333d9904f820e589ead18057`
-- **Runner:** [GitHub Actions #291](https://github.com/karyaberkah2025/Shera/actions/runs/52336390826)
-- **Workflow run ID:** `52336390826`
-- **Result:** SUCCESS; 30 workflow steps completed.
-- **Acceptance evidence:** unified v0.1.1 acceptance reported 262 tests; real Chromium browser created/completed/deleted a task; a second process observed persisted task data after restart.
+## ABDR — Automatic Bug Detection, Explanation, Repair, and Re-verification
 
-### What this experiment demonstrates
+The specification requires four compiler/toolchain stages. Current code has partial components, not a completed end-to-end ABDR pipeline.
 
-1. A Shera program can be loaded and executed by the current interpreter.
-2. A multi-realm application can use the tested resolver/linker subset.
-3. Shera source implements the task workflow, input validation, request routing, and HTML composition.
-4. Explicit Python host adapters provide bounded HTTP transport, HTML escaping, and JSON-file persistence.
-5. A browser can interact with the running application through CRUD operations.
-6. Task data survives a server process restart.
-
-### Boundaries and non-claims
-
-- This is a **web application**, not an operating system (OS).
-- It is an interpreter-hosted, loopback-only, sequential local application.
-- The Python host remains responsible for transport, storage mechanics, and selected boundary helpers.
-- It does not prove native/WASM compilation, concurrency, production deployment, production-grade security, or performance comparable to Rust.
-- It does not prove every Shera language feature or every application domain.
-- This experiment is one capability entry, not the direction or definition of the Shera language.
-
-## Automatic Bug Detection / ABDR status
-
-The v0.1.2 specification defines four required stages: Detect, Explain, Propose Repair, and Re-verify. Current code provides components rather than the complete pipeline:
-
-| Component | Evidence status |
+| Stage | Current status |
 |---|---|
-| Tier 2 DSA contract checking | Implemented for a limited Bool/Int/IntN expression fragment |
-| Counterexample generation | Implemented for solver models in supported cases |
-| Runtime pact guards | Implemented in interpreter act execution and represented in Tier 1 lowering metadata |
-| Mutation-based contract-gap detection | Implemented for a bounded mutation set |
-| Concrete source-span diagnostics | Incomplete |
-| Safe patch generation | Not implemented end-to-end |
-| Automatic re-verification of proposed repairs | Not implemented end-to-end |
-| Tier 3 independent proof-certificate checker | Not implemented; Tier 3 must fail closed as UNKNOWN |
+| Detect | Partial: type checking, Tier 2 DSA, runtime guards, and bounded mutation analysis detect selected bug classes |
+| Explain | Partial: verifier reports include obligation, verdict, explanation, and counterexample for supported cases; source-span diagnostics are incomplete |
+| Propose repair | Partial: mutation-based contract-gap suggestions exist; safe source patch generation is not implemented end-to-end |
+| Re-verify | Not implemented end-to-end as an automatic repair loop |
+| Tier 3 certificate generation and independent checking | Not implemented; fail closed as `UNKNOWN` |
 | M6 Repair Validation Rate | Not yet measured |
 
-The user's `diskon_broken` example is a required regression target for the next ABDR implementation. Until a dedicated acceptance run proves all four stages, ABDR remains **DESIGN / PARTIAL COMPONENTS**, not DONE.
+The owner's `diskon_broken` case is a required positive/negative regression target. ABDR must not be marked complete until the four stages are connected and acceptance tests prove detection, evidence quality, safe patching, and re-verification.
 
-## History policy
+## Operating-system target
 
-Runner failures and their corrections remain in the repository's historical engineering records. Later GREEN results do not erase earlier RED results. This ledger records the tested commit and scope; it must be updated only with verifiable evidence.
+**Status: DESIGN GOAL — NOT IMPLEMENTED.**
+
+The long-term objective is a real, bootable operating system with the kernel and system software implemented in Shera. The current repository does not demonstrate:
+
+- a bootloader or bootable image;
+- a kernel entry point or interrupt/exception handling;
+- physical or virtual memory management;
+- process/thread lifecycle or scheduling;
+- device drivers and hardware abstraction;
+- filesystem and storage stack;
+- system-call ABI, isolation, or user-space process execution;
+- reproducible boot and system-level acceptance tests.
+
+A future OS capability claim requires a reproducible bootable artifact, a declared emulator or hardware target, automated tests for the implemented subsystems, and explicit accounting of any non-Shera host/firmware components. Until then, OS readiness is **NOT IMPLEMENTED**, not partial proof.
+
+## Evidence policy
+
+- A design is not an implementation.
+- A parser or unit test is not proof of a working OS.
+- A lowering manifest is not an executable binary.
+- `UNKNOWN` is never `PROVEN`.
+- Runner RED results and their corrections remain part of engineering history; later GREEN results do not erase earlier failures.
+- Update this ledger only when a reproducible test or artifact demonstrates a capability.

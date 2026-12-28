@@ -22,7 +22,6 @@ shera check examples/hello.sx
 shera verify --tier=2 examples/max.sx
 shera build --tier=2
 shera run examples/hello.sx
-shera run --web --data-dir .shera/data --args '[8080]' examples/web_tasks/main.sx
 shera run examples/shape_match.sx
 shera mutate --suggest
 shera audit --policy=production
@@ -40,26 +39,15 @@ The archived official M2 v1 result remains **MEASURED / FAIL** (Shera 40/50; con
 
 Comparative performance work is separate. Any comparison with Rust, JavaScript, Python, Go, Rattle, or other languages must pin toolchain versions, workloads, optimization flags, hardware, warm-up, repetitions, correctness, memory, artifact size, and execution mode. No performance claim is asserted before reproducible benchmark evidence exists.
 
-## Real application target
+## Long-term system goal
 
-Shera has a real interpreter-hosted web-app vertical slice: a local task manager with Shera-defined routing/domain logic, HTTP CRUD, browser-driven interaction, and persistence across process restart. The evidence and limitations are recorded in [the engineering capability ledger](docs/ENGINEERING-CAPABILITY-LEDGER.md). This is an application capability experiment, not Shera's language identity, not an OS, and not a production deployment. Native/WASM compilation and broader runtime capabilities remain separate work.
-
-## Interpreter-hosted application evidence
-
-The verified interpreter-hosted application slice is a persistent task manager written in Shera source. Its evidence is tracked separately from the language specification. Run it from the repository root:
-
-```sh
-shera run --web --data-dir .shera/data --args '[8080]' examples/web_tasks/main.sx
-```
-
-Open `http://127.0.0.1:8080`. The port is supplied as the `main` act's single integer argument (here `8080`). The app supports creating tasks, marking them complete/reopening them, and deleting them. Data is persisted under `.shera/data/tasks.json`. The `--web` flag explicitly enables the local HTTP and task-storage host capabilities; without it, foreign host bindings are not registered. The initial server binds to loopback and handles requests sequentially. Runner #291 (commit `25faba8c5a7bc664333d9904f820e589ead18057`) passed the 262-test unified acceptance, Chromium CRUD, and cross-process persistence checks. This is a real interpreter-hosted web application, not an OS, not a production deployment, and not a claim of concurrent/native performance.
+Shera's long-term target is a real operating system whose kernel and system software are implemented in Shera. This is a design goal, not an existing capability: the repository does not yet contain a bootable kernel, process scheduler, memory manager, device-driver stack, filesystem, or OS image. No OS capability is claimed until a reproducible build boots and passes system-level tests.
 
 ## Build and test
 
 Python 3.11+ and Z3 4.x (`libz3`) are required for the currently implemented static DSA fragment. Without Z3, unsupported verification fails closed as `UNKNOWN`.
 
 ```sh
-python -m pip install -e '.[web-test]'
-python -m playwright install chromium
+python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
