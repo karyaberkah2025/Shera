@@ -162,3 +162,11 @@ Historical audit notes above remain as dated records and are superseded where th
 - Replaced two obsolete tests that expected Tier 3 to downgrade successful Z3 proofs to `UNKNOWN`; the positive fixtures now require `PROVEN` and the 30-second budget.
 - Aligned the spec-contract test with the repository's actual single live specification file (v0.1.2); v0.1.1 remains in Git history.
 - Preserved the explicit Tier 1 guarded/unverified label rule in the v0.1.2 Tier chapter.
+
+
+## 2026-12-29 — single canonical specification and Tier 3 truthfulness
+
+- Kept `spec/SHERA-SPEC-v0.1.2.md` as the only active specification in the top-level `spec/` directory.
+- Moved the immutable v0.1.1 snapshot to `spec/archive/SHERA-SPEC-v0.1.1.md`; it remains historical evidence and is not a second active contract.
+- Updated the spec-contract test to enforce one active canonical document and the presence of the historical archive.
+- Corrected the README Tier 3 description to match the implemented policy: supported Z3 `PROVEN` is accepted, `BREACH` preserves its counterexample, and timeout/unsupported/undecided outcomes remain `UNKNOWN` and fail closed. This is bounded solver verification, not exhaustive mathematical certification.
