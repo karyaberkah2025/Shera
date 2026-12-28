@@ -2,9 +2,10 @@ import contextlib
 import io
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from src.cli.main import main
-from src.dsa.solver import verify_program
+from src.dsa.solver import VerificationReport, verify_program
 from src.interp.interpreter import Interpreter, RuntimeGuardError
 from src.lower.lower import lower_act
 from src.parser.parser import parse
@@ -22,10 +23,28 @@ class TierCompilerTests(unittest.TestCase):
         tier3 = verify_program(program, 3)[0]
         self.assertEqual(tier1.verdict, "NOT_RUN")
         self.assertEqual(tier2.verdict, "PROVEN")
-        self.assertEqual(tier3.verdict, "UNKNOWN")
+        self.assertEqual(tier3.verdict, "PROVEN")
         self.assertEqual(tier2.timeout_ms, 5000)
         self.assertEqual(tier3.timeout_ms, 30000)
-        self.assertIn("certificate", tier3.explanation.lower())
+
+    def test_tier3_solver_timeout_remains_unknown_with_30_second_budget(self):
+        program = parse(VALID)
+
+        def timed_out(encoder, realm, tier, essence=None):
+            self.assertEqual(tier, 3)
+            self.assertEqual(encoder.timeout_ms, 30000)
+            return VerificationReport(
+                "UNKNOWN", encoder.act.name, realm, tier,
+                explanation="solver timeout after 30000 ms",
+                essence=essence, solver="z3-timeout",
+            )
+
+        with patch("src.dsa.solver.SMTEncoder.verify", new=timed_out):
+            report = verify_program(program, 3)[0]
+
+        self.assertEqual(report.verdict, "UNKNOWN")
+        self.assertEqual(report.timeout_ms, 30000)
+        self.assertIn("timeout", report.explanation)
 
     def test_broken_int8_breaches_in_tier2_and_tier3(self):
         program = parse(BROKEN)
@@ -58,9 +77,14 @@ class TierCompilerTests(unittest.TestCase):
         self.assertEqual(tier2["binary_label"], "verified-partial")
         self.assertEqual(tier2["guards"], [])
 
-        tier3 = lower_act(act, 3, {"verdict": "PROVEN"})
-        self.assertEqual(tier3["binary_label"], "unknown")
-        self.assertTrue(tier3["guards"])
+        tier3_report = verify_program(program, 3)[0].to_dict()
+        tier3_proven = lower_act(act, 3, tier3_report)
+        self.assertEqual(tier3_proven["binary_label"], "verified")
+        self.assertEqual(tier3_proven["guards"], [])
+
+        tier3_unknown = lower_act(act, 3, {"verdict": "UNKNOWN"})
+        self.assertEqual(tier3_unknown["binary_label"], "unknown")
+        self.assertTrue(tier3_unknown["guards"])
 
     def invoke(self, argv):
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -89,8 +113,21 @@ class TierCompilerTests(unittest.TestCase):
         self.assertEqual(code2, 4)
         self.assertIn('"status": "BREACH"', err2)
 
-    def test_run_cli_tier3_fails_closed_on_unproven_valid_program(self):
-        code, _, err = self.invoke(["run", "--tier=3", "--act", "max", "--args", "[5, 3]", "tests/golden/max_ok.sx"])
+    def test_tier3_verify_and_build_fail_closed_on_unknown(self):
+        unknown = [{"verdict": "UNKNOWN", "act": "max", "realm": "test", "tier": 3}]
+        with patch("src.cli.main.verify_with_cache", return_value=(unknown, 0)):
+            verify_code, _, _ = self.invoke(["verify", "--tier=3", "tests/golden/max_ok.sx"])
+        self.assertEqual(verify_code, 5)
+
+        with patch("src.cli.main.project_files", return_value=[Path("tests/golden/max_ok.sx")]):
+            with patch("src.cli.main.verify_with_cache", return_value=(unknown, 0)):
+                build_code, _, _ = self.invoke(["build", "--tier=3"])
+        self.assertEqual(build_code, 5)
+
+    def test_run_cli_tier3_fails_closed_on_unknown(self):
+        unknown = [{"verdict": "UNKNOWN", "act": "max", "realm": "test", "tier": 3}]
+        with patch("src.cli.main.verify_with_cache", return_value=(unknown, 0)):
+            code, _, err = self.invoke(["run", "--tier=3", "--act", "max", "--args", "[5, 3]", "tests/golden/max_ok.sx"])
         self.assertEqual(code, 5)
         self.assertIn('"status": "UNKNOWN"', err)
 

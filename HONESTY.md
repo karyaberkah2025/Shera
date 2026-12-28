@@ -13,7 +13,9 @@ The repository may re-evaluate archived responses as a reproducible diagnostic, 
 
 **OS capability is not implemented.** The long-term target is a bootable operating system whose kernel and system software are written in Shera. The current repository does not yet provide a boot path, kernel, scheduler, memory manager, device drivers, filesystem, or bootable image. The former web-app experiment is not evidence for this goal and is not part of the current project scope.
 
-**Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified but not implemented end-to-end.** Existing DSA can find some contract violations and produce counterexamples for its supported fragment; runtime pact guards and mutation-based contract-gap suggestions also exist. The current implementation does not yet provide a complete automatic patch-generation and re-verification pipeline. Tier 3 independent proof-certificate checking is not implemented and must remain fail-closed as `UNKNOWN`.
+**Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified but not implemented end-to-end.** Existing DSA can find some contract violations and produce counterexamples for its supported fragment; runtime pact guards and mutation-based contract-gap suggestions also exist. The current implementation does not yet provide a complete automatic patch-generation and re-verification pipeline.
+
+**Tier 3 verification policy (v0.1/v0.2):** Tier 3 is the highest-effort fail-closed Z3 verification tier, using a 30,000 ms solver timeout (Tier 2: 5,000 ms). A solver result of `PROVEN` is accepted for the supported DSA fragment; a satisfiable counterexample is `BREACH`; timeout, unsupported input, or an undecided solver result is `UNKNOWN`. Tier 3 build/run/verify must reject `UNKNOWN` with a non-zero exit code; only all-`PROVEN` builds receive the `verified` label. This is bounded solver verification, not a claim of exhaustive mathematical certainty. An independent proof-certificate checker is future research for v1.0+, not a current Tier 3 completion blocker.
 
 ---
 

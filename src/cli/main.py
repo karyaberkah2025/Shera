@@ -133,7 +133,7 @@ def cmd_build(args):
     Ledger().write(entries)
     out=Path(".shera/build"); out.mkdir(parents=True,exist_ok=True)
     (out/"manifest.json").write_text(json.dumps({"spec_version":"0.1.1","tier":args.tier,"builds":builds,"trust_ledger":".shera/ledger.json"},indent=2))
-    label={1:"unverified",2:"verified-partial",3:"unknown"}[args.tier]
+    label={1:"unverified",2:"verified-partial",3:"verified"}[args.tier]
     print(json.dumps({"status":"BUILT","tier":args.tier,"binary_label":label,"files":len(loaded),"acts":len(all_reports)},indent=2))
     return 0
 

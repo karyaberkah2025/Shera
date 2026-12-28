@@ -10,9 +10,9 @@ def serialize_guard_expr(expr):
     }
 
 def lower_act(act,tier,report=None):
-    # Tier 3 cannot lower as verified until an independent certificate checker exists.
-    verified=bool(tier==2 and report and report.get("verdict")=="PROVEN")
-    label={1:"unverified",2:"verified-partial",3:"unknown"}[tier]
+    # A static guard is removable only when the selected verifier returns PROVEN.
+    verified=bool(tier in (2,3) and report and report.get("verdict")=="PROVEN")
+    label={1:"unverified",2:"verified-partial",3:"verified" if verified else "unknown"}[tier]
     guards=[]
     if tier==1 or not verified:
         guards.extend([{"kind":"ask","expr":serialize_guard_expr(expr)} for expr in act.asks])

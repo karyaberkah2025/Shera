@@ -146,3 +146,12 @@ In particular, `tests/golden/bond_leak.sx` is expected to parse and then fail th
 - Updated the DeepSeek M2-002 note to use the exact counterexample emitted in Runner #126. The original response remains immutable and failed; the corrected form is only an engineering control.
 
 Historical audit notes above remain as dated records and are superseded where the subsequent v0.1.1 revision or later Runner evidence explicitly resolves them.
+
+
+## 2026-12-29 — Tier 3 practical completion policy
+
+- Removed the Tier 3 downgrade that converted Z3 `PROVEN` into `UNKNOWN` solely because an independent proof-certificate checker is not implemented.
+- Tier 3 now accepts solver `PROVEN` for the supported DSA fragment; preserves `BREACH` with counterexample; and preserves `UNKNOWN` for timeout/unsupported/undecided results.
+- Enforced fail-closed Tier 3 CLI behavior: verify/build/run reject any non-`PROVEN` result with a non-zero exit code. Tier 3 lowering labels an artifact `verified` and removes guards only for `PROVEN`; UNKNOWN retains guards and is labeled `unknown`.
+- Added tests for the 30-second timeout budget and timeout-to-UNKNOWN behavior, Tier 3 positive proof, counterexample breach, and CLI verify/build/run rejection of UNKNOWN.
+- Updated the v0.1.2 Tier semantics and HONESTY.md. Independent certificate checking is future research for v1.0+, not a v0.1/v0.2 blocker.

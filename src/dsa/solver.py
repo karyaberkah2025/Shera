@@ -331,9 +331,6 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
         if report.verdict=="PROVEN" and act.proof_bounds:
             report.verdict="UNKNOWN"
             report.explanation="pact terbukti pada fragmen DSA, tetapi proof bounds belum didukung; batas statis tidak diklaim"
-        if report.verdict=="PROVEN" and tier>=3:
-            report.verdict="UNKNOWN"
-            report.explanation="kewajiban terbukti pada Tier 2, tetapi proof certificate Tier 3 belum tersedia; tidak ada klaim Tier 3 PROVEN"
     except (SolverUnavailable,UnsupportedFragment,AttributeError,TypeError,ValueError) as exc:
         report=VerificationReport("UNKNOWN",act.name,program.realm,tier,explanation=str(exc),essence=essence,solver="unavailable-or-unsupported")
     report.elapsed_ms=round((time.perf_counter()-start)*1000)

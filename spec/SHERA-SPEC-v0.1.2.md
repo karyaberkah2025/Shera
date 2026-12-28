@@ -915,19 +915,21 @@ Counterexample hanya boleh ditampilkan sebagai fakta jika berasal dari model sol
 
 Kode sumber tetap sama pada semua tier. Tier mengubah strategi verifikasi, tingkat bukti, dan kebijakan artifact; bukan makna program.
 
-| Perilaku | Tier 1 — FAST | Tier 2 — STANDARD | Tier 3 — EXHAUSTIVE |
+| Perilaku | Tier 1 — FAST | Tier 2 — STANDARD | Tier 3 — HIGHEST-EFFORT FAIL-CLOSED |
 |---|---|---|---|
 | Syntax/type/ownership | Wajib | Wajib | Wajib |
-| Pact belum terbukti | Runtime guard; label `GUARDED` / `UNVERIFIED` | Static DSA untuk fragment yang didukung; selain itu `UNKNOWN` | Semua obligation wajib dibuktikan oleh backend dan certificate policy Tier 3 |
-| Counterexample | Tidak dijanjikan; guard melaporkan pelanggaran saat runtime | Wajib untuk `BREACH` bila solver menghasilkan model | Wajib untuk `BREACH` bila solver menghasilkan model |
-| Guard | Tetap aktif | Hanya dihapus untuk obligation yang terbukti | Hanya dihapus setelah bukti Tier 3 tervalidasi |
-| UNKNOWN/unsupported | Tetap guarded dan ditandai | Tidak dianggap lulus | Tolak artifact yang meminta status verified |
-| Proof certificate | Tidak diwajibkan | Tidak diwajibkan | Wajib, diperiksa checker independen |
-| Penggunaan | Eksplorasi/prototyping | Development harian dan CI | Kode kritis/release gate |
+| Pact | Runtime guards; bukan bukti statis | DSA pada fragment yang didukung, timeout 5.000 ms | DSA pada fragment yang didukung, timeout 30.000 ms |
+| Hasil solver | Static DSA `NOT_RUN` | `PROVEN`, `BREACH`, atau `UNKNOWN` | `PROVEN`, `BREACH`, atau `UNKNOWN` sesuai hasil solver |
+| Counterexample | Guard melaporkan pelanggaran saat runtime | `BREACH` menyertakan model jika solver menghasilkannya | `BREACH` menyertakan model jika solver menghasilkannya |
+| Guard | Tetap aktif | Dihapus hanya untuk obligation `PROVEN` | Dihapus hanya untuk obligation `PROVEN` |
+| UNKNOWN/unsupported/timeout | Tetap guarded dan ditandai | Tidak dianggap lulus | Tolak verified artifact/build/run; exit code non-zero |
+| Label artifact | `unverified` | `verified-partial` | `verified` hanya jika semua obligation `PROVEN`; selain itu build ditolak |
+| Independent proof-certificate checker | Tidak diwajibkan | Tidak diwajibkan | Tidak diwajibkan pada v0.1/v0.2; riset masa depan v1.0+ |
+| Penggunaan | Eksplorasi/prototyping | Development harian dan CI | Verifikasi dengan usaha tertinggi yang tersedia dan fail-closed |
 
-**Koreksi label:** Tier 1 tidak boleh menampilkan `PROVEN` hanya karena runtime guard dipasang. Statusnya `GUARDED` atau `UNVERIFIED`. `PROVEN` hanya untuk bukti statis yang sah. Tier 3 "exhaustive" adalah target kebijakan; timeout Z3 yang lebih panjang saja tidak menghasilkan exhaustive proof atau certificate.
+**Semantik Tier 3:** Tier 3 memberi solver anggaran waktu lebih besar (30 detik), bukan jaminan pencarian tak terbatas atau kepastian matematis absolut. Jika Z3 mengembalikan `PROVEN` untuk obligation dalam fragment yang didukung, hasil tersebut diterima sebagai `PROVEN`. Jika solver menemukan model pelanggaran, hasilnya `BREACH` dengan counterexample. Jika timeout, input tidak didukung, atau solver tidak dapat memutuskan, hasilnya `UNKNOWN`; toolchain wajib menolak build/run/verified artifact untuk hasil tersebut. Tidak boleh ada promosi `UNKNOWN` menjadi `PROVEN`.
 
-Tier 2 adalah default development. Tier 1 bukan kebijakan produksi. Tier 3 tidak boleh mengklaim sukses sebelum independent certificate checker tersedia. Durasi "<1 detik", "1–10 detik", dan "10 detik–menit" adalah target pengalaman, bukan jaminan; ukur pada workload dan hardware yang dicatat.
+Tier 2 adalah default development. Tier 1 bukan kebijakan produksi. Independent proof-certificate checker bukan syarat penyelesaian Tier 3 pada fase v0.1/v0.2; pengembangan checker independen dapat dipertimbangkan sebagai riset masa depan v1.0+. Durasi "<1 detik", "1–10 detik", dan "10 detik–menit" adalah target pengalaman, bukan jaminan; ukur pada workload dan hardware yang dicatat.
 
 ### 30.4 Contoh kode dan pemakaian
 
@@ -972,7 +974,7 @@ act diskon_broken [x ~ Int] give Int
 Acceptance:
 - Tier 1 memasang guard ask/vow yang belum dibuktikan dan tidak menyebut program `PROVEN`. Pemanggilan dengan `x = 0` wajib ditolak runtime karena hasil 100 melanggar `result <= x`.
 - Tier 2 wajib memberi `BREACH` pada obligation `result <= x` dan counterexample yang memenuhi `x >= 0`, `result = x + 100`; `x = 0, result = 100` adalah model contoh yang valid.
-- Tier 3 tetap fail-closed `UNKNOWN` sampai certificate dan checker independen tersedia; setelah tersedia, kasus wajib `BREACH` dengan bukti terverifikasi.
+- Tier 3 menjalankan solver dengan timeout 30.000 ms. Jika solver menemukan model pelanggaran, hasilnya `BREACH` dengan counterexample; jika timeout/tidak dapat memutuskan, hasilnya `UNKNOWN` dan build/run ditolak. Independent certificate checker bukan prasyarat v0.1/v0.2.
 - Perbaikan tidak boleh sekadar menghapus vow, melemahkan ask, menambahkan `assumed`, atau menurunkan tier.
 - Positive control §30.4 wajib `PROVEN` pada Tier 2. Unsupported fragment atau solver unavailable wajib `UNKNOWN`.
 
@@ -992,14 +994,14 @@ ABDR belum selesai hanya karena CLI mencetak saran. Acceptance minimal:
 - Tier 1 runtime guard benar-benar menolak pelanggaran;
 - Tier 2 counterexample dapat direplay;
 - unsupported cases fail-closed ke `UNKNOWN`;
-- Tier 3 menolak verified tanpa certificate valid;
+- Tier 3 menerima `PROVEN` hanya dari hasil solver pada fragment yang didukung; `UNKNOWN`/timeout wajib ditolak untuk verified artifact;
 - repair menghasilkan patch kandidat yang tidak mengubah kontrak secara oportunistik;
 - re-verification membuktikan perbaikan dan menjalankan regression/negative controls;
 - false repair dan patch yang memperkenalkan regresi ditolak.
 
 Metrik baru: **M6 — Repair Validation Rate**, proporsi kandidat repair yang memperbaiki planted bug, lulus regression tests, mempertahankan intent/kontrak, dan tidak menambahkan bug baru. Denominator, korpus, serta seluruh kandidat gagal wajib diarsipkan.
 
-**Status saat v0.1.2 diterbitkan: DESAIN / PARTIAL COMPONENTS.** DSA Tier 2 pada subset terbatas, runtime pact guards, mutation suggestions, dan beberapa planted-bug tests telah ada sebagai komponen terpisah. ABDR end-to-end, source-span diagnostics, patch generation, automatic re-verification, Tier 3 certificates, dan M6 belum boleh diklaim implemented sebelum acceptance baru lulus.
+**Status saat v0.1.2 diterbitkan: DESAIN / PARTIAL COMPONENTS.** DSA pada subset terbatas, runtime pact guards, mutation suggestions, dan beberapa planted-bug tests telah ada sebagai komponen terpisah. ABDR end-to-end, source-span diagnostics, patch generation, automatic re-verification, dan M6 belum boleh diklaim implemented sebelum acceptance baru lulus. Tier 3 memakai highest-effort fail-closed verification sesuai §30.3; independent proof-certificate checking bukan blocker v0.1/v0.2 dan ditempatkan sebagai riset masa depan v1.0+.
 
 ---
 
