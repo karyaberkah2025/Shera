@@ -62,18 +62,15 @@ class ActiveM2ProtocolStatusTests(unittest.TestCase):
         self.assertEqual(result["required_tasks"], 10)
         self.assertIn("20-response full-act collection", result["reason"])
 
-    def test_valid_v2_bundle_uses_v2_scorer(self):
-        expected = {"gate": "PASS", "rate": 1.0, "protocol_version": "sherabench-m2-v2"}
+    def test_even_valid_legacy_v2_bundle_is_not_official_ten_task_m2(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "evaluation_bundle_v2.json").write_text("{}", encoding="utf-8")
-            with patch("src.cli.bench.score_sherabench_v2.score_bundle", return_value=expected) as scorer:
+            with patch("src.cli.bench.score_sherabench_v2.score_bundle") as scorer:
                 result = m2_v2_metric(root)
-        scorer.assert_called_once_with({})
-        self.assertEqual(result["status"], "MEASURED")
-        self.assertEqual(result["gate"], "PASS")
-        self.assertEqual(result["protocol"], "sherabench-m2-v2")
-        self.assertEqual(result["rate"], 1.0)
+        scorer.assert_not_called()
+        self.assertEqual(result["status"], "INVALID_EVIDENCE")
+        self.assertEqual(result["required_tasks"], 10)
 
 
 if __name__ == "__main__":
