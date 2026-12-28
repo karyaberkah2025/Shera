@@ -10,7 +10,6 @@
     "alibaba"
   ],
   "scorer": "Repository official_m2 scorer: parse -> typecheck -> DSA -> bounded mutation; qualified iff DSA PROVEN, mutation score >= 0.8, and untestable mutant count is zero.",
-  "sherа_qualified": 40,
   "shera_qualified": 40,
   "baseline_qualified": 48,
   "total": 50,
