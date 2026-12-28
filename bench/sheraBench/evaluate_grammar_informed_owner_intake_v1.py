@@ -199,6 +199,21 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
     return validated, provenance_missing, packet
 
 
+def _normalise_row(row: dict) -> dict:
+    """Normalize score_v2 output into stable diagnostic stage fields."""
+    result = dict(row)
+    error = result.get("error", "")
+    if result.get("parse") == "NOT_RUN" and isinstance(error, str) and error.startswith("parse:"):
+        result["parse"] = "FAIL"
+    result["required_contracts"] = (
+        "NOT_RUN"
+        if result.get("parse") != "PASS" or result.get("typecheck") != "PASS"
+        else ("FAIL" if result.get("missing") else "PASS")
+    )
+    result["dsa"] = result.pop("verdict", "NOT_RUN")
+    return result
+
+
 def _stage_counts(rows: list[dict]) -> dict:
     return {
         "parse_pass": sum(row.get("parse") == "PASS" for row in rows),
@@ -234,7 +249,7 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             ]},
             require_complete=True,
         )
-        rows = [evaluate_grammar_informed_v1._normalise_row(row) for row in result["rows"]]
+        rows = [_normalise_row(row) for row in result["rows"]]
         for row in rows:
             row["correct"] = bool(row.get("correct"))
 
