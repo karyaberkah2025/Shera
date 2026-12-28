@@ -5,8 +5,8 @@ form Account {
     balance ~ Int,
 }
 
-shape TransferResult {
-    Success[new_sender ~ Account, new_receiver ~ Account],
-    InsufficientFunds,
-    InvalidAmount,
+form TransferOutcome {
+    success ~ Bool,
+    new_sender_balance ~ Int,
+    new_receiver_balance ~ Int,
 }
