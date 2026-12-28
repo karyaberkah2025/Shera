@@ -1,8 +1,10 @@
 # HONESTY
 
-## Current verified state — 28 December 2026
+## Current engineering state — 28 December 2026
 
-Basis: GitHub Actions [run #162](https://github.com/karyaberkah2025/Shera/actions/runs/52262572042), commit `b3824bb74cf52e4b06874640f78a7cf9725ce731`, completed with **SUCCESS**. The unit suite at this point ran 211 tests. This evidence predates the final M2 gate correction currently being implemented. CI SUCCESS remains distinct from release approval.
+The M2 source measurement is reproducible from the 20 raw owner-submitted responses archived at `bench/sheraBench/owner_grammar_informed_intake_v1.json`. GitHub Actions [run #159](https://github.com/karyaberkah2025/Shera/actions/runs/52261789550), commit `7df65ed8c3c5145c60b8c286ddb9d3b8e933c388`, completed with **SUCCESS** and evaluated the 20 responses through the actual Shera parser, type checker, required-contract rubric, and DSA; its raw-response archive contains 20 files. Run #162 also completed **SUCCESS** with 211 unit tests, but it predates the final M2/G4 status-mapping correction.
+
+The active M2/G4 correction, retirement of the old zero-shot intake/evaluator, and v0.1.1 specification-reference cleanup are now on `main` at commit `c1af0a78761b6bc801267fb7b8be911984a12127`. That exact head still requires its final CI run; no GREEN claim is made for that correction until the run completes. CI SUCCESS and release approval remain separate.
 
 | Area | Latest evidence | Status / boundary |
 |---|---|---|
@@ -17,7 +19,7 @@ Basis: GitHub Actions [run #162](https://github.com/karyaberkah2025/Shera/action
 | M5 | 35 source files; 22 expected trust events and 22 ledger entries; zero skipped files and zero per-kind mismatches | **PASS on full checked-in .sx corpus** |
 | G4 / release | Spec §23 defines G4 as M2 measured, not necessarily winning the comparator | **G4 PASS once 20 responses are measured; release remains BLOCKED until the same-task-set Dafny-like comparison is scored** |
 
-### SheraBench owner-submitted grammar-informed diagnostic
+### Active SheraBench M2 measurement
 
 The 20 code-only responses (five owner-reported model/version labels × four tasks) were run through the actual parser, type checker, required-contract rubric, and Tier-2 DSA. Raw strings were preserved unchanged.
 
@@ -31,7 +33,7 @@ The 20 code-only responses (five owner-reported model/version labels × four tas
 
 Per-model fully-correct result: Grok 4.5 **2/4**; DeepSeek V4 **1/4**; Qwen 4 **2/4**; Claude Sonnet 5.4 **2/4**; Gemini 4 Hydrogen Free **2/4**. The older zero-shot response set is no longer the active M2 data set and has been removed from the repository's active intake path. It is not used as a comparator or mixed into the 20-response denominator.
 
-**Provenance limits:** all five submission start times and all 20 task collection timestamps are now preserved in `owner_grammar_informed_intake_v1.json`. They follow the owner-confirmed schedule in Asia/Jakarta: first response at 2026-12-26 23:00, one response every five minutes in preserved provider/task order, ending 2026-12-27 00:35. The intake serializer previously dropped these values; that was our archival defect and has been corrected. The schedule is owner-attested, not independently captured provider telemetry. The remaining gaps are five durable external raw-response URIs, 20 task session IDs, and 20 independently observed prompt receipts. Canonical prompt hashes are packet-derived and were not observed in original provider sessions. Model/version labels are owner-reported, not authenticated. Session-level independence therefore remains unverified. This 20-response owner-supplied set is the active M2 measurement. The five-minute timestamps, 20 raw response strings, model labels and per-model scoring are preserved. The remaining same-task-set Dafny-like comparison is a separate outstanding measurement; it does not make the existing Shera responses "NOT_RUN".
+**Archive record:** all five submission start times and all 20 task collection timestamps are preserved in `owner_grammar_informed_intake_v1.json`. They follow the owner-confirmed schedule in Asia/Jakarta: first response at 2026-12-26 23:00, one response every five minutes in preserved provider/task order, ending 2026-12-27 00:35. The intake serializer previously dropped these values; that was our archival defect and has been corrected. The schedule is owner-attested, not independently captured provider telemetry. The remaining archive metadata gaps are five durable external raw-response URIs, 20 task session IDs, and 20 independently observed prompt receipts. Canonical prompt hashes are packet-derived and were not observed in original provider sessions. Model/version labels are owner-reported, not authenticated. These limitations are disclosed, but they do not turn the already-scored M2 response set into NOT_RUN; they limit claims about external session attestation. This 20-response owner-supplied set is the active M2 measurement. The five-minute timestamps, 20 raw response strings, model labels and per-model scoring are preserved. The remaining same-task-set Dafny-like comparison is a separate outstanding measurement. Per spec §23, G4 is PASS because M2 has been measured; the overall release remains BLOCKED until the comparative result is measured and judged against the M2 target.
 
 The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexample `a=-1, b=-2, result=0` for its submitted postcondition `a % b == 0`; the original response is retained unchanged. The corrected precondition form is an engineering control only, not a replacement model submission.
 
