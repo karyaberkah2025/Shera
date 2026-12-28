@@ -57,15 +57,11 @@ act remove_task [id ~ Int] give Text
 act handle_request [method ~ Text, path ~ Text, title ~ Text, id ~ Int, completed ~ Bool] give Text
     touch [IO, State<Tasks>]
 {
-    give flow method == "GET" && path == "/" then render_page[]
-    else flow method == "POST" && path == "/tasks" then add_task[title]
-    else flow method == "POST" && path == "/tasks/toggle" then toggle_task[id, completed]
-    else flow method == "POST" && path == "/tasks/delete" then remove_task[id]
-    else "<!doctype html><html><body><h1>Not found</h1><a href='/'>Home</a></body></html>"
+    give flow method == "GET" && path == "/" then render_page[] else flow method == "POST" && path == "/tasks" then add_task[title] else flow method == "POST" && path == "/tasks/toggle" then toggle_task[id, completed] else flow method == "POST" && path == "/tasks/delete" then remove_task[id] else "<!doctype html><html><body><h1>Not found</h1><a href='/'>Home</a></body></html>"
 }
 
-act main [] give Int
+act main [port ~ Int] give Int
     touch [Net, IO, State<Tasks>]
 {
-    give serve[8080, "handle_request"]
+    give serve[port, "handle_request"]
 }

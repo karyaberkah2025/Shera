@@ -1,6 +1,11 @@
+import json
+import signal
+import socket
+import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -121,6 +126,68 @@ class SheraWebVerticalSliceTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=3)
+
+
+    def test_cli_run_web_starts_server_and_executes_shera_routes(self):
+        with tempfile.TemporaryDirectory() as data_dir:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+
+            process = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "src.cli.main",
+                    "run",
+                    "--web",
+                    "--data-dir",
+                    data_dir,
+                    "--args",
+                    json.dumps([port]),
+                    str(ROOT / "examples/web_tasks/main.sx"),
+                ],
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            base = f"http://127.0.0.1:{port}"
+            try:
+                page = None
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        stdout, stderr = process.communicate()
+                        self.fail(f"web CLI exited before listening: {stdout}\n{stderr}")
+                    try:
+                        with urllib.request.urlopen(base + "/", timeout=0.5) as response:
+                            page = response.read().decode("utf-8")
+                            break
+                    except (urllib.error.URLError, TimeoutError, ConnectionError):
+                        time.sleep(0.1)
+                self.assertIsNotNone(page, "shera run --web did not start listening")
+                self.assertIn("Shera Tasks", page)
+
+                payload = urllib.parse.urlencode({"title": "CLI-launched Shera task"}).encode("utf-8")
+                request = urllib.request.Request(
+                    base + "/tasks",
+                    data=payload,
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
+                )
+                with urllib.request.urlopen(request, timeout=3) as response:
+                    body = response.read().decode("utf-8")
+                    self.assertIn("CLI-launched Shera task", body)
+            finally:
+                if process.poll() is None:
+                    process.send_signal(signal.SIGINT)
+                try:
+                    stdout, stderr = process.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    stdout, stderr = process.communicate()
+                    self.fail(f"web CLI did not stop cleanly: {stdout}\n{stderr}")
+            self.assertEqual(process.returncode, 0, f"{stdout}\n{stderr}")
 
     def test_http_rejects_oversized_request_body(self):
         with tempfile.TemporaryDirectory() as data_dir:

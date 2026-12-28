@@ -1,3 +1,10 @@
+## 2026-12-28 — Web app parser compatibility and CLI launch test
+
+- Kept the web route dispatch expression on one line to match newline handling supported by the v0.1.1 parser; no grammar semantics were changed.
+- Made the web app port an explicit `main` act argument so the test suite can launch the real CLI on an ephemeral loopback port.
+- Added an end-to-end subprocess test for `shera run --web`, including real HTTP GET and POST requests to Shera-defined routes.
+- Recorded Runner #282's parser RED and its exact cause; no web-app success claim is made until the corrected run passes.
+
 ## 2026-12-28 — Interpreter-hosted first web-app path
 
 - Clarified that G5-WebApp will first run through the Shera interpreter using explicitly declared, effect-checked host capabilities for I/O, HTTP/Net, and persistence.

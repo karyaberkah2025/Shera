@@ -67,3 +67,8 @@ First capture the interpreter-hosted app's startup time, request latency/through
 ## Implemented interpreter-hosted vertical slice — awaiting CI acceptance
 
 The repository now includes `examples/web_tasks/main.sx` and `stdlib/{http,tasks,html,text}.sx`. `shera run --web --data-dir .shera/data examples/web_tasks/main.sx` explicitly enables a loopback HTTP server and bounded persistent task-store adapter. Routing, input validation, HTML composition, and task workflows are Shera source; the host adapter provides HTTP transport, HTML escaping, integer formatting, and durable task-record reads/writes. Tests cover multi-realm linking/type-checking, Shera handler execution, create/complete/delete persistence, real HTTP GET/POST requests, HTML escaping, and oversized-body rejection. G5-WebApp remains OPEN until the code passes CI and browser-driven acceptance is added; this server is sequential and local-only.
+
+
+## First web app execution proof — CI attempt #282 RED
+
+The first CI attempt to validate `examples/web_tasks/main.sx` failed at parsing before type-check or runtime. The route handler's nested `flow` expression placed each `else` on a new line, but the v0.1.1 parser does not skip newline tokens inside expressions. The app source was corrected to keep that nested expression on one line, preserving the existing grammar. The entry act now accepts a port argument so CI can launch the full CLI on an ephemeral local port and send real HTTP requests. The next Runner must prove this exact path before the web vertical slice is claimed working.
