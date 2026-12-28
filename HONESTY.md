@@ -406,3 +406,23 @@ The owner separately reported an independent bounded/ask-skip calculation of She
 CI validation and product qualification are separate: Runner #262 completed SUCCESS while printing `M2 comparison FAIL: Shera 40/50 (80.0%) vs baseline 48/50 (96.0%)`; it uploaded `shera-benchmark-report`, `shera-official-m2-paired-evidence`, and the separate 15-response diagnostic artifact. CI GREEN does not change the M2 product verdict or unblock release.
 
 **Correction to the audit trail:** an earlier manually assembled `paired-table.md` and `evaluation.json` included inferred per-task counts that were not verified against scorer output. Those inferred per-task counts have been removed. No per-task table is claimed until copied directly from the exact Runner artifact. The raw inputs remain unchanged.
+
+
+## Verified per-task M2 table recovered from Runner #265 — 28 December 2026
+
+The exact ten-row per-task aggregate was recovered from the JSON report printed by the official collector in GitHub Actions Runner #265 (run `52286719043`, commit `bb941c7202bf3265260531c13be90a90b78d568a`). The rows have been copied into `bench/m2/official/evaluation.json` and `paired-table.md`. This supersedes the earlier note that the per-task breakdown was still unavailable. The previous inferred table was not restored; these rows are sourced from the actual Runner output.
+
+| Task | Shera qualified | Baseline qualified | Models | Both qualified |
+|---|---:|---:|---:|---:|
+| max2 | 4/5 | 5/5 | 5 | 4/5 |
+| min2 | 4/5 | 5/5 | 5 | 4/5 |
+| absx | 4/5 | 5/5 | 5 | 4/5 |
+| clamp10 | 4/5 | 5/5 | 5 | 4/5 |
+| inc8_safe | 4/5 | 4/5 | 5 | 3/5 |
+| diskon | 4/5 | 5/5 | 5 | 4/5 |
+| fee | 4/5 | 5/5 | 5 | 4/5 |
+| signx | 4/5 | 5/5 | 5 | 4/5 |
+| pick100 | 4/5 | 5/5 | 5 | 4/5 |
+| add8_safe | 4/5 | 4/5 | 5 | 3/5 |
+
+Runner #265 completed SUCCESS. The workflow uploaded the benchmark report, official paired M2 evidence (ledger/table/raw inputs), and the separate 15-response diagnostic artifact. The workflow's success is CI validation only; the M2 product comparison remains MEASURED/FAIL and release remains BLOCKED. The ten archived raw response files were not changed.
