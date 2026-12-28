@@ -25,6 +25,19 @@ class ModuleLoaderTests(unittest.TestCase):
         path.write_text(source, encoding="utf-8")
         return path
 
+    def test_standalone_program_keeps_v011_path_independent_execution(self):
+        entry = self.write("tests/golden/g1_assignment.sx", '''realm golden.assignment
+act increment [] give Int {
+    hold n = 9
+    n = n + 1
+    give n
+}
+''')
+        linked = load_linked_project(entry, self.root)
+        self.assertEqual(linked.order, ("golden.assignment",))
+        self.assertIs(linked.program, linked.entry)
+        self.assertEqual(run_program(linked.program, "increment", []), 10)
+
     def test_selected_bring_links_and_runs_imported_act(self):
         self.write("app/math.sx", '''realm app.math
 act double [x ~ Int] give Int

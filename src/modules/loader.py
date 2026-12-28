@@ -163,6 +163,17 @@ def load_linked_project(
         raise ModuleResolutionError(f"entry source does not exist: {source}")
 
     entry = _parse_source(source)
+    # Preserve v0.1.1 single-file execution for standalone programs and golden
+    # fixtures stored outside their canonical realm path. Path/graph validation
+    # is required only once the entry program declares explicit imports.
+    if not entry.brings:
+        return LinkedProject(
+            entry=entry,
+            program=entry,
+            modules={entry.realm: entry},
+            order=(entry.realm,),
+        )
+
     expected_entry_realm = _realm_for_path(source, root)
     if entry.realm != expected_entry_realm:
         raise ModuleResolutionError(
