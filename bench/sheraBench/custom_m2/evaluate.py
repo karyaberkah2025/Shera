@@ -90,6 +90,7 @@ def run():
                                  "model_version":model["model_version"],
                                  "collected_at":model["collected_at"],
                                  "correct":sum(x["correct"] for x in results),
+                                 "qualified":sum(x.get("qualified", False) for x in results),
                                  "total":len(results),"results":results})
     baseline=[]
     for task, answer in zip(data["tasks"], data["reference_baseline"]["answers"]):
