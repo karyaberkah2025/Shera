@@ -118,6 +118,9 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
             provenance_missing["submission_collected_at"] += 1
         else:
             _check_timestamp(submission_time, f"{provider} submission collected_at")
+        submission_time_basis = submission.get("collected_at_basis")
+        if not isinstance(submission_time_basis, str) or not submission_time_basis.strip():
+            raise ValueError(f"{provider} submission missing collected_at_basis")
         if submission.get("raw_response_uri") is None:
             provenance_missing["raw_response_uri"] += 1
 
@@ -149,6 +152,9 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
                 seen_sessions.add(session_id)
 
             collected_at = answer.get("collected_at")
+            collected_at_basis = answer.get("collected_at_basis")
+            if not isinstance(collected_at_basis, str) or not collected_at_basis.strip():
+                raise ValueError(f"{provider}/{task_id} missing collected_at_basis")
             if collected_at is None:
                 provenance_missing["task_collected_at"] += 1
             else:
@@ -171,6 +177,7 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
                 "prompt_sha256": expected_hash,
                 "session_id": session_id,
                 "collected_at": collected_at,
+                "collected_at_basis": collected_at_basis,
                 "raw_response": raw,
                 "source": source,
                 "raw_response_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
@@ -182,6 +189,7 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
             "model": model,
             "model_version": version,
             "collected_at": submission_time,
+            "collected_at_basis": submission_time_basis,
             "raw_response_uri": submission.get("raw_response_uri"),
             "answers": [answer_map[task_id] for task_id in TASK_ORDER],
         })
@@ -222,6 +230,8 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
         "prompt_template_sha256": packet["prompt_template_sha256"],
         "grammar_reference_sha256": packet["grammar_reference_sha256"],
         "received_date": data.get("received_date"),
+        "collection_schedule": data.get("collection_schedule"),
+        "submission_times": [],
         "files": [],
     }
     pairing_differences = []
@@ -240,6 +250,8 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
 
         model_record = {
             "submission_id": submission["submission_id"],
+            "collected_at": submission["collected_at"],
+            "collected_at_basis": submission["collected_at_basis"],
             "provider": submission["provider"],
             "model": submission["model"],
             "model_version": submission["model_version"],
@@ -250,6 +262,14 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             "raw_response_archive": [],
         }
         models.append(model_record)
+        archive_index["submission_times"].append({
+            "submission_id": submission["submission_id"],
+            "provider": submission["provider"],
+            "model": submission["model"],
+            "model_version": submission["model_version"],
+            "collected_at": submission["collected_at"],
+            "collected_at_basis": submission["collected_at_basis"],
+        })
         all_rows.extend({
             "provider": submission["provider"],
             "model": submission["model"],
@@ -288,6 +308,8 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
                 "prompt_hash_basis": "canonical prompt packet hash assigned by task label at owner intake; no original session export supplied",
                 "session_id": answer["session_id"],
                 "collected_at": answer["collected_at"],
+                "collected_at_basis": answer["collected_at_basis"],
+                "submission_collected_at": submission["collected_at"],
                 "raw_response_uri": submission["raw_response_uri"],
             })
             models[-1]["raw_response_archive"].append({
@@ -315,6 +337,7 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
         "schema": "shera-grammar-informed-owner-intake-evaluation-report-v1",
         "status": "DIAGNOSTIC_SCORED" if provenance_complete else "DIAGNOSTIC_SCORED_PROVENANCE_INCOMPLETE",
         "received_date": data.get("received_date"),
+        "collection_schedule": data.get("collection_schedule"),
         "protocol_version": packet["protocol_version"],
         "task_set_sha256": packet["task_set_sha256"],
         "prompt_template_sha256": packet["prompt_template_sha256"],
@@ -359,6 +382,8 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             "collection_date_not_inferred_from_received_date": True,
             "collection_schedule_owner_attested": True,
             "collection_schedule_independently_authenticated": False,
+            "all_20_task_timestamps_preserved": provenance_missing["task_collected_at"] == 0,
+            "all_5_submission_start_timestamps_preserved": provenance_missing["submission_collected_at"] == 0,
         },
         "official_m2": {
             "status": "NOT_RUN",
