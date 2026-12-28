@@ -122,15 +122,15 @@ jobs:
               if m2.get("comparison_status") == "PENDING_BASELINE":
                   assert report["gate_status"] == "BLOCKED"
                   print(
-                      f"M2 MEASURED: {m2['aggregate_correct']}/{m2['aggregate_total']} "
-                      f"({m2['rate']:.1%}); same-task-set Dafny-like comparison PENDING."
+                      f"M2 MEASURED: Shera {m2['shera_qualified']}/{m2['total']} "
+                      f"({m2['shera_rate']:.1%}); same-task-set Dafny-like comparison PENDING."
                   )
               elif m2.get("gate") == "PASS":
                   assert report["gate_status"] == "PASS"
-                  print(f"M2 comparison PASS: {m2['aggregate_correct']}/{m2['aggregate_total']} ({m2['rate']:.1%}).")
+                  print(f"M2 comparison PASS: Shera {m2['shera_qualified']}/{m2['total']} ({m2['shera_rate']:.1%}) vs baseline {m2['baseline_qualified']}/{m2['total']} ({m2['baseline_rate']:.1%}).")
               elif m2.get("gate") == "FAIL":
                   assert report["gate_status"] == "FAIL"
-                  print(f"M2 comparison FAIL: {m2['aggregate_correct']}/{m2['aggregate_total']} ({m2['rate']:.1%}).")
+                  print(f"M2 comparison FAIL: Shera {m2['shera_qualified']}/{m2['total']} ({m2['shera_rate']:.1%}) vs baseline {m2['baseline_qualified']}/{m2['total']} ({m2['baseline_rate']:.1%}).")
               else:
                   raise AssertionError(f"unknown measured M2 comparison state: {m2.get('gate')}")
           else:
