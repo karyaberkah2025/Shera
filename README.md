@@ -41,7 +41,7 @@ Comparative performance work is separate. Any comparison with Rust, JavaScript, 
 
 ## Real application target
 
-Shera v0.1.1 **cannot yet build a real web application**. Its interpreter has no host I/O or network runtime, bring is not yet linked across realms, Option/Result runtime semantics are incomplete, and the build command writes a lowering manifest rather than a native/WASM executable. The first real web application is a future acceptance milestone defined in the canonical specification and tracked in [the web-app engineering audit](docs/WEB_APP_VERTICAL_SLICE_AUDIT.md). We will not count a static HTML page, mockup, or host-language implementation of business logic as proof that Shera can build a web app.
+Shera v0.1.1 **cannot yet build and run a real web application**: there is no host I/O/HTTP runtime, cross-realm bring linker, or complete Option/Result runtime. The first proof will be an interpreter-hosted application launched from a clean checkout with `shera run`; host I/O, networking, and storage are explicit runtime boundaries, while domain rules and request handlers remain Shera source. Native/WASM compilation is a later deployment/performance milestone, not a prerequisite for the first working app. The acceptance criteria are in the canonical spec and [the web-app engineering audit](docs/WEB_APP_VERTICAL_SLICE_AUDIT.md). Static HTML, mockups, or host-language business logic do not count.
 
 ## Build and test
 

@@ -1,4 +1,4 @@
-"""The aggregate benchmark must report the active M2 v2 evidence gate."""
+"""M2 is an optional AI Capability Benchmark, not a core release gate."""
 import json
 import tempfile
 import unittest

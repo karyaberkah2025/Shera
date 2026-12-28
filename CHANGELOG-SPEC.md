@@ -1,3 +1,10 @@
+## 2026-12-28 — Interpreter-hosted first web-app path
+
+- Clarified that G5-WebApp will first run through the Shera interpreter using explicitly declared, effect-checked host capabilities for I/O, HTTP/Net, and persistence.
+- Kept domain validation, request handling, and application business rules in Shera source; host-language code is restricted to runtime adapters and must not replace the application logic.
+- Moved native/WASM output to a separate G6-NativeWASM deployment/performance milestone so it does not unnecessarily delay the first real application proof.
+- Defined G5 acceptance around a clean-checkout s hera run launch, real HTTP requests, browser E2E, persistent CRUD data, and security tests.
+
 ## 2026-12-28 — M2 advisory policy and real web-application milestone
 
 - Reclassified M2 as the optional AI Capability Benchmark. It evaluates selected model performance on a fixed task protocol; it is not a judge of overall Shera quality and must not block core completion or release readiness.
