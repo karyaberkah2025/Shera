@@ -12,8 +12,9 @@ from src.sgr.emit import act_sgr
 from src.lower.lower import lower_act
 from src.interp.interpreter import run_program, RuntimeGuardError
 from src.mutate.mutate import mutation_report
+from src.modules.loader import load_linked_project, ModuleResolutionError
 
-EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8}
+EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9}
 
 def read_program(path):
     try: return parse(Path(path).read_text(encoding="utf-8"))
@@ -81,7 +82,13 @@ def cmd_parse(args):
     print(json.dumps(payload,indent=2,ensure_ascii=False)); return 0
 
 def cmd_check(args):
-    p=read_program(args.file); r=check_or_exit(p); print(json.dumps({"status":"OK","errors":r.errors,"warnings":r.warnings},indent=2)); return 0
+    try:
+        linked=load_linked_project(args.file)
+    except ModuleResolutionError as e:
+        print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
+    r=check_or_exit(linked.program)
+    print(json.dumps({"status":"OK","realm":linked.entry.realm,"linked_realms":list(linked.order),"errors":r.errors,"warnings":r.warnings},indent=2))
+    return 0
 
 def cmd_verify(args):
     p=read_program(args.file); check_or_exit(p)
@@ -117,11 +124,16 @@ def cmd_build(args):
     return 0
 
 def cmd_run(args):
-    p=read_program(args.file); check_or_exit(p)
+    try:
+        linked=load_linked_project(args.file)
+    except ModuleResolutionError as e:
+        print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
+    p=linked.program
+    check_or_exit(p)
     try:
         argv=json.loads(args.args) if args.args else []
         value=run_program(p,args.act,argv)
-        print(json.dumps({"result":value},ensure_ascii=False)); return 0
+        print(json.dumps({"result":value,"linked_realms":list(linked.order)},ensure_ascii=False)); return 0
     except (RuntimeGuardError,ValueError,IndexError,KeyError,ZeroDivisionError) as e:
         print(f"runtime guard: {e}",file=sys.stderr); return EXIT["runtime"]
 

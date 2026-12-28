@@ -15,7 +15,7 @@ Native/WASM code generation is separated into G6-NativeWASM. It is important for
 | Area | Evidence in main | Audit result |
 |---|---|---|
 | Parser and AST | src/parser/parser.py, src/ast/nodes.py | Realm and bring paths are parsed and retained in Program.brings. |
-| Module resolution | src/cli/main.py::load_project, src/checker/checker.py::Checker | Each source is parsed independently; there is no cross-realm resolver/linker or exported-symbol validation. |
+| Module resolution | src/modules/loader.py; CLI `check` and `run` | Initial resolver/linker follows `bring` recursively, maps project paths and `stdlib` realms, checks selected symbols, rejects cycles/ambiguity, and assembles declarations for interpreter execution. Realm-local visibility enforcement and modular DSA remain incomplete. |
 | Host I/O | stdlib/io.sx | The file explicitly states that v0.1 interpreter has no host I/O execution. |
 | HTTP / Net | Repository tree and IMPLEMENTATION.md | No HTTP server, routing, request/response runtime, or network host API is present. |
 | Runtime wrappers | src/interp/interpreter.py::validate_runtime_value | Option and Result are recognized by the type system but currently raise a runtime guard because their representations are not implemented. |
@@ -57,6 +57,8 @@ First capture the interpreter-hosted app's startup time, request latency/through
 ## Current status
 
 - Runner #277 core CI: PASS.
+- `bring` resolution and interpreter linking: IMPLEMENTED for the tested subset; see `tests/modules/test_loader.py`.
+- Full realm visibility/effect isolation and modular DSA: NOT IMPLEMENTED.
 - Real web application built and run by Shera: NOT IMPLEMENTED.
 - G5-WebApp: OPEN.
 - G6-NativeWASM: OPEN.
