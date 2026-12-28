@@ -44,5 +44,13 @@ class CustomM2FiveModelTests(unittest.TestCase):
         self.assertEqual(result["counter_example"].get("x"), 127)
         self.assertFalse(result["qualified"])
 
+    def test_fixed_task_body_hash_rejects_body_drift(self):
+        fixture = Path(__file__).resolve().parents[1] / "bench" / "sheraBench" / "custom_m2" / "responses.json"
+        data = json.loads(fixture.read_text(encoding="utf-8"))
+        task = dict(data["tasks"][0])
+        task["body"] = "give 0"
+        with self.assertRaisesRegex(ValueError, "body hash mismatch"):
+            evaluate(task, "pact ask x >= 0; vow result == x")
+
 if __name__ == "__main__":
     unittest.main()
