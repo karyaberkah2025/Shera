@@ -2,13 +2,13 @@
 
 Shera is a new contract-semantic programming language. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.1 specification](spec/SHERA-SPEC-v0.1.1.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
 
-Shera's four design requirements are **easy**, **fast**, **very safe**, and **lightweight**. In v0.1, these are engineering goals with explicit measurements—not unqualified performance claims. In particular, "fast" includes incremental compilation/verification and runtime without proof overhead; it does not mean Shera has been shown to run faster than Rust.
+Shera's four design requirements are **easy**, **fast**, **very safe**, and **lightweight**. "Easy" means the language and its specification should be understandable and learnable by both people and AI systems. "Fast" includes incremental compilation/verification and runtime without proof overhead; "very safe" means machine-checkable guarantees for defined bug classes and explicit trust accounting; "lightweight" means verification work belongs in the compiler rather than adding proof overhead to runtime, with the native-binary/no-GC direction defined in the specification. These are design targets to be measured, not claims to assume.
 
 ## Design and scope
 
 Shera targets critical logic: validation rules, money and price mathematics, access policies, protocol state machines, and save-state integrity. Its defining design principles are pact-first contracts, deterministic machine checking, explicit accounting of trust, a dual source/semantic view, and bounded execution. The language's vocabulary and syntax are specified in the canonical specification; they must not be replaced by an implementation-specific redesign.
 
-The v0.1 growth path and non-goals are specified in the canonical document. Shera is not currently an end-to-end verified backend, a replacement for Python/JavaScript/Rust, a web framework, or a game engine. It does not claim to be safer or faster than Rust. No performance comparison is valid without a reproducible benchmark against a defined workload and toolchain.
+The v0.1 growth path and non-goals are specified in the canonical document. Shera is not currently an end-to-end verified backend, a replacement for Python/JavaScript/Rust, a web framework, or a game engine. A dedicated comparative performance program is intended to measure Shera against Rust, JavaScript, Python, Go, Rattle, Blood, and other relevant languages on equivalent workloads. The comparisons must be reproducible and separate compile/build time, execution time, memory/allocation, artifact size, and verification overhead where applicable. The current tree-walking Shera interpreter must not be presented as a fair comparison with optimized native binaries without clearly labeling execution modes and toolchain settings. No result is asserted before those benchmark runs exist.
 
 ## Current implementation
 
@@ -33,7 +33,7 @@ Tier labels are explicit: Tier 1 artifacts are `unverified`; Tier 2 artifacts ar
 
 ## Benchmarks and evidence
 
-M1–M5 definitions and targets are in the canonical specification. No performance number or comparative superiority claim is published here; benchmark outputs must come from reproducible repository runs. M2 model-response archives must preserve the original responses and owner-supplied collection metadata. A missing repository field must not be described as information the owner never supplied.
+M1–M5 definitions and targets are in the canonical specification. Comparative performance work is a separate benchmark track, not a substitute for M1–M5. The planned comparison set includes Rust, JavaScript, Python, Go, Rattle, Blood, and additional relevant implementations. Workloads, versions, optimization flags, hardware, warm-up, repetitions, correctness checks, memory measurements, and execution modes must be pinned before interpreting results. M2 model-response archives must preserve the original responses and owner-supplied collection metadata, including the owner-confirmed five-minute collection schedule. A missing repository field must not be described as information the owner never supplied.
 
 ## Build and test
 
