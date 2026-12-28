@@ -34,7 +34,7 @@ def m2_v2_metric(root=ROOT):
         "reason":(
             "The canonical Qwen ten-task pack is restored, but no eligible official "
             "pact-only model submission bundle or completed official mutation scorer is archived. "
-            "The four-task full-act protocol and the 20/15-response collections remain diagnostics."
+            "The four-task full-act protocol and 20-response full-act collection (plus the separate 15-response pact-only collection) remain diagnostics."
         ),
     }
     if legacy_bundle.exists():
