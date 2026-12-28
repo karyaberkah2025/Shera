@@ -261,7 +261,9 @@ This section records the corrective work and its actual validation boundary. It 
 ### Runner evidence and remaining validation
 
 - Runner #196 failed on the fixed-body tamper regression: the exception was swallowed as a model parse result. This was an implementation bug and was corrected.
-- Runner #198 completed with **FAIL**. Its unified acceptance-pack step passed, but M5 failed because `tests/golden/g1_neg_syntax.sx` was counted as an unparseable source. The release-readiness step therefore failed. No claim of GREEN is made.
-- The fixture relocation and reference updates were committed after Runner #198. They have **not yet been validated by a subsequent completed Runner**.
-- Official M2 remains NOT_RUN; G4 remains INCOMPLETE; release remains BLOCKED. Neither diagnostic dataset is promoted to official M2.
+- Runner #198 completed with **FAIL**. Its unified acceptance-pack step passed, but M5 failed because `tests/golden/g1_neg_syntax.sx` was counted as an unparseable source. The release-readiness step therefore failed. This was an integration error introduced by the assistant.
+- The fixture was moved to `tests/parser/fixtures/g1_neg_syntax.sx`; parser regression, G1 gate, and shell acceptance references were updated. The malformed fixture is now outside M5's valid-source roots.
+- Runner #205 completed **SUCCESS** on the fixture relocation: unified acceptance passed; 214 unit tests passed; M1 mutation score was 86.67% (13 killed, 2 survived spec gaps); M5 inventoried 37 source files, skipped 0, and reconciled 26/26 trust events with no mismatches. Release correctly remained BLOCKED because official M2 is NOT_RUN.
+- Runner #210 completed **SUCCESS** after the Shera identity/spec/README corrections. It repeated the 214-test acceptance, mutation calibration (86.67%, `vow true` trap 0.0), M5 37/37 with zero skipped and 26/26 trust events. The report still correctly says official 10-task M2 NOT_RUN, G4 INCOMPLETE, release BLOCKED.
+- Official M2 remains NOT_RUN; G4 remains INCOMPLETE; release remains BLOCKED. Neither the 20-response full-act diagnostic nor the 15-response pact-only diagnostic is promoted into official M2.
 - The complete canonical 10-task fixed-body protocol and its exact body hashes must be recovered from the original Qwen/owner specification or historical project records. Do not invent substitute tasks or infer that the three-task diagnostic is the official 10-task suite.
