@@ -22,6 +22,7 @@ shera check examples/hello.sx
 shera verify --tier=2 examples/max.sx
 shera build --tier=2
 shera run examples/hello.sx
+shera run --web --data-dir .shera/data examples/web_tasks/main.sx
 shera run examples/shape_match.sx
 shera mutate --suggest
 shera audit --policy=production
@@ -42,6 +43,16 @@ Comparative performance work is separate. Any comparison with Rust, JavaScript, 
 ## Real application target
 
 Shera v0.1.1 **cannot yet build and run a real web application**: there is no host I/O/HTTP runtime, cross-realm bring linker, or complete Option/Result runtime. The first proof will be an interpreter-hosted application launched from a clean checkout with `shera run`; host I/O, networking, and storage are explicit runtime boundaries, while domain rules and request handlers remain Shera source. Native/WASM compilation is a later deployment/performance milestone, not a prerequisite for the first working app. The acceptance criteria are in the canonical spec and [the web-app engineering audit](docs/WEB_APP_VERTICAL_SLICE_AUDIT.md). Static HTML, mockups, or host-language business logic do not count.
+
+## First real web application
+
+The first interpreter-hosted product slice is a persistent task manager written in Shera source. Run it from the repository root:
+
+```sh
+shera run --web --data-dir .shera/data examples/web_tasks/main.sx
+```
+
+Open `http://127.0.0.1:8080`. The app supports creating tasks, marking them complete/reopening them, and deleting them. Data is persisted under `.shera/data/tasks.json`. The `--web` flag explicitly enables the local HTTP and task-storage host capabilities; without it, foreign host bindings are not registered. The initial server binds to loopback and handles requests sequentially. This is a real interpreter-hosted application, not yet a production deployment or a claim of concurrent/native performance.
 
 ## Build and test
 

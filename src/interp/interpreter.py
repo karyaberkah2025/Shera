@@ -42,6 +42,21 @@ class Interpreter:
         self.steps+=1
         if self.steps>self.max_steps: raise RuntimeGuardError("runtime guard: step limit exceeded")
 
+    def invoke_host_callback(self,name,args):
+        """Run a host-initiated callback under its declaring foreign act's effects."""
+        if not self.call_stack:
+            return self.call(name,args)
+        previous_stack=list(self.call_stack)
+        previous_steps=self.steps
+        parent_name=self.call_stack[-1]
+        self.call_stack[:]=[parent_name]
+        self.steps=0
+        try:
+            return self.call(name,args)
+        finally:
+            self.call_stack[:]=previous_stack
+            self.steps=previous_steps
+
     @staticmethod
     def wrap(value,typ):
         if typ and typ.startswith("Int") and typ!="Int":

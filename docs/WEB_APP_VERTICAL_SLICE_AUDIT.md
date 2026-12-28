@@ -63,3 +63,7 @@ First capture the interpreter-hosted app's startup time, request latency/through
 - G5-WebApp: OPEN.
 - G6-NativeWASM: OPEN.
 - M2: OPTIONAL / ADVISORY; no additional model responses are requested.
+
+## Implemented interpreter-hosted vertical slice — awaiting CI acceptance
+
+The repository now includes `examples/web_tasks/main.sx` and `stdlib/{http,tasks,html,text}.sx`. `shera run --web --data-dir .shera/data examples/web_tasks/main.sx` explicitly enables a loopback HTTP server and bounded persistent task-store adapter. Routing, input validation, HTML composition, and task workflows are Shera source; the host adapter provides HTTP transport, HTML escaping, integer formatting, and durable task-record reads/writes. Tests cover multi-realm linking/type-checking, Shera handler execution, create/complete/delete persistence, real HTTP GET/POST requests, HTML escaping, and oversized-body rejection. G5-WebApp remains OPEN until the code passes CI and browser-driven acceptance is added; this server is sequential and local-only.

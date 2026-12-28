@@ -132,7 +132,11 @@ def cmd_run(args):
     check_or_exit(p)
     try:
         argv=json.loads(args.args) if args.args else []
-        value=run_program(p,args.act,argv)
+        host_functions=None
+        if args.web:
+            from src.runtime.web import make_web_host_registry
+            host_functions=make_web_host_registry(args.data_dir)
+        value=run_program(p,args.act,argv,host_functions=host_functions)
         print(json.dumps({"result":value,"linked_realms":list(linked.order)},ensure_ascii=False)); return 0
     except (RuntimeGuardError,ValueError,IndexError,KeyError,ZeroDivisionError) as e:
         print(f"runtime guard: {e}",file=sys.stderr); return EXIT["runtime"]
@@ -179,7 +183,7 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.set_defaults(func=cmd_run)
+    s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--web",action="store_true",help="enable local HTTP and persistent task-store host capabilities"); s.add_argument("--data-dir",default=".shera/data",help="directory for persistent web-app data"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development"),default="production"); s.set_defaults(func=cmd_audit)
     s=subs.add_parser("sgr"); s.add_argument("file"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--output",action="store_true"); s.set_defaults(func=cmd_sgr)
