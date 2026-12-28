@@ -104,6 +104,9 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
         ):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{provider} submission missing {field}")
+        model_version_basis = submission.get("model_version_basis")
+        if model_version_basis != "owner-reported; not independently authenticated":
+            raise ValueError(f"{provider} model_version_basis must disclose owner-reported, unauthenticated metadata")
         if submission_id in seen_submission_ids:
             raise ValueError(f"duplicate submission_id: {submission_id}")
         seen_submission_ids.add(submission_id)
@@ -183,6 +186,7 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
             "provider": provider,
             "model": model,
             "model_version": version,
+            "model_version_basis": model_version_basis,
             "collected_at": submission_time,
             "collected_at_basis": submission_time_basis,
             "raw_response_uri": submission.get("raw_response_uri"),
@@ -260,6 +264,7 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             "provider": submission["provider"],
             "model": submission["model"],
             "model_version": submission["model_version"],
+            "model_version_basis": submission["model_version_basis"],
             "correct": result["correct"],
             "total": result["total"],
             "rate": result["rate"],
@@ -272,6 +277,7 @@ def build_report(data: dict, archive_dir: Path | None = None) -> tuple[dict, dic
             "provider": submission["provider"],
             "model": submission["model"],
             "model_version": submission["model_version"],
+            "model_version_basis": submission["model_version_basis"],
             "collected_at": submission["collected_at"],
             "collected_at_basis": submission["collected_at_basis"],
         })
