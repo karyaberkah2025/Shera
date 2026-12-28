@@ -1,0 +1,16 @@
+realm finance.main
+bring finance.types.{Account, TransferResult}
+bring finance.ledger.transfer
+
+act main [] give Text {
+    hold acc1 = Account { id = "A", balance = 100 }
+    hold acc2 = Account { id = "B", balance = 50 }
+
+    -- Uji 1: Transfer Valid
+    hold res1 = transfer[acc1, acc2, 30]
+
+    -- Uji 2: Saldo Kurang (Harus InsufficientFunds)
+    hold res2 = transfer[acc1, acc2, 200]
+
+    give "Transfer Core Logic Loaded. Check verifier for proof."
+}

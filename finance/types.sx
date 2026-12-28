@@ -1,0 +1,12 @@
+realm finance.types
+
+form Account {
+    id ~ Text,
+    balance ~ Int,
+}
+
+shape TransferResult {
+    Success[new_sender ~ Account, new_receiver ~ Account],
+    InsufficientFunds,
+    InvalidAmount,
+}
