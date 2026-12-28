@@ -10,6 +10,7 @@ python -m compileall -q src tests bench
 
 echo "[accept-v0.1.1] official Qwen ten-task M2 pack + ask-skip controls"
 python -m unittest tests.test_official_m2_pack -v
+python -m unittest tests.test_official_m2_scorer -v
 
 echo "[accept-v0.1.1] positive G1 fixtures"
 shera parse tests/golden/g1_bond_decl.sx >/dev/null

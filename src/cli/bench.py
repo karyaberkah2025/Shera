@@ -32,8 +32,8 @@ def m2_v2_metric(root=ROOT):
         "scorer":None,
         "task_set_sha256":None,
         "reason":(
-            "The canonical Qwen ten-task pack is restored, but no eligible official "
-            "pact-only model submission bundle or completed official mutation scorer is archived. "
+            "The canonical Qwen ten-task pack and fixed-body pact-only scorer are implemented; no eligible official " +
+            "submission bundle from at least three independent model sources is archived. "
             "The four-task full-act protocol and 20-response full-act collection (plus the separate 15-response pact-only collection) remain diagnostics."
         ),
     }

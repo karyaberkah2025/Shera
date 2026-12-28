@@ -337,3 +337,12 @@ This section supersedes stale statements above that say the ten-task Qwen artifa
 - Therefore official M2 remains **NOT_RUN**, G4 remains **INCOMPLETE**, and release remains **BLOCKED**.
 
 The owner was right to challenge the claim that one GREEN automatically settled ten REDs. The correct claim is narrower: #227 validates the corrected repository state for the checks listed above, while #217–#226 remain permanent engineering failure history and the official M2 work remains unfinished.
+
+
+## Official M2 scorer implementation — 28 December 2026
+
+Added \`bench/sheraBench/official_m2.py\` as a separate official evaluator. It checks the canonical task-set SHA-256 and all ten immutable body SHA3-256 hashes, constructs each model response around the owner-controlled signature and body, parses/type-checks the result, obtains the DSA verdict, and computes mutation killing/equivalence over the declared finite domain. It implements the five specified classes: \`op_swap\`, \`const_pm1\`, \`branch_swap\`, \`var_swap\`, and \`drop_neg\`. Bounded mutation results are explicitly labelled \`BOUNDED\`; pact asks are applied before mutant vow checks so inputs outside preconditions are skipped.
+
+The acceptance suite exercises the ten strong golden pacts, task-domain expansion, body-lock tampering, pact-only response shape, max2 \`vow true\` trap, and weak Int8 overflow counterexample x=127. The calibration report exposes each required gate independently. A failed calibration is not converted into PASS.
+
+This is implementation and calibration infrastructure, not independent model evidence. Official M2 remains \`NOT_RUN\` until at least three independent sources submit all ten pact-only answers with archived raw responses and provenance. Qwen's previously supplied per-task calibration scores remain owner-reported targets until the checked-in harness reproduces them exactly.
