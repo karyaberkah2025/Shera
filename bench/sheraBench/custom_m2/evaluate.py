@@ -41,8 +41,10 @@ def make_source(task, pact):
 def evaluate(task, pact):
     row = {"parse":"NOT_RUN","typecheck":"NOT_RUN","required_contracts":"NOT_RUN",
            "dsa":"NOT_RUN","correct":False,"missing":[]}
+    # A changed fixed body is a protocol-integrity error, not a model parse failure.
+    source = make_source(task, pact)
     try:
-        program = parse(make_source(task, pact))
+        program = parse(source)
         row["parse"] = "PASS"
     except Exception as exc:
         row["parse"] = "FAIL"; row["error"] = str(exc); return row
