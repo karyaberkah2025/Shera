@@ -1,5 +1,7 @@
+import json
 import unittest
-from bench.sheraBench.custom_m2.evaluate import run
+from pathlib import Path
+from bench.sheraBench.custom_m2.evaluate import evaluate, run
 
 class CustomM2FiveModelTests(unittest.TestCase):
     def test_all_five_owner_supplied_models_are_evaluated(self):
@@ -23,6 +25,24 @@ class CustomM2FiveModelTests(unittest.TestCase):
         self.assertEqual(by_name["DeepSeek"]["correct"], 1)
         self.assertEqual(by_name["Claude"]["correct"], 2)
         self.assertEqual(by_name["Gemini"]["correct"], 2)
+
+    def test_vow_true_trap_has_zero_mutation_score_and_is_not_qualified(self):
+        fixture = Path(__file__).resolve().parents[1] / "bench" / "sheraBench" / "custom_m2" / "responses.json"
+        data = json.loads(fixture.read_text(encoding="utf-8"))
+        task = data["tasks"][2]
+        result = evaluate(task, "pact vow true")
+        self.assertEqual(result["dsa"], "PROVEN")
+        self.assertEqual(result["mutation_score"], 0.0)
+        self.assertFalse(result["qualified"])
+
+    def test_weak_inc8_pact_breaches_at_signed_int8_maximum(self):
+        fixture = Path(__file__).resolve().parents[1] / "bench" / "sheraBench" / "custom_m2" / "responses.json"
+        data = json.loads(fixture.read_text(encoding="utf-8"))
+        task = data["tasks"][2]
+        result = evaluate(task, "pact vow result > x")
+        self.assertEqual(result["dsa"], "BREACH")
+        self.assertEqual(result["counter_example"].get("x"), 127)
+        self.assertFalse(result["qualified"])
 
 if __name__ == "__main__":
     unittest.main()
