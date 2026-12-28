@@ -901,4 +901,120 @@ act total_belanja [harga ~ List<Int>] give Int
 
 ---
 
-**AKHIR SHERA-SPEC-v0.1.1**
+**AKHIR SHERA-SPEC-v0.1.2**
+
+
+---
+
+## 30. AUTOMATIC BUG DETECTION, EXPLANATION, REPAIR & RE-VERIFICATION (ABDR) [DESAIN]
+
+### 30.1 Tujuan dan empat tahap wajib
+
+Shera wajib menyediakan alur bantuan bug otomatis yang terintegrasi dengan type checker, pact, DSA, runtime guards, mutation analysis, dan regression tests. Ini adalah kemampuan toolchain bahasa pemrograman umum, bukan fitur khusus web application.
+
+1. **DETECT** — menemukan pelanggaran tipe, kontrak, batas, efek, ownership, dan kelas bug lain yang secara eksplisit didukung analyzer.
+2. **EXPLAIN** — menunjukkan file, realm, act, source span jika tersedia, aturan yang dilanggar, severity, tier, bukti, counterexample yang dapat direproduksi, dan batas analisis.
+3. **PROPOSE REPAIR** — menghasilkan kandidat perubahan minimal yang terhubung langsung ke diagnosis, dengan alasan dan diff yang dapat diperiksa.
+4. **RE-VERIFY** — menjalankan ulang type check, verifier, regression tests, serta pact/mutation/negative controls yang relevan terhadap kandidat.
+
+Tahap 3 dan 4 wajib dapat dijalankan otomatis pada kandidat patch. Source asli tidak boleh ditimpa diam-diam; penerapan patch memerlukan persetujuan eksplisit atau kebijakan agent/CI yang secara eksplisit diaktifkan pemilik. Jangan menyebut bug "fixed" sebelum re-verification lulus.
+
+### 30.2 Model diagnosis dan aturan bukti
+
+Setiap diagnosis wajib mencatat sekurang-kurangnya: `diagnostic_id`, file, realm, act, source span (jika tersedia), tier, analyzer/version, kind, severity, status, obligation, counterexample, explanation, repair candidate, re-verification result, dan keterbatasan/unsupported fragment.
+
+Counterexample hanya boleh ditampilkan sebagai fakta jika berasal dari model solver yang valid. Bila source span, model, atau replay tidak tersedia, tool wajib menyatakannya; dilarang mengarang input, lokasi baris, atau penyebab. `UNKNOWN` bukan bug yang terbukti dan bukan bukti aman. Runtime monitoring bukan mathematical proof.
+
+### 30.3 Semantik tier
+
+Kode sumber tetap sama pada semua tier. Tier mengubah strategi verifikasi, tingkat bukti, dan kebijakan artifact; bukan makna program.
+
+| Perilaku | Tier 1 — FAST | Tier 2 — STANDARD | Tier 3 — EXHAUSTIVE |
+|---|---|---|---|
+| Syntax/type/ownership | Wajib | Wajib | Wajib |
+| Pact belum terbukti | Runtime guard; label `GUARDED` / `UNVERIFIED` | Static DSA untuk fragment yang didukung; selain itu `UNKNOWN` | Semua obligation wajib dibuktikan oleh backend dan certificate policy Tier 3 |
+| Counterexample | Tidak dijanjikan; guard melaporkan pelanggaran saat runtime | Wajib untuk `BREACH` bila solver menghasilkan model | Wajib untuk `BREACH` bila solver menghasilkan model |
+| Guard | Tetap aktif | Hanya dihapus untuk obligation yang terbukti | Hanya dihapus setelah bukti Tier 3 tervalidasi |
+| UNKNOWN/unsupported | Tetap guarded dan ditandai | Tidak dianggap lulus | Tolak artifact yang meminta status verified |
+| Proof certificate | Tidak diwajibkan | Tidak diwajibkan | Wajib, diperiksa checker independen |
+| Penggunaan | Eksplorasi/prototyping | Development harian dan CI | Kode kritis/release gate |
+
+**Koreksi label:** Tier 1 tidak boleh menampilkan `PROVEN` hanya karena runtime guard dipasang. Statusnya `GUARDED` atau `UNVERIFIED`. `PROVEN` hanya untuk bukti statis yang sah. Tier 3 "exhaustive" adalah target kebijakan; timeout Z3 yang lebih panjang saja tidak menghasilkan exhaustive proof atau certificate.
+
+Tier 2 adalah default development. Tier 1 bukan kebijakan produksi. Tier 3 tidak boleh mengklaim sukses sebelum independent certificate checker tersedia. Durasi "<1 detik", "1–10 detik", dan "10 detik–menit" adalah target pengalaman, bukan jaminan; ukur pada workload dan hardware yang dicatat.
+
+### 30.4 Contoh kode dan pemakaian
+
+```shera
+realm money.pricing
+
+act diskon [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0 && result <= x
+        vow x <= 1000 implies result == x
+        vow x > 1000 implies result == x - 100
+{
+    give flow x > 1000 then x - 100 else x
+}
+```
+
+```sh
+shera verify --tier=1 diskon.sx
+shera verify --tier=2 diskon.sx
+shera verify --tier=3 diskon.sx
+shera diagnose --tier=2 diskon.sx
+shera repair --dry-run diskon.sx
+```
+
+`shera diagnose` dan `shera repair` adalah rancangan CLI [DESAIN], bukan klaim subcommand tersebut sudah tersedia.
+
+### 30.5 Negative control: bug diskon
+
+```shera
+realm money.pricing
+
+act diskon_broken [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0 && result <= x
+{
+    give x + 100
+}
+```
+
+Acceptance:
+- Tier 1 memasang guard ask/vow yang belum dibuktikan dan tidak menyebut program `PROVEN`. Pemanggilan dengan `x = 0` wajib ditolak runtime karena hasil 100 melanggar `result <= x`.
+- Tier 2 wajib memberi `BREACH` pada obligation `result <= x` dan counterexample yang memenuhi `x >= 0`, `result = x + 100`; `x = 0, result = 100` adalah model contoh yang valid.
+- Tier 3 tetap fail-closed `UNKNOWN` sampai certificate dan checker independen tersedia; setelah tersedia, kasus wajib `BREACH` dengan bukti terverifikasi.
+- Perbaikan tidak boleh sekadar menghapus vow, melemahkan ask, menambahkan `assumed`, atau menurunkan tier.
+- Positive control §30.4 wajib `PROVEN` pada Tier 2. Unsupported fragment atau solver unavailable wajib `UNKNOWN`.
+
+### 30.6 Repair safety
+
+1. Jangan menghapus atau melemahkan kontrak untuk menghilangkan diagnosis tanpa persetujuan pemilik dan bukti bahwa spesifikasi awal keliru.
+2. Kandidat wajib mempertahankan intent dan melewati typecheck, reproducer bug, regression tests, serta negative controls.
+3. Bila beberapa repair mungkin, tampilkan alternatif dan trade-off; jangan mengubah semantik diam-diam.
+4. Patch yang membuat verifier berkata `PROVEN` tetapi mengubah perilaku yang diminta adalah false repair dan wajib ditolak.
+5. Bug di luar model statis boleh diarahkan ke property test, fuzz target, reproducer, atau runtime instrumentation; hasilnya diberi label empiris/runtime, bukan mathematical proof.
+6. AI boleh membantu analisis dan patch generation, tetapi verdict keselamatan berasal dari checker, DSA, tests, dan bukti deterministik yang dapat direproduksi.
+
+### 30.7 Acceptance dan metrik M6
+
+ABDR belum selesai hanya karena CLI mencetak saran. Acceptance minimal:
+- planted-bug corpus dengan expected positive/negative verdict;
+- Tier 1 runtime guard benar-benar menolak pelanggaran;
+- Tier 2 counterexample dapat direplay;
+- unsupported cases fail-closed ke `UNKNOWN`;
+- Tier 3 menolak verified tanpa certificate valid;
+- repair menghasilkan patch kandidat yang tidak mengubah kontrak secara oportunistik;
+- re-verification membuktikan perbaikan dan menjalankan regression/negative controls;
+- false repair dan patch yang memperkenalkan regresi ditolak.
+
+Metrik baru: **M6 — Repair Validation Rate**, proporsi kandidat repair yang memperbaiki planted bug, lulus regression tests, mempertahankan intent/kontrak, dan tidak menambahkan bug baru. Denominator, korpus, serta seluruh kandidat gagal wajib diarsipkan.
+
+**Status saat v0.1.2 diterbitkan: DESAIN / PARTIAL COMPONENTS.** DSA Tier 2 pada subset terbatas, runtime pact guards, mutation suggestions, dan beberapa planted-bug tests telah ada sebagai komponen terpisah. ABDR end-to-end, source-span diagnostics, patch generation, automatic re-verification, Tier 3 certificates, dan M6 belum boleh diklaim implemented sebelum acceptance baru lulus.
+
+---
+
+**AKHIR SHERA-SPEC-v0.1.2**
