@@ -258,7 +258,7 @@ def run_benchmarks():
     except Exception as exc:
         g1_blockers.append(f"g1_assignment.sx runtime acceptance failed: {exc}")
     try:
-        parse((ROOT/"tests"/"golden"/"g1_neg_syntax.sx").read_text(encoding="utf-8"))
+        parse((ROOT/"tests"/"parser"/"fixtures"/"g1_neg_syntax.sx").read_text(encoding="utf-8"))
         g1_blockers.append("g1_neg_syntax.sx unexpectedly parsed successfully")
     except Exception:
         pass
