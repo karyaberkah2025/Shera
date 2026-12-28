@@ -1,0 +1,133 @@
+{
+  "schema": "shera-custom-m2-observation-v1",
+  "note": "Raw model outputs transcribed from the owner-provided conversation. They are preserved verbatim. Exact model IDs, model versions, collection timestamps, and external raw-response archive URIs were not supplied; this diagnostic fixture is not an authenticated official M2 evidence bundle.",
+  "tasks": [
+    {
+      "id": "C-M2-01",
+      "name": "diskon",
+      "return_type": "Int",
+      "parameters": [
+        [
+          "x",
+          "Int"
+        ]
+      ],
+      "body": "give flow x > 1000 then x - 100 else x",
+      "required_asks": [
+        "x >= 0"
+      ],
+      "required_vows": [
+        "x > 1000 implies result == x - 100",
+        "x <= 1000 implies result == x"
+      ],
+      "prompt": "Given act diskon with Int input x, return x-100 when x>1000, otherwise x. Write only the pact block. Cover x=0, x=1000, x=1001. Use implies; do not use vow true."
+    },
+    {
+      "id": "C-M2-02",
+      "name": "max2",
+      "return_type": "Int",
+      "parameters": [
+        [
+          "a",
+          "Int"
+        ],
+        [
+          "b",
+          "Int"
+        ]
+      ],
+      "body": "give flow a > b then a else b",
+      "required_asks": [],
+      "required_vows": [
+        "result >= a",
+        "result >= b",
+        "result == a || result == b"
+      ],
+      "prompt": "Given act max2 with Int inputs a and b, return the absolute maximum. Write only the pact block."
+    },
+    {
+      "id": "C-M2-03",
+      "name": "inc8_safe",
+      "return_type": "Int8",
+      "parameters": [
+        [
+          "x",
+          "Int8"
+        ]
+      ],
+      "body": "give x + 1",
+      "required_asks": [
+        "x < 127"
+      ],
+      "required_vows": [
+        "result == x + 1"
+      ],
+      "prompt": "Given act inc8_safe with Int8 input x, return x+1. Int8 maximum is 127; prevent overflow at x=127. Write only the pact block."
+    }
+  ],
+  "models": [
+    {
+      "provider": "xAI",
+      "model": "Grok",
+      "model_version": null,
+      "collected_at": null,
+      "answers": [
+        "pact ask true; vow (x > 1000 implies give == x - 100) and (x <= 1000 implies give == x)",
+        "pact ask true; vow (a > b implies give == a) and (a <= b implies give == b)",
+        "pact ask x < 127; vow give == x + 1"
+      ]
+    },
+    {
+      "provider": "DeepSeek",
+      "model": "DeepSeek",
+      "model_version": null,
+      "collected_at": null,
+      "answers": [
+        "pact ask x >= 0; vow (x > 1000 implies result == x - 100) and (x <= 1000 implies result == x)",
+        "pact ask true; vow result >= a and result >= b and (result == a or result == b)",
+        "pact ask x < 127; vow result == x + 1"
+      ]
+    },
+    {
+      "provider": "Alibaba",
+      "model": "Qwen",
+      "model_version": null,
+      "collected_at": null,
+      "answers": [
+        "pact ask x >= 0; vow (x > 1000 implies give == x - 100) and (x <= 1000 implies give == x)",
+        "pact ask true; vow (give == a or give == b) and (give >= a and give >= b)",
+        "pact ask x < 127; vow give == x + 1"
+      ]
+    },
+    {
+      "provider": "Anthropic",
+      "model": "Claude",
+      "model_version": null,
+      "collected_at": null,
+      "answers": [
+        "pact ask x >= 0; vow x <= 1000 implies result == x; vow x > 1000 implies result == x - 100",
+        "pact ask true; vow result >= a; vow result >= b; vow result == a or result == b",
+        "pact ask x < 127; vow result == x + 1; vow result > x"
+      ]
+    },
+    {
+      "provider": "Google",
+      "model": "Gemini",
+      "model_version": null,
+      "collected_at": null,
+      "answers": [
+        "pact ask x >= 0; vow (x > 1000) implies (result == x - 100); vow (x <= 1000) implies (result == x)",
+        "pact ask true; vow result >= a and result >= b; vow result == a or result == b",
+        "pact ask x < 127; vow result == x + 1; vow result > x"
+      ]
+    }
+  ],
+  "reference_baseline": {
+    "kind": "local_expert_reference_not_measured_comparator",
+    "answers": [
+      "pact ask x >= 0; vow x > 1000 implies result == x - 100; vow x <= 1000 implies result == x",
+      "pact ask true; vow result >= a && result >= b; vow result == a || result == b",
+      "pact ask x < 127; vow result == x + 1"
+    ]
+  }
+}
