@@ -72,3 +72,8 @@ The repository now includes `examples/web_tasks/main.sx` and `stdlib/{http,tasks
 ## First web app execution proof — CI attempt #282 RED
 
 The first CI attempt to validate `examples/web_tasks/main.sx` failed at parsing before type-check or runtime. The route handler's nested `flow` expression placed each `else` on a new line, but the v0.1.1 parser does not skip newline tokens inside expressions. The app source was corrected to keep that nested expression on one line, preserving the existing grammar. The entry act now accepts a port argument so CI can launch the full CLI on an ephemeral local port and send real HTTP requests. The next Runner must prove this exact path before the web vertical slice is claimed working.
+
+
+## G5 browser and restart acceptance extension
+
+The next acceptance layer adds two proofs beyond HTTP-library tests: a second `shera run --web` process must read tasks persisted by the first process after shutdown, and a real headless Chromium session must create, complete, and delete a task through the rendered form controls. Playwright is a development-only extra (`.[web-test]`); it is not a runtime dependency of Shera or the application. G5 remains OPEN until this browser-enabled workflow passes.

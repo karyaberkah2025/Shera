@@ -52,13 +52,14 @@ The first interpreter-hosted product slice is a persistent task manager written 
 shera run --web --data-dir .shera/data --args '[8080]' examples/web_tasks/main.sx
 ```
 
-Open `http://127.0.0.1:8080`. The port is supplied as the `main` act's single integer argument (here `8080`). The app supports creating tasks, marking them complete/reopening them, and deleting them. Data is persisted under `.shera/data/tasks.json`. The `--web` flag explicitly enables the local HTTP and task-storage host capabilities; without it, foreign host bindings are not registered. The initial server binds to loopback and handles requests sequentially. This is a real interpreter-hosted application, not yet a production deployment or a claim of concurrent/native performance.
+Open `http://127.0.0.1:8080`. The port is supplied as the `main` act's single integer argument (here `8080`). The app supports creating tasks, marking them complete/reopening them, and deleting them. Data is persisted under `.shera/data/tasks.json`. The `--web` flag explicitly enables the local HTTP and task-storage host capabilities; without it, foreign host bindings are not registered. The initial server binds to loopback and handles requests sequentially. Automated acceptance includes real HTTP requests, browser-driven CRUD, and a process-restart persistence check. This is a real interpreter-hosted application, not yet a production deployment or a claim of concurrent/native performance.
 
 ## Build and test
 
 Python 3.11+ and Z3 4.x (`libz3`) are required for the currently implemented static DSA fragment. Without Z3, unsupported verification fails closed as `UNKNOWN`.
 
 ```sh
-python -m pip install -e .
+python -m pip install -e '.[web-test]'
+python -m playwright install chromium
 python -m unittest discover -s tests -v
 ```
