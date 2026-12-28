@@ -1,14 +1,19 @@
 # HONESTY
 
+## Normative specification and evidence separation
+
+The canonical language contract is `spec/SHERA-SPEC-v0.1.2.md`. The former v0.1.1 document is retained as historical specification. Application experiments, including the interpreter-hosted web task manager, are tracked separately in `docs/ENGINEERING-CAPABILITY-LEDGER.md`; they are evidence of a use case, not definitions of Shera's language identity. No OS capability is claimed.
+
+
 ## Current product-quality policy — 28 December 2026
 
 **M2 is an optional AI Capability Benchmark, not a product-quality verdict or release gate.** The official M2 v1 result remains MEASURED / FAIL (Shera 40/50 versus the controlled Dafny-like syntax baseline 48/50); historical raw files, scorer outputs, per-task rows, owner calculation, and provenance remain preserved exactly as recorded below. This policy does not alter that result and does not authorize new model-response collection.
 
 The repository may re-evaluate archived responses as a reproducible diagnostic, but CI and shera bench must not call external model APIs. An M2 result of NOT_RUN, MEASURED/PASS, or MEASURED/FAIL does not change core gate status. M2 describes model performance on a limited task set, not compiler correctness, runtime safety, human usability, speed, memory efficiency, or application readiness.
 
-**Web-app capability is not implemented in v0.1.1.** Current evidence shows a tree-walking interpreter, no host I/O/Net runtime, no cross-realm module linker, no runtime support for Option/Result, no native/WASM executable backend, and no end-to-end web app. Runner #276 (run 52318306873) passed the existing CI workflow on commit acac637857a6db02173e7ee00a282e98a90e4c5c; that is evidence for the checks listed in that workflow only, not evidence of a web application or production readiness.
+**Web-app capability has an interpreter-hosted vertical-slice proof, not a production-readiness claim.** Runner #291 (run 52336390826) passed on commit `25faba8c5a7bc664333d9904f820e589ead18057`, including the unified acceptance, real Chromium CRUD, and persistence after process restart. The application is a local sequential task manager. It is not an operating system, native executable, or proof that all Shera language/runtime milestones are complete. See `docs/ENGINEERING-CAPABILITY-LEDGER.md` for the separated evidence record.
 
-The current engineering objective is the G5-WebApp vertical slice defined in the canonical spec. It requires a real Shera application with HTTP/browser end-to-end behavior and persistent data. A static HTML example, mocked request handler, or Python/JavaScript implementation of business logic does not satisfy that milestone.
+**Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified but not implemented end-to-end.** Existing DSA can find some contract violations and produce counterexamples for its supported fragment; runtime pact guards and mutation-based contract-gap suggestions also exist. The current implementation does not yet provide a complete automatic patch-generation and re-verification pipeline. Tier 3 independent proof-certificate checking is not implemented and must remain fail-closed as `UNKNOWN`.
 
 ---
 

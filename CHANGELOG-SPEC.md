@@ -1,3 +1,12 @@
+## 2026-12-28 — v0.1.2: automatic bug detection and engineering-evidence separation
+
+- Published `spec/SHERA-SPEC-v0.1.2.md` as the canonical specification, superseding v0.1.1 for new design and implementation work. The v0.1.1 document remains immutable historical specification.
+- Added ABDR: Detect, Explain, Propose Repair, and Re-verify. Defined tier semantics, fail-closed verdicts, counterexample replay, repair safety, negative controls, and M6 Repair Validation Rate.
+- Corrected the Tier 1 reporting rule: runtime guards mean GUARDED/UNVERIFIED, never PROVEN. Tier 3 remains UNKNOWN until independent proof-certificate checking exists; a longer solver timeout alone is not exhaustive proof.
+- Added the owner's diskon/diskon_broken example as a positive/negative acceptance pair. The ABDR end-to-end pipeline remains DESIGN until implementation and dedicated acceptance pass.
+- Added an engineering capability ledger to keep application experiments and Runner evidence separate from the language's identity and normative design.
+- No claim is made that ABDR has been fully implemented or that the current toolchain supports the planned `shera diagnose` / `shera repair` commands.
+
 ## 2026-12-28 — Web app parser compatibility and CLI launch test
 
 - Kept the web route dispatch expression on one line to match newline handling supported by the v0.1.1 parser; no grammar semantics were changed.

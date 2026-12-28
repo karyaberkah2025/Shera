@@ -1,6 +1,6 @@
-# Shera v0.1.1
+# Shera v0.1.2
 
-Shera is a new programming language designed to be easy to understand and learn for both humans and AI. Contracts and deterministic checking are safety mechanisms within the language, not its sole purpose. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.1 specification](spec/SHERA-SPEC-v0.1.1.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
+Shera is a new programming language designed to be easy to understand and learn for both humans and AI. Contracts and deterministic checking are safety mechanisms within the language, not its sole purpose. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.2 specification](spec/SHERA-SPEC-v0.1.2.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
 
 Shera's four design requirements are **easy**, **fast**, **very safe**, and **lightweight**. "Easy" means the language and its specification should be understandable and learnable by both people and AI systems. "Fast" includes incremental compilation/verification and runtime without proof overhead; "very safe" means machine-checkable guarantees for defined bug classes and explicit trust accounting; "lightweight" means verification work belongs in the compiler rather than adding proof overhead to runtime, with the native-binary/no-GC direction defined in the specification. These are design targets to be measured, not claims to assume.
 
@@ -30,7 +30,7 @@ shera sgr examples/max.sx
 shera bench
 ```
 
-Tier labels are explicit: Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`; Tier 3 proof certificates are not yet implemented, so the current toolchain fails closed as `UNKNOWN` instead of claiming `verified`. `UNKNOWN` is never treated as `PROVEN`. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
+Tier labels are explicit: Tier 1 artifacts are `unverified` and retain runtime guards; Tier 2 artifacts are `verified-partial`; Tier 3 proof certificates are not yet implemented, so the current toolchain fails closed as `UNKNOWN` instead of claiming `verified`. `UNKNOWN` is never treated as `PROVEN`. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
 
 ## Benchmarks and evidence
 
@@ -42,17 +42,17 @@ Comparative performance work is separate. Any comparison with Rust, JavaScript, 
 
 ## Real application target
 
-Shera v0.1.1 **cannot yet build and run a real web application**: there is no host I/O/HTTP runtime, cross-realm bring linker, or complete Option/Result runtime. The first proof will be an interpreter-hosted application launched from a clean checkout with `shera run`; host I/O, networking, and storage are explicit runtime boundaries, while domain rules and request handlers remain Shera source. Native/WASM compilation is a later deployment/performance milestone, not a prerequisite for the first working app. The acceptance criteria are in the canonical spec and [the web-app engineering audit](docs/WEB_APP_VERTICAL_SLICE_AUDIT.md). Static HTML, mockups, or host-language business logic do not count.
+Shera has a real interpreter-hosted web-app vertical slice: a local task manager with Shera-defined routing/domain logic, HTTP CRUD, browser-driven interaction, and persistence across process restart. The evidence and limitations are recorded in [the engineering capability ledger](docs/ENGINEERING-CAPABILITY-LEDGER.md). This is an application capability experiment, not Shera's language identity, not an OS, and not a production deployment. Native/WASM compilation and broader runtime capabilities remain separate work.
 
-## First real web application
+## Interpreter-hosted application evidence
 
-The first interpreter-hosted product slice is a persistent task manager written in Shera source. Run it from the repository root:
+The verified interpreter-hosted application slice is a persistent task manager written in Shera source. Its evidence is tracked separately from the language specification. Run it from the repository root:
 
 ```sh
 shera run --web --data-dir .shera/data --args '[8080]' examples/web_tasks/main.sx
 ```
 
-Open `http://127.0.0.1:8080`. The port is supplied as the `main` act's single integer argument (here `8080`). The app supports creating tasks, marking them complete/reopening them, and deleting them. Data is persisted under `.shera/data/tasks.json`. The `--web` flag explicitly enables the local HTTP and task-storage host capabilities; without it, foreign host bindings are not registered. The initial server binds to loopback and handles requests sequentially. Automated acceptance includes real HTTP requests, browser-driven CRUD, and a process-restart persistence check. This is a real interpreter-hosted application, not yet a production deployment or a claim of concurrent/native performance.
+Open `http://127.0.0.1:8080`. The port is supplied as the `main` act's single integer argument (here `8080`). The app supports creating tasks, marking them complete/reopening them, and deleting them. Data is persisted under `.shera/data/tasks.json`. The `--web` flag explicitly enables the local HTTP and task-storage host capabilities; without it, foreign host bindings are not registered. The initial server binds to loopback and handles requests sequentially. Runner #291 (commit `25faba8c5a7bc664333d9904f820e589ead18057`) passed the 262-test unified acceptance, Chromium CRUD, and cross-process persistence checks. This is a real interpreter-hosted web application, not an OS, not a production deployment, and not a claim of concurrent/native performance.
 
 ## Build and test
 
