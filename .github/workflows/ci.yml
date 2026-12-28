@@ -64,7 +64,7 @@ jobs:
                 "note": "Owner independently calculated from the same archived raw files; absolute counts may differ from the repository scorer, but both measurements show Shera below baseline."
             }
             Path("bench/m2/official/out/evaluation.json").write_text(
-                json.dumps(report, indent=2, ensure_ascii=False) + "\\n",
+                json.dumps(report, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8"
             )
             PY
