@@ -25,7 +25,10 @@ class GrammarInformedOwnerIntakeTests(unittest.TestCase):
             self.assertFalse(report["provenance"]["complete"])
             self.assertFalse(report["comparison"]["session_level_independence_verified"])
             self.assertEqual(report["provenance"]["missing_fields"]["task_session_id"], 20)
-            self.assertEqual(report["provenance"]["missing_fields"]["task_collected_at"], 20)
+            self.assertEqual(report["provenance"]["missing_fields"]["task_collected_at"], 0)
+            self.assertEqual(report["provenance"]["missing_fields"]["submission_collected_at"], 0)
+            self.assertTrue(report["provenance"]["collection_schedule_owner_attested"])
+            self.assertFalse(report["provenance"]["collection_schedule_independently_authenticated"])
             self.assertEqual(
                 report["provenance"]["missing_fields"]["task_prompt_receipt_independently_observed"], 20
             )
@@ -53,6 +56,20 @@ class GrammarInformedOwnerIntakeTests(unittest.TestCase):
         self.assertEqual(row["dsa_evidence"]["verdict"], "BREACH")
         self.assertEqual(row["missing_asks"], ["a % b == 0"])
         self.assertIsInstance(row["dsa_evidence"]["counter_example"], dict)
+
+    def test_owner_confirmed_five_minute_timestamp_sequence_is_preserved(self):
+        data = self.load_data()
+        timestamps = [answer["collected_at"] for submission in data["submissions"] for answer in submission["answers"]]
+        self.assertEqual(timestamps[0], "2026-12-26T23:00:00+07:00")
+        self.assertEqual(timestamps[-1], "2026-12-27T00:35:00+07:00")
+        report, _ = evaluator.build_report(data)
+        self.assertEqual(report["provenance"]["missing_fields"]["task_collected_at"], 0)
+
+    def test_timestamp_drift_from_owner_confirmed_sequence_is_rejected(self):
+        data = self.load_data()
+        data["submissions"][0]["answers"][1]["collected_at"] = "2026-12-26T23:06:00+07:00"
+        with self.assertRaisesRegex(ValueError, "five-minute sequence"):
+            evaluator.validate_intake(data)
 
     def test_tampered_canonical_prompt_hash_is_rejected(self):
         data = self.load_data()
