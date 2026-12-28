@@ -16,7 +16,7 @@
     "anthropic",
     "google"
   ],
-  "note": "All 20 code-only responses are preserved exactly as supplied by the repository owner in the conversation received on 2026-12-28. The four task labels are bound to their canonical prompt hashes from the checked-in grammar-informed packet. The owner confirms that collection timestamps were supplied alongside the responses in the original 2026-12-26 conversation. The intake process failed to persist those values, so timestamp fields remain null pending exact recovery from that conversation; this is an archival error, not owner omission. Original model-session IDs, conversation exports, independently observed prompt receipts and durable external raw-response URIs must be tracked separately and must not be conflated with timestamps. received_date is the date this intake was written to the repository, not the model collection date. Provider/model/version labels are owner-reported and not independently authenticated. raw_response is the complete code-only content supplied for each task; source is byte-for-byte identical. Do not import this diagnostic as an official M2 v2 evidence bundle. All source strings must be evaluated unchanged by the real Shera parser, type checker, required-contract rubric and Tier-2 DSA.",
+  "note": "All 20 code-only responses are preserved exactly as supplied by the repository owner in the conversation received on 2026-12-28. The four task labels are bound to canonical prompt hashes from the checked-in grammar-informed packet; those packet-derived hashes do not prove which prompt bytes were sent in the original provider sessions. The owner explicitly confirmed to GPT that collection began on 2026-12-26 at 23:00 Asia/Jakarta and advanced once every five minutes in the preserved provider/task order. The original timestamp fields were dropped during repository intake; the 20 task-level timestamps and five submission start times now present are reconstructed from that owner-attested schedule, not copied from independently captured provider telemetry. Original model-session IDs, independently observed prompt receipts and durable external raw-response URIs remain unavailable and must not be conflated with timestamps. received_date is the date this intake was written to the repository, not the model collection date. Provider/model/version labels are owner-reported and not independently authenticated. raw_response is the complete code-only content supplied for each task; source is byte-for-byte identical. This four-task full-act diagnostic must not be imported as official M2 v2 or the 10-task body-locked pact-only protocol. All source strings are evaluated unchanged by the real Shera parser, type checker, required-contract rubric and Tier-2 DSA.",
   "submissions": [
     {
       "submission_id": "grammar-informed-owner-intake-xai",
@@ -63,7 +63,8 @@
           "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
       ],
-      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence",
+      "model_version_basis": "owner-reported; not independently authenticated"
     },
     {
       "submission_id": "grammar-informed-owner-intake-deepseek",
@@ -110,7 +111,8 @@
           "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
       ],
-      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence",
+      "model_version_basis": "owner-reported; not independently authenticated"
     },
     {
       "submission_id": "grammar-informed-owner-intake-alibaba",
@@ -157,7 +159,8 @@
           "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
       ],
-      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence",
+      "model_version_basis": "owner-reported; not independently authenticated"
     },
     {
       "submission_id": "grammar-informed-owner-intake-anthropic",
@@ -204,7 +207,8 @@
           "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
       ],
-      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence",
+      "model_version_basis": "owner-reported; not independently authenticated"
     },
     {
       "submission_id": "grammar-informed-owner-intake-google",
@@ -251,11 +255,12 @@
           "collected_at_basis": "owner-confirmed collection schedule: one response every five minutes, starting 2026-12-26 23:00 Asia/Jakarta; order is provider list then M2-001 through M2-004"
         }
       ],
-      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence"
+      "collected_at_basis": "owner-confirmed first response time within this provider's four-response sequence",
+      "model_version_basis": "owner-reported; not independently authenticated"
     }
   ],
   "original_collection_date": "2026-12-26",
-  "timestamp_recovery_status": "OWNER_CONFIRMS_TIMESTAMPS_WERE_SUPPLIED_IN_ORIGINAL_CONVERSATION_BUT_WERE_DROPPED_DURING_REPOSITORY_INTAKE",
+  "timestamp_recovery_status": "OWNER_ATTESTED_SCHEDULE_RECONSTRUCTED",
   "collection_schedule": {
     "status": "OWNER_CONFIRMED_SCHEDULE_RECONSTRUCTED",
     "timezone": "Asia/Jakarta",
