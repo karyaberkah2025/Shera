@@ -174,7 +174,7 @@ act status [outcome ~ Outcome] give Int
         self.assertTrue(any("does not give a value" in e for e in r.errors))
 
     def test_shape_variant_constructors_and_exhaustive_payload_patterns_typecheck(self):
-        p=parse("""realm variants.check
+        p=parse("""realm shape.check
 shape Outcome { Paid, Rejected[reason ~ Text], Pending[until ~ Int] }
 act make_paid [] give Outcome { give Paid }
 act make_rejected [] give Outcome { give Rejected["bad"] }
@@ -190,7 +190,7 @@ act classify [outcome ~ Outcome] give Int {
         self.assertEqual(check(p).errors, [])
 
     def test_shape_match_requires_all_variants(self):
-        p=parse("""realm variants.partial
+        p=parse("""realm shape.partial
 shape Outcome { Paid, Rejected[reason ~ Text], Pending[until ~ Int] }
 act classify [outcome ~ Outcome] give Int {
     flow outcome
@@ -201,7 +201,7 @@ act classify [outcome ~ Outcome] give Int {
         self.assertTrue(any("non-exhaustive match" in error and "Pending" in error for error in check(p).errors))
 
     def test_shape_payload_pattern_arity_and_constructor_arity_are_checked(self):
-        p=parse("""realm variants.arity
+        p=parse("""realm shape.arity
 shape Outcome { Paid, Rejected[reason ~ Text] }
 act make [] give Outcome { give Rejected[] }
 act classify [outcome ~ Outcome] give Int {
@@ -215,7 +215,7 @@ act classify [outcome ~ Outcome] give Int {
         self.assertTrue(any("expected 1 payload pattern" in error for error in errors))
 
     def test_match_payload_bindings_are_immutable(self):
-        p=parse("""realm variants.immutable
+        p=parse("""realm shape.immutable
 shape Outcome { Rejected[reason ~ Text] }
 act classify [outcome ~ Outcome] give Int {
     flow outcome
@@ -228,7 +228,7 @@ act classify [outcome ~ Outcome] give Int {
         self.assertTrue(any("immutable binding reason" in error for error in check(p).errors))
 
     def test_duplicate_shape_variant_names_are_rejected(self):
-        p=parse("""realm variants.duplicate
+        p=parse("""realm shape.duplicate
 shape First { Shared }
 shape Second { Shared }
 act main [] give Int { give 0 }

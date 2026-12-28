@@ -167,7 +167,7 @@ class Checker:
             fields=list(variants[pattern.value].items())
             if len(pattern.children)!=len(fields):
                 self.error(
-                    f"{act}: variant {pattern.value} expects {len(fields)} payload pattern(s), "
+                    f"{act}: variant {pattern.value} expected {len(fields)} payload pattern(s), "
                     f"got {len(pattern.children)}"
                 )
             for child,(_,field_type) in zip(pattern.children,fields):

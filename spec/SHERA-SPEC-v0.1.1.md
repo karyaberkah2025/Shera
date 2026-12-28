@@ -395,7 +395,7 @@ flow outcome
 
 `shape` adalah himpunan varian tertutup. Varian tanpa payload dapat dipakai sebagai nilai dengan nama langsung, misalnya `Paid`; varian ber-payload dibentuk secara positional sesuai urutan deklarasi field, misalnya `Rejected["alasan"]`.
 
-Pada `flow` pattern match, nama varian yang dideklarasikan pada tipe `shape` scrutinee berarti pencocokan tag, bukan binding variabel. Pola `Rejected[reason]` mencocokkan tag `Rejected` dan mengikat payload field pertama ke `reason`; pola bertingkat menerapkan aturan yang sama secara rekursif. Identifier pola yang bukan nama varian pada `shape` tersebut adalah binding terhadap seluruh nilai scrutinee. `_` mencocokkan nilai apa pun.
+Nama constructor varian wajib unik secara global dalam satu program v0.1.1; nama tersebut juga tidak boleh berbenturan dengan nama `act`. Pada `flow` pattern match, nama varian yang dideklarasikan pada tipe `shape` scrutinee berarti pencocokan tag, bukan binding variabel. Pola `Rejected[reason]` mencocokkan tag `Rejected` dan mengikat payload field pertama ke `reason`; pola bertingkat menerapkan aturan yang sama secara rekursif. Identifier pola yang bukan nama varian pada `shape` tersebut adalah binding terhadap seluruh nilai scrutinee. `_` mencocokkan nilai apa pun.
 
 Binding pola bersifat immutable dan hanya hidup dalam arm terkait. Checker wajib menolak nama varian yang tidak dikenal, jumlah payload yang salah, tipe literal yang tidak cocok, binding yang menimpa nama dalam scope, arm varian duplikat, dan match `shape` yang tidak mencakup seluruh varian atau wildcard. Assignment ke binding luar yang mutable tetap berlaku setelah arm selesai; binding lokal arm tidak bocor ke scope luar. Interpreter wajib gagal dengan runtime guard jika tidak ada arm yang cocok.
 

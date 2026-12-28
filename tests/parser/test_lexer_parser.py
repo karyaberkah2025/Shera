@@ -72,7 +72,7 @@ act main [] give Int { give 0 }
         self.assertEqual(p.brings, ["std.result", "std.bond"])
 
     def test_parse_shape_variant_constructor_and_payload_patterns(self):
-        src="""realm variants.syntax
+        src="""realm shape.syntax
 shape Outcome { Paid, Rejected[reason ~ Text] }
 act rejected [] give Outcome { give Rejected["bad"] }
 act inspect [outcome ~ Outcome] give Int {
