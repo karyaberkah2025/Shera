@@ -1,12 +1,18 @@
 # Shera v0.1.1
 
-Shera is a semantic-contract programming language for critical logic written with AI assistance and subject to machine checking. Each `act` states a pact; the compiler either establishes the supported obligations, reports a counter-example, or returns `UNKNOWN`.
+Shera is a new contract-semantic programming language. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.1 specification](spec/SHERA-SPEC-v0.1.1.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
 
-The v0.1 niche is limited to critical logic layers: validation rules, money/price mathematics, access policies, protocol state machines, and save-state integrity.
+Shera's four design requirements are **easy**, **fast**, **very safe**, and **lightweight**. In v0.1, these are engineering goals with explicit measurements—not unqualified performance claims. In particular, "fast" includes incremental compilation/verification and runtime without proof overhead; it does not mean Shera has been shown to run faster than Rust.
 
-## Current toolchain
+## Design and scope
 
-The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. Implementation status and limitations are recorded in [HONESTY.md](HONESTY.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md).
+Shera targets critical logic: validation rules, money and price mathematics, access policies, protocol state machines, and save-state integrity. Its defining design principles are pact-first contracts, deterministic machine checking, explicit accounting of trust, a dual source/semantic view, and bounded execution. The language's vocabulary and syntax are specified in the canonical specification; they must not be replaced by an implementation-specific redesign.
+
+The v0.1 growth path and non-goals are specified in the canonical document. Shera is not currently an end-to-end verified backend, a replacement for Python/JavaScript/Rust, a web framework, or a game engine. It does not claim to be safer or faster than Rust. No performance comparison is valid without a reproducible benchmark against a defined workload and toolchain.
+
+## Current implementation
+
+The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. This list describes implementation components, not a claim that every specification feature is complete. Exact implementation boundaries and verified evidence are recorded in [HONESTY.md](HONESTY.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ## CLI
 
@@ -25,40 +31,15 @@ shera bench
 
 Tier labels are explicit: Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`; Tier 3 proof certificates are not yet implemented, so the current toolchain fails closed as `UNKNOWN` instead of claiming `verified`. `UNKNOWN` is never treated as `PROVEN`. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
 
-## Bab 28 — intended meaning
+## Benchmarks and evidence
 
-The human-readable meaning specified for the complete example is:
-
-- “Kita bekerja di wilayah `money.pricing`.”
-- “Segel dua konstanta: ambang 1000, potongan 100.”
-- “Tindakan `diskon` menerima harga `x`, berjanji hasilnya tidak negatif dan tidak melebihi harga, dan bila harga di atas ambang maka hasilnya tepat harga dikurangi potongan. Tidak menyentuh dunia luar, tidak mengalokasikan memori.”
-- “Tindakan `total_belanja` menjumlahkan harga setelah diskon, berjanji hasilnya tidak negatif, dengan batas langkah sebanyak jumlah item dan tanpa alokasi.”
-
-This is an intent summary, not a claim that the entire Bab 28 source has a dedicated end-to-end acceptance fixture. The v0.1.1 grammar now includes assignment statements and comparison operators in proof/budget bounds; historical mismatches and their resolution are recorded in [CHANGELOG-SPEC.md](CHANGELOG-SPEC.md).
-
-## Non-goals of v0.1
-
-- Not an end-to-end verified backend.
-- Not a replacement for Python, JavaScript, or Rust.
-- Not a web framework or game engine.
-- No Float type.
-- No `forall` / `exists` quantifiers.
-- No energy bounds.
-- No self-hosting.
-- No claim that Shera is safer or faster than Rust.
-- No LLVM or native backend; v0.1 uses a tree-walking interpreter.
-
-## Prior art and novelty
-
-Shera adapts Hoare logic, linear/affine resource ideas, effect systems, SMT solving, content-addressed code, incremental proof caching, proof-carrying code, unsafe-surface measurement, and mutation testing. The project claim is a synthesis at the architecture, vocabulary, and integration-policy levels. Its mathematical primitives are not new, and it does not claim that no one has built comparable ideas.
+M1–M5 definitions and targets are in the canonical specification. No performance number or comparative superiority claim is published here; benchmark outputs must come from reproducible repository runs. M2 model-response archives must preserve the original responses and owner-supplied collection metadata. A missing repository field must not be described as information the owner never supplied.
 
 ## Build and test
 
-Python 3.11+ and Z3 4.x (`libz3`) are required for static DSA. Without Z3, unsupported verification fails closed as `UNKNOWN`.
+Python 3.11+ and Z3 4.x (`libz3`) are required for the currently implemented static DSA fragment. Without Z3, unsupported verification fails closed as `UNKNOWN`.
 
 ```sh
 python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
-
-No performance number is published here; benchmark outputs must come from `shera bench`. M2 requires independent LLM submissions. The M3 fixture is explicitly synthetic and is not evidence of real incremental rework performance.
