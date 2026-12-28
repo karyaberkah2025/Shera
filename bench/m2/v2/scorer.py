@@ -102,6 +102,11 @@ def intent_check(task_id: str, act):
 
 def score_attempt(task: dict[str, Any], pact: str) -> dict[str, Any]:
     """Parse -> typecheck -> DSA ask-skip -> mutation -> AST intent."""
+    canonical_tasks = official_m2.load_pack()[0]["tasks"]
+    canonical = next((item for item in canonical_tasks if item.get("id") == task.get("id")), None)
+    if canonical is None or canonical != task:
+        return {"task": task.get("id"), "qualified": False, "stage": "TASK_INTEGRITY",
+                "diagnostic": "task differs from the canonical fixed-body task definition"}
     try:
         program = parse(official_m2.make_source(task, pact))
     except Exception as exc:

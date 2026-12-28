@@ -29,6 +29,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_sherabench_g4.py' -v
       - name: SheraBench M2 v2 evidence bundle adversarial validation
         run: python -m unittest tests.test_sherabench_m2_v2_bundle -v
+      - name: M2 v2 iterative repair AST scorer tests
+        run: python -m unittest tests.test_m2_v2_iterative_repair -v
       - name: M2 v2 reproducible collection packet tests
         run: python -m unittest tests.test_sherabench_m2_v2_collection -v
       - name: M2 v2 authentic response importer tests
