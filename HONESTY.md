@@ -234,3 +234,34 @@ Bukti lokal sesudah perbaikan: 44/44 unit tests lulus; compileall bersih. Perbai
 - Existing SheraBench single-submission API compatibility is preserved. The M2 aggregate path exclusively uses the strict evidence-bundle validator.
 - Benchmark report still correctly records M2 NOT_RUN, G4 INCOMPLETE, and release BLOCKED; this Runner proves the evidence protocol implementation, not the empirical comparison.
 - M3 remained at 1% rework for 2/200 changed acts and 3% for 6/200 changed acts on the controlled fixture.
+
+
+## Reconciliation work after Qwen's architecture audit — 28 December 2026
+
+This section records the corrective work and its actual validation boundary. It does not overwrite earlier runner history.
+
+### Confirmed implementation mistakes
+
+1. The four-task full-act owner diagnostic was previously described too close to the official M2 track. It is not the Qwen-designed official protocol. The 15-response three-task pact-only collection is also distinct. Official M2 remains the 10-task fixed-body pact-only protocol with mutation qualification and calibration.
+2. The initial fixed-body hash test did not actually raise when the body changed. Runner #196 exposed this. The evaluator was changed so body integrity is checked before parsing/scoring, and the regression test now exercises the exception path.
+3. The first G1 malformed parser fixture was placed under `tests/golden/`, which M5 intentionally inventories as valid Shera source. Runner #198 correctly failed M5 because it found the intentionally malformed file among valid source files. The fixture has now been moved to `tests/parser/fixtures/g1_neg_syntax.sx`; parser tests, G1 acceptance and the shell acceptance pack reference that dedicated negative-fixture location. It is no longer part of the M5 source corpus.
+4. The acceptance and calibration script was introduced before every CLI assumption had been independently validated. Runner #198 shows the script step passed, but that does not make the overall workflow pass: the release-readiness assertion failed on M5. This distinction is retained.
+5. README contained an unverified "Blood" comparator candidate. It has been removed from the runnable candidate list; the README now requires verified project identity and reproducible toolchains.
+
+### Corrective changes made directly on main
+
+- Added G1 positive bond declaration fixture and a dedicated malformed parser fixture outside the M5 source inventory.
+- G1 acceptance checks the bond declaration, assignment runtime output 10, and rejection of malformed syntax.
+- Added `tools/accept_v011.sh` and wired it into the single CI job. It runs unit tests, compile checks, G1 positive/negative controls, mutation calibration, the `vow true` zero-score trap, and the Int8 overflow negative case.
+- Restored/retained the 15-response pact-only diagnostic separately from the 20-response full-act diagnostic. Its evaluator now reports mutation score and a separate qualification field; raw model answers are not rewritten.
+- Added fixed-body hashes for the three pact-only diagnostic tasks and a regression test for body tampering. These hashes protect that diagnostic task body; they do **not** constitute the missing official 10-task M2 body set.
+- Corrected the 20-response intake note: the owner-attested schedule is 26 December 2026 23:00 WIB, then five-minute increments through 27 December 2026 00:35 WIB. These are explicitly reconstructed from the owner's confirmation, not provider telemetry. Model/version labels remain owner-reported and unauthenticated.
+- Model-version provenance is now validated and propagated into evaluation reports. This is descriptive provenance, not model authentication.
+
+### Runner evidence and remaining validation
+
+- Runner #196 failed on the fixed-body tamper regression: the exception was swallowed as a model parse result. This was an implementation bug and was corrected.
+- Runner #198 completed with **FAIL**. Its unified acceptance-pack step passed, but M5 failed because `tests/golden/g1_neg_syntax.sx` was counted as an unparseable source. The release-readiness step therefore failed. No claim of GREEN is made.
+- The fixture relocation and reference updates were committed after Runner #198. They have **not yet been validated by a subsequent completed Runner**.
+- Official M2 remains NOT_RUN; G4 remains INCOMPLETE; release remains BLOCKED. Neither diagnostic dataset is promoted to official M2.
+- The complete canonical 10-task fixed-body protocol and its exact body hashes must be recovered from the original Qwen/owner specification or historical project records. Do not invent substitute tasks or infer that the three-task diagnostic is the official 10-task suite.
