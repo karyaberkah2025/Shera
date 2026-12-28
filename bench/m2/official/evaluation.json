@@ -1,0 +1,428 @@
+{
+  "status": "MEASURED",
+  "protocol": "qwen-official-m2-body-locked-pact-only-paired-syntax-v0.1",
+  "task_set_sha256": "47af4759f472949b1b96862d855a09b0946f824f869491ef07ad48f8b3d1c513",
+  "pre_registered_providers": [
+    "anthropic",
+    "google",
+    "deepseek",
+    "xai",
+    "alibaba"
+  ],
+  "scorer": "Repository official_m2 scorer: parse -> typecheck -> DSA -> bounded mutation; qualified iff DSA PROVEN, mutation score >= 0.8, and untestable mutant count is zero.",
+  "sherа_qualified": 40,
+  "shera_qualified": 40,
+  "baseline_qualified": 48,
+  "total": 50,
+  "shera_rate": 0.8,
+  "baseline_rate": 0.96,
+  "gate": "FAIL",
+  "comparison": "Shera strict superiority over controlled Dafny-like syntax baseline",
+  "comparison_status": "COMPLETE",
+  "per_task": [
+    {
+      "task": "max2",
+      "shera_qualified": 4,
+      "baseline_qualified": 5,
+      "models": 5,
+      "paired_models": 4
+    },
+    {
+      "task": "min2",
+      "shera_qualified": 4,
+      "baseline_qualified": 5,
+      "models": 5,
+      "paired_models": 4
+    },
+    {
+      "task": "absx",
+      "shera_qualified": 4,
+      "baseline_qualified": 5,
+      "models": 5,
+      "paired_models": 4
+    },
+    {
+      "task": "clamp10",
+      "shera_qualified": 4,
+      "baseline_qualified": 5,
+      "models": 5,
+      "paired_models": 4
+    },
+    {
+      "task": "inc8_safe",
+      "shera_qualified": 4,
+      "baseline_qualified": 4,
+      "models": 5,
+      "paired_models": 3
+    },
+    {
+      "task": "diskon",
+      "shera_qualified": 4,
+      "baseline_qualified": 5,
+      "models": 5,
+      "paired_models": 4
+    },
+    {
+      "task": "fee",
+      "shera_qualified": 4,
+      "baseline_qualified": 5,
+      "models": 5,
+      "paired_models": 4
+    },
+    {
+      "task": "signx",
+      "shera_qualified": 4,
+      "baseline_qualified": 5,
+      "models": 5,
+      "paired_models": 4
+    },
+    {
+      "task": "pick100",
+      "shera_qualified": 4,
+      "baseline_qualified": 5,
+      "models": 5,
+      "paired_models": 4
+    },
+    {
+      "task": "add8_safe",
+      "shera_qualified": 4,
+      "baseline_qualified": 4,
+      "models": 5,
+      "paired_models": 3
+    }
+  ],
+  "provider_results": {
+    "anthropic": {
+      "shera": {
+        "qualified": 10,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "inc8_safe",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100",
+          "add8_safe"
+        ],
+        "unqualified_tasks": [],
+        "raw_path": "bench/m2/official/raw/anthropic/shera.txt",
+        "raw_sha256": "385c3dcd44ace1a34af2f3865f2b1242a997e9df2d6aee7495f05a703bbad5eb",
+        "prompt_sha256": "4f959472eec1dd58fa92f369f5cd5f034e75a6ff0f2b7ccc867c7a4426047696"
+      },
+      "baseline": {
+        "qualified": 10,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "inc8_safe",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100",
+          "add8_safe"
+        ],
+        "unqualified_tasks": [],
+        "raw_path": "bench/m2/official/raw/anthropic/baseline.txt",
+        "raw_sha256": "734bf8b4e4e55587af188f0c10f5f78a8a9cf9d531d34a7243e6e0656be50252",
+        "prompt_sha256": "1673e3e8ec16692ffaed63130d8d859241478ba4241b63abb367c84281af676d"
+      },
+      "provider": "anthropic"
+    },
+    "google": {
+      "shera": {
+        "qualified": 10,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "inc8_safe",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100",
+          "add8_safe"
+        ],
+        "unqualified_tasks": [],
+        "raw_path": "bench/m2/official/raw/google/shera.txt",
+        "raw_sha256": "912399ffced7cecf50b887b314033f6c4ad86e390660d6416163637e4dc4eafc",
+        "prompt_sha256": "4f959472eec1dd58fa92f369f5cd5f034e75a6ff0f2b7ccc867c7a4426047696"
+      },
+      "baseline": {
+        "qualified": 10,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "inc8_safe",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100",
+          "add8_safe"
+        ],
+        "unqualified_tasks": [],
+        "raw_path": "bench/m2/official/raw/google/baseline.txt",
+        "raw_sha256": "f1fdd46b6f0fdc6849aabccac9a23e33b738084a244ca0137e2a1aa85b1e861a",
+        "prompt_sha256": "1673e3e8ec16692ffaed63130d8d859241478ba4241b63abb367c84281af676d"
+      },
+      "provider": "google"
+    },
+    "deepseek": {
+      "shera": {
+        "qualified": 10,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "inc8_safe",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100",
+          "add8_safe"
+        ],
+        "unqualified_tasks": [],
+        "raw_path": "bench/m2/official/raw/deepseek/shera.txt",
+        "raw_sha256": "980fc5eb170ab5a5a03c3252727007b4cadb8ed30edcfe770b9e46a6e11a068f",
+        "prompt_sha256": "4f959472eec1dd58fa92f369f5cd5f034e75a6ff0f2b7ccc867c7a4426047696"
+      },
+      "baseline": {
+        "qualified": 10,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "inc8_safe",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100",
+          "add8_safe"
+        ],
+        "unqualified_tasks": [],
+        "raw_path": "bench/m2/official/raw/deepseek/baseline.txt",
+        "raw_sha256": "f0af31f0f09577459e923b7f2201b2db34f3a928da0d00806179bca6fe78c8c8",
+        "prompt_sha256": "1673e3e8ec16692ffaed63130d8d859241478ba4241b63abb367c84281af676d"
+      },
+      "provider": "deepseek"
+    },
+    "xai": {
+      "shera": {
+        "qualified": 0,
+        "total": 10,
+        "qualified_tasks": [],
+        "unqualified_tasks": [
+          {
+            "task": "max2",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "min2",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "absx",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "clamp10",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "inc8_safe",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "diskon",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "fee",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "signx",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "pick100",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          },
+          {
+            "task": "add8_safe",
+            "parse": "FAIL",
+            "typecheck": "NOT_REACHED",
+            "verdict": "UNKNOWN",
+            "failure_stage": "PARSE",
+            "error": "ParseError: expected {, got ~ at 4:11"
+          }
+        ],
+        "raw_path": "bench/m2/official/raw/xai/shera.txt",
+        "raw_sha256": "4d2f97e201f11bb16f0055b2f6a2156d918a67958e3f0600c6f1ace863e92212",
+        "prompt_sha256": "4f959472eec1dd58fa92f369f5cd5f034e75a6ff0f2b7ccc867c7a4426047696"
+      },
+      "baseline": {
+        "qualified": 10,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "inc8_safe",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100",
+          "add8_safe"
+        ],
+        "unqualified_tasks": [],
+        "raw_path": "bench/m2/official/raw/xai/baseline.txt",
+        "raw_sha256": "aa2139fa7cfcff255e37ebbbd39dcd2829d5b86e43301ad2efc8cb64087c11f2",
+        "prompt_sha256": "1673e3e8ec16692ffaed63130d8d859241478ba4241b63abb367c84281af676d"
+      },
+      "provider": "xai"
+    },
+    "alibaba": {
+      "shera": {
+        "qualified": 10,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "inc8_safe",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100",
+          "add8_safe"
+        ],
+        "unqualified_tasks": [],
+        "raw_path": "bench/m2/official/raw/alibaba/shera.txt",
+        "raw_sha256": "ed0bb75915776d8220f7f3c8f46dfdfa950c47a69dc8c7466b3e6ed4a37600b5",
+        "prompt_sha256": "4f959472eec1dd58fa92f369f5cd5f034e75a6ff0f2b7ccc867c7a4426047696"
+      },
+      "baseline": {
+        "qualified": 8,
+        "total": 10,
+        "qualified_tasks": [
+          "max2",
+          "min2",
+          "absx",
+          "clamp10",
+          "diskon",
+          "fee",
+          "signx",
+          "pick100"
+        ],
+        "unqualified_tasks": [
+          {
+            "task": "inc8_safe",
+            "parse": "PASS",
+            "typecheck": "PASS",
+            "verdict": "UNKNOWN",
+            "failure_stage": "ISOLATED_SCORER_PROCESS",
+            "error": "scorer subprocess exit 1: Z3 Sort mismatch: <= expected Int but supplied BitVec8"
+          },
+          {
+            "task": "add8_safe",
+            "parse": "PASS",
+            "typecheck": "PASS",
+            "verdict": "UNKNOWN",
+            "failure_stage": "ISOLATED_SCORER_PROCESS",
+            "error": "scorer subprocess exit 1: Z3 Sort mismatch: <= expected Int but supplied BitVec8"
+          }
+        ],
+        "raw_path": "bench/m2/official/raw/alibaba/baseline.txt",
+        "raw_sha256": "b4304162fae24f0946dabb2847ea346bf890a2e67a2a1564f5435b5cc861bc66",
+        "prompt_sha256": "1673e3e8ec16692ffaed63130d8d859241478ba4241b63abb367c84281af676d"
+      },
+      "provider": "alibaba"
+    }
+  },
+  "independent_owner_check": {
+    "provenance": "Owner-reported independent bounded/ask-skip calculation; not repository Z3 scorer output.",
+    "providers": {
+      "anthropic": {
+        "shera": 10,
+        "baseline": 8
+      },
+      "xai": {
+        "shera": 0,
+        "baseline": 10
+      },
+      "deepseek": {
+        "shera": 10,
+        "baseline": 9
+      },
+      "google": {
+        "shera": 10,
+        "baseline": 8
+      },
+      "alibaba": {
+        "shera": 8,
+        "baseline": 10
+      }
+    },
+    "shera_qualified": 38,
+    "baseline_qualified": 45,
+    "total": 50,
+    "shera_rate": 0.76,
+    "baseline_rate": 0.9,
+    "gate": "FAIL",
+    "note": "Absolute counts differ from repository scorer due evaluation details; both measurements show Shera below baseline."
+  }
+}
