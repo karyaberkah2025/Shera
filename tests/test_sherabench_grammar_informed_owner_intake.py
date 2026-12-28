@@ -27,6 +27,12 @@ class GrammarInformedOwnerIntakeTests(unittest.TestCase):
             self.assertEqual(report["provenance"]["missing_fields"]["task_session_id"], 20)
             self.assertEqual(report["provenance"]["missing_fields"]["task_collected_at"], 0)
             self.assertEqual(report["provenance"]["missing_fields"]["submission_collected_at"], 0)
+            self.assertTrue(report["provenance"]["all_20_task_timestamps_preserved"])
+            self.assertTrue(report["provenance"]["all_5_submission_start_timestamps_preserved"])
+            self.assertEqual(index["collection_schedule"], data["collection_schedule"])
+            self.assertEqual(len(index["submission_times"]), 5)
+            self.assertEqual(sum(bool(item.get("collected_at")) for item in index["files"]), 20)
+            self.assertTrue(all(item.get("collected_at_basis") for item in index["files"]))
             self.assertTrue(report["provenance"]["collection_schedule_owner_attested"])
             self.assertFalse(report["provenance"]["collection_schedule_independently_authenticated"])
             self.assertEqual(
