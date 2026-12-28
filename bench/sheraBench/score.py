@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 ROOT=Path(__file__).resolve().parents[2]
-TASK_PATH=Path(__file__).resolve().parent/"tasks.json"
+TASK_PATH=Path(__file__).resolve().parent/"tasks-v1-diagnostic.json"
 PROTOCOL_VERSION="sherabench-m2-v1"
 TASKS=json.loads(TASK_PATH.read_text(encoding="utf-8"))
 
