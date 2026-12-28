@@ -1,0 +1,7 @@
+realm golden.m2_trivial_trap
+act increment [x ~ Int] give Int
+    pact
+        vow true
+{
+    give x + 1
+}
