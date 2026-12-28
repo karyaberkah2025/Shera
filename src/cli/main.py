@@ -160,7 +160,13 @@ def cmd_mutate(args):
     try: loaded=load_project(paths)
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
     reports=[]; total_killed=0; total_gap=0
-    for path,p in loaded:
+    for path,entry_program in loaded:
+        p=entry_program
+        if p.brings:
+            try:
+                p=load_linked_project(path).program
+            except ModuleResolutionError as e:
+                print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
         check_or_exit(p)
         for act in p.acts:
             r=mutation_report(p,act,args.tier); r["file"]=str(path); reports.append(r); total_killed+=r["killed"]; total_gap+=r["survived_spec_gap"]
