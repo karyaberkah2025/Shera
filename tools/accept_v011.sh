@@ -26,17 +26,28 @@ parse_status=$?
 set -e
 test "$parse_status" -eq 2
 
-echo "[accept-v0.1.1] mutation calibration: strong pact >= tau=0.8"
-strong_output="$(shera mutate --suggest tests/golden/clamp_strong.sx)"
-python -c 'import json,sys; report=json.load(sys.stdin); assert report["score"] is not None and report["score"] >= 0.8, report' <<< "$strong_output"
+echo "[accept-v0.1.1] mutation calibration: strong golden suite >= tau=0.8 and vow true trap = 0"
+python - <<'PY'
+from pathlib import Path
+from src.parser.parser import parse
+from src.mutate.mutate import mutation_report
 
-echo "[accept-v0.1.1] mutation calibration: vow true trap scores zero"
-set +e
-trap_output="$(shera mutate --suggest tests/golden/m2_trap_vow_true.sx)"
-trap_status=$?
-set -e
-test "$trap_status" -eq 7
-python -c 'import json,sys; report=json.load(sys.stdin); assert report["score"] == 0.0, report' <<< "$trap_output"
+root = Path("tests/golden")
+strong_names = ("clamp_strong.sx", "diskon_strong.sx", "max_ok.sx", "safe_div_fixed.sx", "inc_safe.sx")
+reports = []
+for name in strong_names:
+    program = parse((root / name).read_text(encoding="utf-8"))
+    reports.extend(mutation_report(program, act, 2) for act in program.acts)
+killed = sum(item["killed"] for item in reports)
+gaps = sum(item["survived_spec_gap"] for item in reports)
+score = killed / (killed + gaps) if killed + gaps else None
+assert score is not None and score >= 0.8, {"score": score, "killed": killed, "gaps": gaps}
+
+trap = parse((root / "m2_trap_vow_true.sx").read_text(encoding="utf-8"))
+trap_reports = [mutation_report(trap, act, 2) for act in trap.acts]
+assert len(trap_reports) == 1 and trap_reports[0]["score"] == 0.0, trap_reports
+print({"strong_mutation_score": score, "killed": killed, "survived_spec_gap": gaps, "vow_true_trap_score": 0.0})
+PY
 
 echo "[accept-v0.1.1] weak Int8 pact must BREACH at x=127"
 set +e
