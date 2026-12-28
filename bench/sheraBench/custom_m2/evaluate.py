@@ -5,6 +5,7 @@ from pathlib import Path
 from src.parser.parser import parse
 from src.checker.checker import check
 from src.dsa.solver import verify_program
+from src.mutate.mutate import mutation_report
 
 FIXTURE = Path(__file__).with_name("responses.json")
 
@@ -53,11 +54,27 @@ def evaluate(task, pact):
     row["required_contracts"] = "PASS" if not row["missing"] else "FAIL"
     try:
         reports = verify_program(program, 2)
-        verdicts = [r.verdict for r in reports]
-        row["dsa"] = verdicts[0] if verdicts else "UNKNOWN"
+        report = reports[0] if reports else None
+        row["dsa"] = report.verdict if report else "UNKNOWN"
+        row["counter_example"] = report.counter_example or {} if report else {}
     except Exception as exc:
         row["dsa"] = "ERROR"; row["dsa_error"] = str(exc)
+
+    try:
+        mutation = mutation_report(program, act, 2)
+        row["mutation_score"] = mutation["score"]
+        row["mutation_killed"] = mutation["killed"]
+        row["mutation_survived_spec_gap"] = mutation["survived_spec_gap"]
+    except Exception as exc:
+        row["mutation_score"] = None
+        row["mutation_error"] = str(exc)
+
     row["correct"] = (not row["missing"] and row["dsa"] == "PROVEN")
+    row["qualified"] = (
+        row["correct"]
+        and row.get("mutation_score") is not None
+        and row["mutation_score"] >= 0.8
+    )
     return row
 
 def run():
