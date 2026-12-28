@@ -70,7 +70,23 @@ def transpile_baseline(section: str) -> str:
     return "pact\n"+"\n".join(converted)
 
 def score_one(task: dict[str,Any], pact: str) -> dict[str,Any]:
-    """Run each candidate in an isolated interpreter so native Z3 sort errors cannot abort CI."""
+    """Parse/typecheck in-process, then isolate native DSA/mutation evaluation from CI."""
+    try:
+        source=official_m2.make_source(task,pact)
+        program=official_m2.parse(source)
+    except Exception as exc:
+        return {"task":task["id"],"parse":"FAIL","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+                "mutation":None,"qualified":False,"failure_stage":"PARSE",
+                "error":f"{type(exc).__name__}: {exc}"}
+    try:
+        checked=official_m2.check(program)
+    except Exception as exc:
+        return {"task":task["id"],"parse":"PASS","typecheck":"FAIL","verdict":"UNKNOWN",
+                "mutation":None,"qualified":False,"failure_stage":"TYPECHECK",
+                "error":f"{type(exc).__name__}: {exc}"}
+    if checked.errors:
+        return {"task":task["id"],"parse":"PASS","typecheck":"FAIL","verdict":"UNKNOWN",
+                "mutation":None,"qualified":False,"failure_stage":"TYPECHECK","errors":checked.errors}
     child = (
         "import json, sys; "
         "from bench.sheraBench import official_m2; "
@@ -85,22 +101,22 @@ def score_one(task: dict[str,Any], pact: str) -> dict[str,Any]:
             cwd=Path(__file__).resolve().parents[2],
         )
     except subprocess.TimeoutExpired:
-        return {"task":task["id"],"parse":"NOT_CONFIRMED","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+        return {"task":task["id"],"parse":"PASS","typecheck":"PASS","verdict":"UNKNOWN",
                 "mutation":None,"qualified":False,"failure_stage":"ISOLATED_SCORER_TIMEOUT",
                 "error":"official scorer subprocess exceeded 30 seconds"}
     except OSError as exc:
-        return {"task":task["id"],"parse":"NOT_CONFIRMED","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+        return {"task":task["id"],"parse":"PASS","typecheck":"PASS","verdict":"UNKNOWN",
                 "mutation":None,"qualified":False,"failure_stage":"ISOLATED_SCORER_START",
                 "error":f"{type(exc).__name__}: {exc}"}
     if completed.returncode != 0:
         detail=(completed.stderr or completed.stdout or "").strip()
-        return {"task":task["id"],"parse":"NOT_CONFIRMED","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+        return {"task":task["id"],"parse":"PASS","typecheck":"PASS","verdict":"UNKNOWN",
                 "mutation":None,"qualified":False,"failure_stage":"ISOLATED_SCORER_PROCESS",
                 "error":f"scorer subprocess exit {completed.returncode}: {detail[-3000:]}"}
     try:
         row=json.loads(completed.stdout)
     except json.JSONDecodeError as exc:
-        return {"task":task["id"],"parse":"NOT_CONFIRMED","typecheck":"NOT_REACHED","verdict":"UNKNOWN",
+        return {"task":task["id"],"parse":"PASS","typecheck":"PASS","verdict":"UNKNOWN",
                 "mutation":None,"qualified":False,"failure_stage":"ISOLATED_SCORER_OUTPUT",
                 "error":f"scorer returned invalid JSON: {exc}; stdout={completed.stdout[-1000:]!r}"}
     row["qualified"]=bool(row.get("verdict")=="PROVEN" and isinstance(row.get("mutation"),dict)
