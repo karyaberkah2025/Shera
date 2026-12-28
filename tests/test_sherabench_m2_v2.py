@@ -14,7 +14,7 @@ def digest(value):
 
 class SheraBenchM2V2Tests(unittest.TestCase):
     def test_v2_strengthens_maximum_contract_without_mutating_v1(self):
-        old_tasks = json.loads((BENCH / "tasks.json").read_text(encoding="utf-8"))
+        old_tasks = json.loads((BENCH / "tasks-v1-diagnostic.json").read_text(encoding="utf-8"))
         new_tasks = json.loads((BENCH / "tasks-v2.json").read_text(encoding="utf-8"))
         old = next(task for task in old_tasks if task["id"] == "M2-001")
         new = next(task for task in new_tasks if task["id"] == "M2-001")
