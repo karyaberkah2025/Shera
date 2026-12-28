@@ -1,14 +1,31 @@
 # Official M2 paired syntax experiment
 
-Status: MEASURED
-Gate: FAIL
+Status: MEASURED  
+Gate: FAIL  
 Task-set SHA-256: 47af4759f472949b1b96862d855a09b0946f824f869491ef07ad48f8b3d1c513
 
 ## Repository scorer (official)
 
-Per-task aggregate breakdown is omitted pending extraction of the exact scorer rows from the Runner artifact. No inferred per-task counts are published.
+Aggregate: **Shera 40/50 (80%)**; **Dafny-like syntax baseline 48/50 (96%)**. Product gate: **FAIL**.
 
-## Provider totals (repository scorer)
+### Per-task paired outcomes
+
+Copied from the official collector JSON emitted in GitHub Actions Runner #265 (run `52286719043`, commit `bb941c7202bf3265260531c13be90a90b78d568a`).
+
+| Task | Shera qualified | Baseline qualified | Models | Both qualified |
+|---|---:|---:|---:|---:|
+| max2 | 4/5 | 5/5 | 5 | 4/5 |
+| min2 | 4/5 | 5/5 | 5 | 4/5 |
+| absx | 4/5 | 5/5 | 5 | 4/5 |
+| clamp10 | 4/5 | 5/5 | 5 | 4/5 |
+| inc8_safe | 4/5 | 4/5 | 5 | 3/5 |
+| diskon | 4/5 | 5/5 | 5 | 4/5 |
+| fee | 4/5 | 5/5 | 5 | 4/5 |
+| signx | 4/5 | 5/5 | 5 | 4/5 |
+| pick100 | 4/5 | 5/5 | 5 | 4/5 |
+| add8_safe | 4/5 | 4/5 | 5 | 3/5 |
+
+### Provider totals (repository scorer)
 
 | Provider | Shera | Baseline |
 |---|---:|---:|
@@ -17,10 +34,11 @@ Per-task aggregate breakdown is omitted pending extraction of the exact scorer r
 | deepseek | 10/10 | 10/10 |
 | xai | 0/10 | 10/10 |
 | alibaba | 10/10 | 8/10 |
+| **Aggregate** | **40/50 (80%)** | **48/50 (96%)** |
 
 Failure details:
 - xAI Shera: all ten responses fail parsing at the `~` type annotation in `ask` (parser reports `expected {, got ~ at 4:11`).
-- Alibaba baseline: `inc8_safe` and `add8_safe` pass parse/typecheck but isolated Z3 scoring terminates on Int vs BitVec8 sort mismatch. These two remain UNKNOWN/unqualified; they are not repaired or counted as successes.
+- Alibaba baseline: `inc8_safe` and `add8_safe` pass parse/typecheck but are UNKNOWN/unqualified because the isolated Z3 scorer process exits on an Int vs BitVec8 sort mismatch. These are not counted as successes.
 
 ## Independent owner calculation (separate scorer)
 
