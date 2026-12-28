@@ -20,7 +20,9 @@
         "x > 1000 implies result == x - 100",
         "x <= 1000 implies result == x"
       ],
-      "prompt": "Given act diskon with Int input x, return x-100 when x>1000, otherwise x. Write only the pact block. Cover x=0, x=1000, x=1001. Use implies; do not use vow true."
+      "prompt": "Given act diskon with Int input x, return x-100 when x>1000, otherwise x. Write only the pact block. Cover x=0, x=1000, x=1001. Use implies; do not use vow true.",
+      "body_sha256": "7b52c25c71538df310a606ba3c8fa40b8589cd76fa5e114a564afef9dfe23fea",
+      "domain": "Int x >= 0; boundary cases x=0, x=1000, x=1001"
     },
     {
       "id": "C-M2-02",
@@ -43,7 +45,9 @@
         "result >= b",
         "result == a || result == b"
       ],
-      "prompt": "Given act max2 with Int inputs a and b, return the absolute maximum. Write only the pact block."
+      "prompt": "Given act max2 with Int inputs a and b, return the absolute maximum. Write only the pact block.",
+      "body_sha256": "507b655a827e0d613e2b0387338a91cd50a213183fa780d850ffdbc92a1cbf25",
+      "domain": "Unbounded Int a and b; include equal inputs, negative inputs, and opposite-sign inputs"
     },
     {
       "id": "C-M2-03",
@@ -62,7 +66,9 @@
       "required_vows": [
         "result == x + 1"
       ],
-      "prompt": "Given act inc8_safe with Int8 input x, return x+1. Int8 maximum is 127; prevent overflow at x=127. Write only the pact block."
+      "prompt": "Given act inc8_safe with Int8 input x, return x+1. Int8 maximum is 127; prevent overflow at x=127. Write only the pact block.",
+      "body_sha256": "3a60e71c23f00a7a8e4915e443f42c2ac4e95f8bc070ed56a25b0ba9feecca37",
+      "domain": "Signed Int8 x in [-128,126]; x=127 must be rejected to prevent overflow"
     }
   ],
   "models": [
