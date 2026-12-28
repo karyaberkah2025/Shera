@@ -1,45 +1,59 @@
 # HONESTY
 
-## Current verified state — 28 December 2026
+## Current reconciliation state — 28 December 2026
 
-The current verified `main` implementation is GitHub Actions [Runner #166](https://github.com/karyaberkah2025/Shera/actions/runs/52264130274), tested commit `7f06f0e55a6ed5388b909147dd39d61a47866800`, completed with **SUCCESS**. The full discovered unit suite ran **207 tests, all passed**; the workflow's dedicated G3/G4, M2 v2 protocol, collection/import, grammar-informed scoring, parser/type-check, DSA, interpreter, benchmark and release-readiness steps also succeeded. Runner #166's benchmark artifact is the evidence for the current M1–M5 and gate values below. CI SUCCESS is not release approval.
+**Validation boundary:** the last fully validated baseline before the current reconciliation commits is GitHub Actions [Runner #167](https://github.com/karyaberkah2025/Shera/actions/runs/52264600087), tested commit `f1a91baecc11d81efff8ad23aad40a7d07fc1fd2`, completed with SUCCESS. It ran 207 unit tests. The reconciliation commits described below have not yet completed their own Runner; they must not inherit #167's GREEN status.
 
-The active M2 source is the owner's latest 20 grammar-informed responses, stored verbatim in `bench/sheraBench/owner_grammar_informed_intake_v1.json`. Runner #166 scored them with the real Shera parser, type checker, required-contract rubric and Tier-2 DSA, and archived 20 raw-response files plus an index containing all 20 task timestamps and all five submission start times. The source measurement is **20/20 parse, 20/20 type-check, 9/20 complete contracts, 19/20 DSA PROVEN, and 9/20 fully correct (45%)**.
+### M2 correction: three different tracks were conflated
 
-M2 is now reported as **MEASURED**, not NOT_RUN. Under spec §23, G4 is **PASS** because the M2 measurement exists; it does not require the model score to have beaten the baseline first. The identical-task-set Dafny-like comparison remains **PENDING_BASELINE**, so the overall release status correctly remains **BLOCKED**. The superseded zero-shot intake and evaluator were removed from the active repository/CI path and are not mixed into the active 20-response denominator.
+The repository previously promoted the 20-response full-act collection to official M2. That was incorrect. It is a four-task, model-writes-the-whole-act diagnostic and does not implement the Qwen-designed 10-task fixed-body, pact-only, mutation-qualified protocol. It cannot be used to close official M2 or G4.
 
-Runner #164 and #165 were RED during this correction and are retained below. #164 exposed a stale import of the removed paired zero-shot evaluator; #165 exposed one remaining reference to that deleted module's row normalizer. Both were fixed by making the active M2 evaluator self-contained. Runner #166 is the successful validation of that correction.
+The evidence is now separated explicitly:
 
-| Area | Latest evidence | Status / boundary |
+1. **20-response full-act diagnostic:** five owner-reported model families × four tasks (max, exact_div, increment, clamp). The raw strings remain in `bench/sheraBench/owner_grammar_informed_intake_v1.json`. Its measured results are 20/20 parse, 20/20 type-check, 9/20 complete required contracts, 19/20 DSA PROVEN, and 9/20 fully correct (45%). These are diagnostic results only—not official M2.
+2. **15-response pact-only diagnostic:** five model families × three tasks (diskon, max2, inc8_safe). The original raw answers, fixed act bodies, evaluator and tests have been restored under `bench/sheraBench/custom_m2/` from historical commit `d85657b063a4d337bf260431cf985d99b0d3f80`. The source strings are preserved verbatim. The original archive has null model versions and timestamps because those were not supplied with that collection; no metadata was fabricated.
+3. **Official M2 target:** the previously agreed 10-task, fixed-body, pact-only protocol. Each model must supply only its pact; the harness owns the immutable body and task/domain. Qualification requires a PROVEN result and Contract Mutation Score ≥ 0.8; the trivial `vow true` trap must score 0; the weak `inc8_safe` pact must BREACH at x=127. The complete canonical 10-task definitions/body hashes were not found in the active repository or recoverable prior-chat records available to this audit. They must not be invented or silently replaced by the four-task full-act suite. Consequently official M2 is **NOT_RUN**, G4 is **INCOMPLETE**, and release remains **BLOCKED**.
+
+The M2 gate implementation was corrected so neither diagnostic collection can be promoted into official M2. The older four-task full-act `evaluation_bundle_v2.json` is rejected for that purpose. The 20-response evaluator still runs and reports its diagnostic results; the restored 15-response evaluator remains a separate diagnostic.
+
+### Timestamp and model-label provenance
+
+The 20-response collection schedule is owner-attested from the user's explicit confirmation to GPT: Asia/Jakarta, first response 26 December 2026 at 23:00 WIB, then one response every five minutes in the preserved provider/task order, ending 27 December 2026 at 00:35 WIB. The fact that Qwen did not personally receive that confirmation does not invalidate the user's confirmation to GPT; the repository must attribute it to the owner, not to Qwen.
+
+The five model/version labels in the 20-response archive are owner-reported and not independently authenticated by provider telemetry. Keep them as supplied labels, but do not present them as independently verified product/version facts. The 15-response historical collection has separate, incomplete metadata and must retain its null values.
+
+### Qwen architecture audit findings and corrections
+
+- **D-1 — protocol/body-lock drift:** confirmed. The active four-task full-act path lacked fixed body hashes and mutation-qualified scoring. It is now classified as diagnostic, not official M2. The 10-task official protocol still requires exact task definitions and body hashes; these are not fabricated.
+- **D-2 — dataset mismatch:** confirmed and corrected in repository classification. The 20 full-act responses and 15 pact-only responses are separate immutable diagnostic datasets. Neither is substituted for the other.
+- **D-3 — provenance:** model/version labels remain owner-reported/unverified; the 20-response schedule is owner-attested. The older 15-response set retains null metadata.
+- **D-4 — G1 parser controls:** added `g1_bond_decl.sx` and malformed `g1_neg_syntax.sx`; the G1 benchmark gate now checks the positive bond declaration, assignment runtime value 10, and parser rejection. Runner validation is pending.
+- **D-5 — acceptance pack/calibration:** added `tools/accept_v011.sh` to execute the full suite, Python compilation, positive/negative G1 checks, assignment output, strong-contract mutation threshold, trivial-`vow true` trap, and Int8 overflow counterexample. CI invokes this script in its single job. Runner validation is pending. The official 10-task calibration protocol itself remains incomplete until its canonical task/body set is restored.
+- **D-6 — Blood comparator:** retained only as an unverified candidate label. No benchmark should run against it until its exact project identity and toolchain are pinned.
+- **D-7 — disclosed implementation debt:** imported symbol/type resolution, visibility/export and complete effect enforcement, Option/Result runtime representation, aggregate/borrowing bond ownership, broad DSA over flow/collections/shape, CVC5 fallback, internal verifier, and independent Tier-3 certificate checking remain incomplete. They are not represented as complete.
+
+### Diagnostic measurements (not official M2)
+
+| Collection | Parse | Type check | Complete contracts | DSA PROVEN | Fully correct |
+|---|---:|---:|---:|---:|---:|
+| 20 full-act responses | 20/20 | 20/20 | 9/20 | 19/20 | 9/20 (45%) |
+| 15 pact-only responses | Evaluated separately by restored historical harness; see its report | — | — | — | Grok 0/3; DeepSeek 1/3; Qwen 0/3; Claude 2/3; Gemini 2/3 |
+
+The 20-response results are not deleted or hidden by this correction. They remain useful diagnostic evidence. The 15-response collection is restored from Git history and remains distinct. Neither closes official M2.
+
+### Current gates
+
+| Gate / metric | Current status | Meaning |
 |---|---|---|
-| Canonical specification | `spec/SHERA-SPEC-v0.1.1.md`; EBNF excerpt matches `grammar/shera.ebnf` | v0.1.1 is the only active specification |
-| G1 | v0.1.1 grammar and executable acceptance fixtures | **PASS** |
-| G2 | DSA positive/negative/UNKNOWN and fail-closed acceptance | **PASS** |
-| G3 | Runner #145 CI G3 acceptance; M3 source-edit/cache and M5 trust inventory also pass | **PASS on recorded acceptance; diagnostics remain fixture-scoped** |
-| M1 | 13 killed, 2 survived-spec-gap; 86.67% against 80% target | **PASS on golden mutation suite** |
-| M2 | Current owner-submitted five-model × four-task response set scored by the actual Shera parser, checker, contract rubric and DSA | **MEASURED: 9/20 fully correct (45%); same-task-set Dafny-like comparison PENDING** |
-| M3 | 1% rework for 2/200 changed acts; 3% for 6/200 | **PASS on controlled 200-act source-edit fixtures** |
-| M4 | 4/4 planted bugs caught | **PASS on four representative fixtures** |
-| M5 | 35 source files; 22 expected trust events and 22 ledger entries; zero skipped files and zero per-kind mismatches | **PASS on full checked-in .sx corpus** |
-| G4 / release | Spec §23 defines G4 as M2 measured, not necessarily winning the comparator | **G4 PASS once 20 responses are measured; release remains BLOCKED until the same-task-set Dafny-like comparison is scored** |
-
-### Active SheraBench M2 measurement (Runner #166)
-
-The 20 code-only responses (five owner-reported model/version labels × four tasks) were run through the actual parser, type checker, required-contract rubric, and Tier-2 DSA. Raw strings were preserved unchanged.
-
-| Stage | Result |
-|---|---:|
-| Parse | 20/20 |
-| Type check | 20/20 |
-| Required contracts | 9/20 |
-| DSA PROVEN | 19/20 |
-| Fully correct | **9/20 (45%)** |
-
-Per-model fully-correct result: Grok 4.5 **2/4**; DeepSeek V4 **1/4**; Qwen 4 **2/4**; Claude Sonnet 5.4 **2/4**; Gemini 4 Hydrogen Free **2/4**. The older zero-shot response set is no longer the active M2 data set and has been removed from the repository's active intake path. It is not used as a comparator or mixed into the 20-response denominator.
-
-**Archive record:** all five submission start times and all 20 task collection timestamps are preserved in `owner_grammar_informed_intake_v1.json`. They follow the owner-confirmed schedule in Asia/Jakarta: first response at 2026-12-26 23:00, one response every five minutes in preserved provider/task order, ending 2026-12-27 00:35. The intake serializer previously dropped these values; that was our archival defect and has been corrected. The schedule is owner-attested, not independently captured provider telemetry. The remaining archive metadata gaps are five durable external raw-response URIs, 20 task session IDs, and 20 independently observed prompt receipts. Canonical prompt hashes are packet-derived and were not observed in original provider sessions. Model/version labels are owner-reported, not authenticated. These limitations are disclosed, but they do not turn the already-scored M2 response set into NOT_RUN; they limit claims about external session attestation. This 20-response owner-supplied set is the active M2 measurement. The five-minute timestamps, 20 raw response strings, model labels and per-model scoring are preserved. The remaining same-task-set Dafny-like comparison is a separate outstanding measurement. Per spec §23, G4 is PASS because M2 has been measured; the overall release remains BLOCKED until the comparative result is measured and judged against the M2 target.
-
-The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexample `a=-1, b=-2, result=0` for its submitted postcondition `a % b == 0`; the original response is retained unchanged. The corrected precondition form is an engineering control only, not a replacement model submission.
+| G1 | Previous baseline PASS; new negative parser and runtime controls await Runner | Do not claim new controls passed until CI verifies them |
+| G2 | Previous baseline PASS | DSA fail-closed acceptance remains fixture-scoped |
+| G3 | Previous baseline PASS | M3 and trust diagnostics remain fixture/corpus-scoped |
+| M1 | 86.67% on prior golden mutation suite | PASS on that suite only |
+| Official M2 | **NOT_RUN** | 10-task fixed-body pact-only protocol is not yet fully restored/implemented/collected |
+| M2 diagnostic 20 | **MEASURED: 9/20 fully correct** | Four-task full-act diagnostic only |
+| M2 diagnostic 15 | **MEASURED: see custom_m2 evaluator** | Three-task pact-only diagnostic only |
+| G4 | **INCOMPLETE** | Official M2 not yet measured |
+| Release | **BLOCKED** | Official M2 remains incomplete |
 
 ### Current specification limits
 
