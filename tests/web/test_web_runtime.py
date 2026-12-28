@@ -278,7 +278,7 @@ class SheraWebVerticalSliceTests(unittest.TestCase):
                     page.get_by_role("button", name="Add task").click()
                     page.get_by_text("Browser acceptance task").wait_for(state="visible")
                     page.get_by_role("button", name="Complete").click()
-                    page.get_by_text("Completed", exact=True).wait_for(state="visible")
+                    page.get_by_text("(Completed)", exact=True).wait_for(state="visible")
                     page.get_by_role("button", name="Delete").click()
                     page.get_by_text("Browser acceptance task").wait_for(state="hidden")
                     browser.close()
