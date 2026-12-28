@@ -1,0 +1,6 @@
+task: inc8_safe
+
+requires x != 127
+ensures inc8_safe(x) > x
+
+feat: add deepseek model v4 shera attempt 1
