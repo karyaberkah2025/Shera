@@ -6,23 +6,7 @@ Task-set SHA-256: 47af4759f472949b1b96862d855a09b0946f824f869491ef07ad48f8b3d1c5
 
 ## Repository scorer (official)
 
-| Task | Shera qualified | Baseline qualified | Paired models |
-|---|---:|---:|---:|
-| max2 | 4/5 | 5/5 | 4 |
-| min2 | 4/5 | 5/5 | 4 |
-| absx | 4/5 | 5/5 | 4 |
-| clamp10 | 4/5 | 5/5 | 4 |
-| inc8_safe | 4/5 | 4/5 | 3 |
-| diskon | 4/5 | 5/5 | 4 |
-| fee | 4/5 | 5/5 | 4 |
-| signx | 4/5 | 5/5 | 4 |
-| pick100 | 4/5 | 5/5 | 4 |
-| add8_safe | 4/5 | 4/5 | 3 |
-
-| Arm | Qualified | Total | Rate |
-|---|---:|---:|---:|
-| Shera | 40 | 50 | 80.0% |
-| Baseline Dafny-like | 48 | 50 | 96.0% |
+Per-task aggregate breakdown is omitted pending extraction of the exact scorer rows from the Runner artifact. No inferred per-task counts are published.
 
 ## Provider totals (repository scorer)
 
