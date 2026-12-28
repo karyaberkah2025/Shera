@@ -1,15 +1,18 @@
 realm finance.ledger
-bring finance.types.{Account, TransferResult}
+bring finance.types.{Account, TransferOutcome}
 
-act transfer [sender ~ Account, receiver ~ Account, amount ~ Int] give TransferResult
+act transfer [sender ~ Account, receiver ~ Account, amount ~ Int] give TransferOutcome
     pact
         ask amount > 0
-        vow (sender.balance - amount) + (receiver.balance + amount) == (sender.balance + receiver.balance)
+        ask sender.balance >= amount
+        vow sender.balance + receiver.balance == result.new_sender_balance + result.new_receiver_balance
+        vow result.new_sender_balance == sender.balance - amount
+        vow result.new_receiver_balance == receiver.balance + amount
+        vow result.success == true
 {
-    give flow amount <= 0 then InvalidAmount
-          else flow sender.balance < amount then InsufficientFunds
-          else Success[
-              Account { id = sender.id, balance = sender.balance - amount },
-              Account { id = receiver.id, balance = receiver.balance + amount }
-          ]
+    give TransferOutcome {
+        success = true,
+        new_sender_balance = sender.balance - amount,
+        new_receiver_balance = receiver.balance + amount
+    }
 }
