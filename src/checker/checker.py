@@ -141,7 +141,6 @@ class Checker:
                 self._validate_type(arg,f"{context} argument {index}")
 
     def _type_carries_bond(self,type_ref,seen=None):
-    def _type_carries_bond(self,type_ref,seen=None):
         """Return true for a direct or transitively nested linear bond type."""
         seen=set() if seen is None else set(seen)
         if not isinstance(type_ref,TypeRef):
