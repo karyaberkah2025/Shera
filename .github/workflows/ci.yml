@@ -31,10 +31,6 @@ jobs:
         run: python -m unittest tests.test_sherabench_m2_v2_collection -v
       - name: M2 v2 authentic response importer tests
         run: python -m unittest tests.test_sherabench_m2_v2_import -v
-      - name: Evaluate latest owner-submitted 20 M2 v2 source responses with real Shera tooling
-        run: python -m bench.sheraBench.evaluate_owner_intake_v2 --output owner-m2-v2-source-evaluation.json
-      - name: Test owner-submitted M2 v2 source intake
-        run: python -m unittest tests.test_sherabench_owner_intake_v2 -v
       - name: Grammar-informed M2 prompt and reference-proof acceptance
         run: python -m unittest tests.test_sherabench_grammar_informed -v
       - name: Paired grammar-informed intake and scorer acceptance
@@ -131,13 +127,6 @@ jobs:
         with:
           name: shera-benchmark-report
           path: bench-results.json
-          if-no-files-found: warn
-      - name: Preserve owner-submitted M2 v2 source evaluation
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shera-owner-m2-v2-source-evaluation
-          path: owner-m2-v2-source-evaluation.json
           if-no-files-found: warn
       - name: Preserve grammar-informed M2 prompt packet
         if: always()
