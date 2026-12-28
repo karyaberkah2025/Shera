@@ -620,7 +620,7 @@ Jika kunci sama → **lewati verifikasi**, pakai verdict tersimpan. Jika berubah
 ```json
 {
   "project": "shera",
-  "spec_version": "0.1.0",
+  "spec_version": "0.1.1",
   "entries": [
     {"kind":"assumed","realm":"math.axiom","statement":"Int unbounded","reviewed_by":"owner"},
     {"kind":"foreign","target":"libz.compress","boundary_guards":true},
@@ -674,7 +674,7 @@ shera/
 ├── HONESTY.md                    -- status: terbukti / desain / hipotesis
 ├── CHANGELOG-SPEC.md
 ├── spec/
-│   └── SHERA-SPEC-v0.1.md        -- dokumen ini
+│   └── SHERA-SPEC-v0.1.1.md     -- dokumen ini
 ├── grammar/
 │   └── shera.ebnf                -- salinan Bab 6
 ├── src/
@@ -879,4 +879,4 @@ act total_belanja [harga ~ List<Int>] give Int
 
 ---
 
-**AKHIR SHERA-SPEC-v0.1.0**
+**AKHIR SHERA-SPEC-v0.1.1**
