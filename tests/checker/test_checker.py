@@ -392,4 +392,23 @@ act hide [flag ~ Flag] give Int {
 """)
         self.assertTrue(any("match arm discards a bond-bearing value" in e for e in check(p).errors))
 
+
+    def test_checker_preserves_iteration_binding_during_bond_ownership_analysis(self):
+        source = """realm checker.iteration_environment
+form Task { id ~ Int, title ~ Text }
+act all_tasks [] give List<Task> {
+    give [Task { id = 1, title = "first" }]
+}
+act render [] give Int {
+    hold tasks = all_tasks[]
+    hold count = 0
+    flow tasks |task| {
+        hold label = task.title
+        count = count + label.len
+    }
+    give count
+}
+"""
+        self.assertEqual(check(parse(source)).errors, [])
+
 if __name__=='__main__': unittest.main()

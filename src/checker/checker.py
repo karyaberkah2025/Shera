@@ -449,7 +449,22 @@ class Checker:
                     else: self._bond_check_reads(stmt.expr, live, types, act)
                 elif stmt.kind in ("loop", "iter"):
                     before = set(live)
-                    nested = self._bond_analyze_block(stmt.body, [set(live)], dict(types), act, report=False)
+                    nested_types = dict(types)
+                    if stmt.kind == "iter":
+                        # The ownership pass revisits iteration bodies independently
+                        # of check_block. Preserve the iterator's List<T> element
+                        # type here too, otherwise normal field reads on the binder
+                        # are incorrectly reported as unknown identifiers.
+                        collection_type = self.infer(stmt.expr, types)
+                        item_type = (
+                            collection_type[5:-1]
+                            if collection_type and collection_type.startswith("List<")
+                            else "Unknown"
+                        )
+                        nested_types[stmt.name] = item_type
+                    nested = self._bond_analyze_block(
+                        stmt.body, [set(live)], nested_types, act, report=False
+                    )
                     if any(x != before for x in nested): self.error(f"{act}: bond ownership cannot change inside potentially-zero-iteration flow")
                     self._bond_check_reads(stmt.expr, live, types, act)
                 elif stmt.kind == "match":
