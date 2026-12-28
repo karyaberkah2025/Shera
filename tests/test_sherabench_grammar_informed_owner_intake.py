@@ -26,6 +26,10 @@ class GrammarInformedOwnerIntakeTests(unittest.TestCase):
             self.assertFalse(report["comparison"]["session_level_independence_verified"])
             self.assertEqual(report["provenance"]["missing_fields"]["task_session_id"], 20)
             self.assertEqual(report["provenance"]["missing_fields"]["task_collected_at"], 20)
+            self.assertEqual(
+                report["provenance"]["missing_fields"]["task_prompt_receipt_independently_observed"], 20
+            )
+            self.assertFalse(report["provenance"]["prompt_hashes_independently_observed_in_model_session"])
             self.assertTrue((archive_dir / "archive-index.json").is_file())
 
             for submission in data["submissions"]:

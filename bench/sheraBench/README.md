@@ -229,8 +229,10 @@ writes 20 raw .txt files and an SHA-256 archive index. The canonical per-task
 prompt digests are checked against the generated prompt packet.
 
 The owner message did not contain original model session IDs, per-task
-collection timestamps, model-session exports, or durable external raw-response
-URIs. Those fields remain null. The date received by the repository is not
+collection timestamps, model-session exports, independently observed prompt
+receipts, or durable external raw-response URIs. Those fields remain null.
+Prompt hashes assigned from the checked-in packet do not prove which bytes were
+actually sent; all 20 task-level prompt receipts are counted as missing provenance. The date received by the repository is not
 substituted for the collection date. The resulting report is explicitly
 DIAGNOSTIC_SCORED_PROVENANCE_INCOMPLETE; stage-count deltas against the frozen
 zero-shot set are descriptive only because fresh-session independence cannot

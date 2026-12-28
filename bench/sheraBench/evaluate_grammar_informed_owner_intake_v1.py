@@ -73,6 +73,7 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
         "raw_response_uri": 0,
         "task_session_id": 0,
         "task_collected_at": 0,
+        "task_prompt_receipt_independently_observed": 0,
     }
 
     for submission in submissions:
@@ -119,6 +120,8 @@ def validate_intake(data: dict) -> tuple[list[dict], dict, dict]:
         answer_map = {}
         for answer in answers:
             task_id = answer["id"]
+            # Packet-derived hashes are not proof that these bytes were sent in a model session.
+            provenance_missing["task_prompt_receipt_independently_observed"] += 1
             expected_hash = prompts[task_id]["prompt_sha256"]
             if answer.get("prompt_sha256") != expected_hash:
                 raise ValueError(f"{provider}/{task_id} prompt_sha256 does not match the canonical rendered prompt")

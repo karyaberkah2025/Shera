@@ -2,7 +2,7 @@
 
 ## Current verified state — 28 December 2026
 
-Basis: GitHub Actions [run #126](https://github.com/karyaberkah2025/Shera/actions/runs/52243263684), commit `37f2a38e13ceb4bc6c602468bc36431f50482c01`, completed with **SUCCESS**. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
+Basis: GitHub Actions [run #128](https://github.com/karyaberkah2025/Shera/actions/runs/52245104145), commit `f29db22434e9f7a3a9ee80112bb9aefaa18df0e4`, completed with **SUCCESS**. Benchmark figures below are from that run's `shera-benchmark-report` artifact; model-response figures are from the separate grammar-informed owner-intake artifact. CI SUCCESS is not equivalent to release approval.
 
 | Area | Latest evidence | Status / boundary |
 |---|---|---|

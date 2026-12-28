@@ -41,6 +41,18 @@ def m2_v2_metric(root=ROOT):
         return {**base,"status":"INVALID_EVIDENCE","reason":str(exc)}
 
 
+def m2_g4_status(m2):
+    """Map active M2 evidence states to G4 without conflating absence and invalidity."""
+    status=m2.get("status")
+    if status=="NOT_RUN":
+        return "INCOMPLETE"
+    if status=="INVALID_EVIDENCE":
+        return "FAIL"
+    if status=="MEASURED":
+        return "PASS" if m2.get("gate")=="PASS" else "FAIL"
+    return "FAIL"
+
+
 def run_benchmarks():
     out={"spec_version":"0.1.1","metrics":{},"gate_status":"PASS"}
     # M1: contract mutation score on the shipped weak/strong fixtures.
@@ -59,9 +71,10 @@ def run_benchmarks():
     # M2 is the active v2 protocol. Never read legacy submissions.json here.
     m2=m2_v2_metric()
     out["metrics"]["M2"]=m2
-    if m2.get("status")=="NOT_RUN" or m2.get("status")=="INVALID_EVIDENCE" or m2.get("gate")=="INCOMPLETE":
+    m2_gate=m2_g4_status(m2)
+    if m2_gate=="INCOMPLETE":
         if out["gate_status"]=="PASS": out["gate_status"]="INCOMPLETE"
-    elif m2.get("gate")=="FAIL":
+    elif m2_gate=="FAIL":
         out["gate_status"]="FAIL"
     # M3: edit real Shera source, reparse it, and verify all acts through the real proof cache.
     def fixture_source(changed_indices):
@@ -191,13 +204,20 @@ def run_benchmarks():
     g2_status="PASS" if not g2_blockers else "BLOCKED"
     g2_diag="PASS" if out["metrics"]["M4"]["gate"]=="PASS" else "FAIL"
     g3_diag="PASS" if all(out["metrics"][k]["gate"]=="PASS" for k in ("M1","M3","M5")) else "FAIL"
-    g4="INCOMPLETE" if out["metrics"]["M2"].get("status")!="MEASURED" else ("PASS" if out["metrics"]["M2"].get("gate")=="PASS" else "FAIL")
+    g4=m2_g4_status(out["metrics"]["M2"])
     out["gates"]={
         "G1":{"status":"PASS" if not g1_blockers else "BLOCKED","blockers":g1_blockers},
         "G2":{"status":g2_status,"blockers":g2_blockers,"basis":"DSA positive/negative/unknown and fail-closed semantic fixtures plus M4"},
         "G2_diagnostic":{"status":g2_diag,"basis":"M4 planted-bug corpus; diagnostic evidence for G2"},
         "G3_diagnostic":{"status":g3_diag,"basis":"M1 mutation, M3 source-edit cache, M5 trust inventory; diagnostic evidence for G3"},
-        "G4":{"status":g4,"reason":"active M2 v2 requires five provider families and an evidence-backed same-task-set comparator baseline" if g4=="INCOMPLETE" else None},
+        "G4":{"status":g4,"reason":(
+            "active M2 v2 has no eligible evidence bundle; five provider families, canonical prompt/session provenance, and a same-task-set baseline are required"
+            if out["metrics"]["M2"].get("status")=="NOT_RUN" else
+            out["metrics"]["M2"].get("reason")
+            if out["metrics"]["M2"].get("status")=="INVALID_EVIDENCE" else
+            "measured model aggregate did not exceed its same-task-set baseline"
+            if g4=="FAIL" else None
+        )},
     }
     out["gate_status"]="BLOCKED" if g1_blockers or g2_blockers or g4=="INCOMPLETE" else out["gate_status"]
     out["notes"]=[

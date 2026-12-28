@@ -104,13 +104,26 @@ jobs:
           report = json.loads(Path("bench-results.json").read_text(encoding="utf-8"))
           for metric in ("M1", "M3", "M4", "M5"):
               assert report["metrics"][metric]["gate"] == "PASS", metric
-          assert report["metrics"]["M2"]["status"] == "NOT_RUN"
+          m2 = report["metrics"]["M2"]
+          g4 = report["gates"]["G4"]["status"]
           assert report["gates"]["G1"]["status"] == "PASS"
           assert report["gates"]["G2"]["status"] == "PASS", report["gates"]["G2"]["blockers"]
-          assert report["gates"]["G4"]["status"] == "INCOMPLETE"
-          assert report["gate_status"] == "BLOCKED"
-          print("Measured: M1/M3/M4/M5 PASS on stated fixtures; M2 NOT_RUN.")
-          print("G1/G2 acceptance PASS; release remains BLOCKED because G4/M2 lacks independent LLM and baseline evidence.")
+          if m2["status"] == "NOT_RUN":
+              assert g4 == "INCOMPLETE"
+              assert report["gate_status"] == "BLOCKED"
+              print("M2 NOT_RUN: no eligible official evidence bundle; G4 remains INCOMPLETE.")
+          elif m2["status"] == "INVALID_EVIDENCE":
+              assert g4 == "FAIL"
+              assert report["gate_status"] == "FAIL"
+              print(f"M2 INVALID_EVIDENCE: {m2['reason']}")
+          elif m2["status"] == "MEASURED":
+              expected_g4 = "PASS" if m2["gate"] == "PASS" else "FAIL"
+              assert g4 == expected_g4
+              expected_release = "PASS" if m2["gate"] == "PASS" else "FAIL"
+              assert report["gate_status"] == expected_release
+              print(f"M2 MEASURED: {m2['aggregate_correct']}/{m2['aggregate_total']} ({m2['rate']:.1%}); comparator gate {m2['gate']}.")
+          else:
+              raise AssertionError(f"unknown M2 status: {m2['status']}")
           for blocker in report["gates"]["G1"]["blockers"]:
               print(f"G1 blocker: {blocker}")
           print("CI validation completed; release remains blocked until the listed product gates are closed.")

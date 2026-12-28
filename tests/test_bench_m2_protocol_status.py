@@ -6,10 +6,25 @@ from pathlib import Path
 from unittest.mock import patch
 
 from bench.sheraBench import score_v2
-from src.cli.bench import m2_v2_metric
+from src.cli.bench import m2_g4_status, m2_v2_metric
 
 
 class ActiveM2ProtocolStatusTests(unittest.TestCase):
+    def test_absent_m2_evidence_keeps_g4_incomplete(self):
+        self.assertEqual(m2_g4_status({"status": "NOT_RUN"}), "INCOMPLETE")
+
+    def test_invalid_m2_evidence_fails_g4_instead_of_being_downgraded_to_incomplete(self):
+        self.assertEqual(m2_g4_status({"status": "INVALID_EVIDENCE"}), "FAIL")
+
+    def test_measured_m2_pass_closes_g4(self):
+        self.assertEqual(m2_g4_status({"status": "MEASURED", "gate": "PASS"}), "PASS")
+
+    def test_measured_m2_failure_fails_g4(self):
+        self.assertEqual(m2_g4_status({"status": "MEASURED", "gate": "FAIL"}), "FAIL")
+
+    def test_unknown_m2_state_fails_closed(self):
+        self.assertEqual(m2_g4_status({"status": "UNKNOWN_STATE"}), "FAIL")
+
     def test_legacy_v1_submissions_never_mark_active_m2_as_measured(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
