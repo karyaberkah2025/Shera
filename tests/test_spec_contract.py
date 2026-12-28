@@ -17,7 +17,7 @@ class SpecContractTests(unittest.TestCase):
         self.assertEqual(grammar, match.group(1))
 
     def test_spec_snapshot_contains_all_contract_chapters(self):
-        spec = (ROOT / "spec" / "SHERA-SPEC-v0.1.md").read_text(encoding="utf-8")
+        spec = (ROOT / "spec" / "SHERA-SPEC-v0.1.1.md").read_text(encoding="utf-8")
         for chapter in range(30):
             if chapter == 29:
                 self.assertIn("## 29. LAMPIRAN", spec)
