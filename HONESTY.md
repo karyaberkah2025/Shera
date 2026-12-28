@@ -37,7 +37,7 @@ The single DSA BREACH is DeepSeek V4 M2-002. Runner #126 records the counterexam
 
 ### Current specification limits
 
-The v0.1.1 parser/checker/interpreter now cover closed `shape` variant construction, nullary and payload constructors, exhaustive and nested pattern matching, immutable arm bindings, and write-back of outer assignments from match/iteration scopes. `tests/interp` is now included in CI discovery; Runner #134 ran 180 unit tests, and `examples/shape_match.sx` is parsed, checked, and executed in CI. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
+The v0.1.1 parser/checker/interpreter now cover closed `shape` variant construction, nullary and payload constructors, exhaustive and nested pattern matching, immutable arm bindings, and write-back of outer assignments from match/iteration scopes. The checker rejects unresolved type names and malformed built-in generic arities. `tests/interp` is now included in CI discovery; Runner #134 ran 180 unit tests, and `examples/shape_match.sx` is parsed, checked, and executed in CI. DSA does not model tagged shape values and returns `UNKNOWN` for proof obligations that depend on them.
 
 The v0.1.1 grammar still has no visibility/export declaration, so public/private act status and export-based `touch` enforcement are not implementable as written. The implemented solver is Z3 4.x via C API; CVC5 fallback, the internal verifier, and Tier-3 independent proof-certificate checking are not implemented. The `bond` checker covers the documented move/consume/leak/use-after-move subset; borrowing and complete runtime foreign-resource execution remain outside that subset.
 

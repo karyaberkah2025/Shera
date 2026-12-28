@@ -82,6 +82,19 @@ class Checker:
                 self.error(
                     f"shape variant constructor {variant_name} collides with a seal"
                 )
+        # Validate declarations after every local type namespace has been collected.
+        for form in self.p.forms:
+            for field in form.fields:
+                self._validate_type(field.type,f"form {form.name}.{field.name}")
+        for bond in self.p.bonds:
+            for field in bond.fields:
+                self._validate_type(field.type,f"bond {bond.name}.{field.name}")
+        for shape in self.p.shapes:
+            for variant_name,fields in shape.variants:
+                for field in fields:
+                    self._validate_type(field.type,f"shape {shape.name}.{variant_name}.{field.name}")
+        for seal in self.p.seals:
+            self._validate_type(seal.type,f"seal {seal.name}")
         # Linear resources cannot be hidden inside aggregates or generic
         # containers in v0.1.1: the ownership checker tracks direct bond bindings.
         for declaration in [*self.p.forms,*self.p.bonds]:
@@ -102,6 +115,32 @@ class Checker:
             if inferred and not compatible(inferred,str(s.type)): self.error(f"seal {s.name}: expected {s.type}, got {inferred}")
         for a in self.p.acts: self.check_act(a)
         return CheckResult(self.errors,self.warnings)
+    def _validate_type(self,type_ref,context):
+        """Reject unresolved types and malformed built-in generic arity."""
+        if not isinstance(type_ref,TypeRef):
+            self.error(f"{context}: invalid type reference")
+            return
+        generic_arity={"List":1,"Option":1,"Result":2}
+        if type_ref.name in PRIMITIVES:
+            if type_ref.args:
+                self.error(f"{context}: primitive type {type_ref.name} does not take type arguments")
+        elif type_ref.name in generic_arity:
+            expected=generic_arity[type_ref.name]
+            if len(type_ref.args)!=expected:
+                self.error(
+                    f"{context}: {type_ref.name} expects {expected} type argument(s), got {len(type_ref.args)}"
+                )
+            for index,arg in enumerate(type_ref.args,1):
+                self._validate_type(arg,f"{context} argument {index}")
+        elif type_ref.name in self.forms or type_ref.name in self.bonds or type_ref.name in self.shapes:
+            if type_ref.args:
+                self.error(f"{context}: user-defined type {type_ref.name} is not generic")
+        else:
+            self.error(f"{context}: unknown type {type_ref.name}")
+            for index,arg in enumerate(type_ref.args,1):
+                self._validate_type(arg,f"{context} argument {index}")
+
+    def _type_carries_bond(self,type_ref,seen=None):
     def _type_carries_bond(self,type_ref,seen=None):
         """Return true for a direct or transitively nested linear bond type."""
         seen=set() if seen is None else set(seen)
@@ -127,12 +166,14 @@ class Checker:
 
     def check_act(self,a):
         env={}
+        self._validate_type(a.return_type,f"{a.name} return")
         parameter_names=set()
         if self._type_carries_bond(a.return_type) and str(a.return_type) not in self.bonds:
             self.error(
                 f"{a.name}: return type {a.return_type} cannot hide a bond inside an aggregate or generic container"
             )
         for x in a.params:
+            self._validate_type(x.type,f"{a.name} parameter {x.name}")
             if self._type_carries_bond(x.type) and str(x.type) not in self.bonds:
                 self.error(
                     f"{a.name}: parameter {x.name} cannot hide a bond inside an aggregate or generic container"
@@ -255,6 +296,8 @@ class Checker:
         mutable=set() if mutable is None else set(mutable)
         for s in body:
             if s.kind=="hold":
+                if s.type:
+                    self._validate_type(s.type,f"{act} hold {s.name}")
                 inferred=self.infer(s.expr,local)
                 typ=str(s.type) if s.type else inferred
                 if s.type and inferred and not compatible(inferred,typ): self.error(f"{act}: hold {s.name} expected {typ}, got {inferred}")

@@ -328,4 +328,33 @@ act drop [handles ~ List<Handle>] give Int { give 0 }
 """)
         self.assertTrue(any("cannot hide a bond inside an aggregate" in e for e in check(p).errors))
 
+    def test_unknown_named_types_are_rejected(self):
+        p=parse("""realm types.unknown
+act identity [value ~ Mystery] give Mystery {
+    give value
+}
+""")
+        errors=check(p).errors
+        self.assertTrue(any("unknown type Mystery" in e for e in errors))
+
+    def test_unknown_types_in_aggregate_fields_are_rejected(self):
+        p=parse("""realm types.aggregate_unknown
+form Account { id ~ MissingId }
+act main [] give Int { give 0 }
+""")
+        self.assertTrue(any("unknown type MissingId" in e for e in check(p).errors))
+
+    def test_builtin_generic_type_arity_is_checked(self):
+        p=parse("""realm types.generic_arity
+act bad [value ~ List<Int, Text>] give Int { give 0 }
+""")
+        self.assertTrue(any("List expects 1 type argument(s), got 2" in e for e in check(p).errors))
+
+    def test_builtin_option_and_result_wrappers_accept_their_declared_arity(self):
+        p=parse("""realm types.option_result
+act echo_option [value ~ Option<Int>] give Option<Int> { give value }
+act echo_result [value ~ Result<Int, Text>] give Result<Int, Text> { give value }
+""")
+        self.assertEqual(check(p).errors, [])
+
 if __name__=='__main__': unittest.main()
