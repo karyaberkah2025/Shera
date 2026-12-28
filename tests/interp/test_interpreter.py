@@ -35,7 +35,7 @@ act main [] give Int {
 
 
     def test_shape_matching_distinguishes_nullary_variants_and_binds_payloads(self):
-        source = """realm shape.runtime
+        source = """realm variants.runtime
 shape Outcome { Paid, Rejected[reason ~ Text], Pending[until ~ Int] }
 act classify [outcome ~ Outcome] give Int {
     hold answer = 0
@@ -54,7 +54,7 @@ act make_rejected [] give Outcome { give Rejected["oops"] }
         self.assertEqual(interpreter.call("classify",[{"tag":"Pending","values":[7]}]),7)
 
     def test_match_arm_writes_persist_but_pattern_bindings_do_not_escape(self):
-        source = """realm shape.scope
+        source = """realm variants.scope
 shape Outcome { Rejected[reason ~ Text] }
 act classify [outcome ~ Outcome] give Int {
     hold answer = 0
@@ -67,7 +67,7 @@ act classify [outcome ~ Outcome] give Int {
         self.assertEqual(interpreter.call("classify",[{"tag":"Rejected","values":["abc"]}]),3)
 
     def test_collection_iteration_writes_persist_to_outer_bindings(self):
-        source = """realm flow.iteration
+        source = """realm runtime.iteration
 act total [items ~ List<Int>] give Int {
     hold sum = 0
     flow items |item| {
