@@ -17,8 +17,9 @@ ROOT=Path(__file__).resolve().parents[2]
 def load(path): return parse(Path(path).read_text(encoding="utf-8"))
 
 def m2_v2_metric(root=ROOT):
-    """Report the active M2 v2 gate; legacy v1 submissions never satisfy it."""
-    bundle_path=Path(root)/"evaluation_bundle_v2.json"
+    """Measure the archived owner response set; keep the comparator as a separate result."""
+    root=Path(root)
+    bundle_path=root/"evaluation_bundle_v2.json"
     base={
         "tasks":len(score_sherabench_v2.TASKS),
         "scorer":"bench/sheraBench/score_v2.py",
@@ -27,16 +28,58 @@ def m2_v2_metric(root=ROOT):
         "required_provider_families":sorted(score_sherabench_v2.EXPECTED_PROVIDER_FAMILIES),
         "required_provider_count":score_sherabench_v2.EXPECTED_MODEL_COUNT,
     }
-    if not bundle_path.exists():
+    if bundle_path.exists():
+        try:
+            bundle=json.loads(bundle_path.read_text(encoding="utf-8"))
+            scored=score_sherabench_v2.score_bundle(bundle)
+            return {
+                **base,
+                **scored,
+                "status":"MEASURED",
+                "comparison_status":"COMPLETED",
+            }
+        except (OSError,UnicodeError,json.JSONDecodeError,ValueError,KeyError,TypeError) as exc:
+            return {**base,"status":"INVALID_EVIDENCE","reason":str(exc)}
+
+    intake_path=root/"bench"/"sheraBench"/"owner_grammar_informed_intake_v1.json"
+    if not intake_path.exists():
         return {
             **base,
             "status":"NOT_RUN",
-            "reason":"requires exactly five independent model submissions (one per v2 provider family), canonical rendered-prompt/session provenance, and an evidence-backed baseline on the identical v2 task-set digest",
+            "reason":"no current owner-submitted five-model × four-task response set is archived",
         }
     try:
-        bundle=json.loads(bundle_path.read_text(encoding="utf-8"))
-        scored=score_sherabench_v2.score_bundle(bundle)
-        return {**base,**scored,"status":"MEASURED"}
+        from bench.sheraBench import evaluate_grammar_informed_owner_intake_v1 as owner_m2
+        intake=json.loads(intake_path.read_text(encoding="utf-8"))
+        report,_=owner_m2.build_report(intake)
+        summary=report["grammar_informed"]["summary"]
+        return {
+            **base,
+            "status":"MEASURED",
+            "measurement_source":"owner-submitted grammar-informed five-model × four-task response archive",
+            "aggregate_correct":summary["fully_correct"],
+            "aggregate_total":summary["total"],
+            "rate":summary["rate"],
+            "parse_pass":summary["parse_pass"],
+            "typecheck_pass":summary["typecheck_pass"],
+            "required_contracts_pass":summary["contracts_pass"],
+            "dsa_proven":summary["dsa_proven"],
+            "model_results":[
+                {
+                    "provider":item["provider"],
+                    "model":item["model"],
+                    "model_version":item["model_version"],
+                    "correct":item["correct"],
+                    "total":item["total"],
+                    "rate":item["rate"],
+                }
+                for item in report["grammar_informed"]["models"]
+            ],
+            "comparison_status":"PENDING_BASELINE",
+            "comparison_target":"Dafny-like system on the identical four task definitions and correctness rubric",
+            "comparison_reason":"The 20 owner-submitted Shera programs have been scored; an independently evaluated same-task-set Dafny-like baseline has not yet been archived.",
+            "gate":"PENDING_BASELINE",
+        }
     except (OSError,UnicodeError,json.JSONDecodeError,ValueError,KeyError,TypeError) as exc:
         return {**base,"status":"INVALID_EVIDENCE","reason":str(exc)}
 
@@ -69,7 +112,8 @@ def m2_g4_status(m2):
     if status=="INVALID_EVIDENCE":
         return "FAIL"
     if status=="MEASURED":
-        return "PASS" if m2.get("gate")=="PASS" else "FAIL"
+        # G4 means M2 has been measured. Comparator superiority is a separate result.
+        return "PASS"
     return "FAIL"
 
 
@@ -88,7 +132,9 @@ def run_benchmarks():
     m1score=killed/(killed+gap) if killed+gap else None
     out["metrics"]["M1"]={"status":"MEASURED" if m1score is not None else "NO_DATA","score":m1score,"killed":killed,"survived_spec_gap":gap,"target":0.8,"gate":"PASS" if m1score is not None and m1score>=0.8 else "FAIL","suite":"strong golden contracts; weak pact examples are measured separately in mutation tests"}
     if out["metrics"]["M1"]["gate"]!="PASS": out["gate_status"]="FAIL"
-    # M2 is the active v2 protocol. Never read legacy submissions.json here.
+    # M2 is scored from the active owner-supplied 20-response archive unless
+    # a complete canonical comparative bundle is available. The old zero-shot
+    # source intake is not an active data set and is not used here.
     m2=m2_v2_metric()
     out["metrics"]["M2"]=m2
     m2_gate=m2_g4_status(m2)
@@ -244,11 +290,21 @@ def run_benchmarks():
             if g4=="FAIL" else None
         )},
     }
-    out["gate_status"]="BLOCKED" if g1_blockers or g2_blockers or g4=="INCOMPLETE" else out["gate_status"]
+    comparison_pending=(
+        out["metrics"]["M2"].get("status")=="MEASURED"
+        and out["metrics"]["M2"].get("comparison_status")=="PENDING_BASELINE"
+    )
+    if out["metrics"]["M2"].get("status")=="MEASURED" and out["metrics"]["M2"].get("gate")=="FAIL":
+        out["gate_status"]="FAIL"
+    out["gate_status"]="BLOCKED" if g1_blockers or g2_blockers or g4=="INCOMPLETE" or comparison_pending else out["gate_status"]
+    if comparison_pending:
+        out["gates"]["G4"]["comparison_status"]="PENDING_BASELINE"
+        out["gates"]["G4"]["comparison_reason"]=out["metrics"]["M2"].get("comparison_reason")
     out["notes"]=[
         "G1 is evaluated against the canonical v0.1.1 grammar and executable bond/assignment/bounds fixtures.",
         "G2/G3 metrics remain diagnostic and do not substitute for independent product evidence.",
-        "M2 v2 remains unmeasured without five independent provider-family submissions and a comparable baseline.",
+        "M2 is measured from the archived owner-submitted five-model × four-task response set; the same-task-set Dafny-like comparison remains pending.",
+        "G4 means M2 has been measured; comparator superiority is a separate outcome and release blocker.",
         "M3 reparses controlled 200-act Shera source edits; this is not a production repository workload benchmark."
     ]
     return out
