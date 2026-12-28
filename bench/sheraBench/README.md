@@ -33,7 +33,7 @@ Tier labels are explicit: Tier 1 artifacts are `unverified`; Tier 2 artifacts ar
 
 ## Benchmarks and evidence
 
-M1–M5 definitions and targets are in the canonical specification. Comparative runtime/build performance is a separate benchmark track and does not replace those metrics. The planned language set includes Rust, JavaScript, Python, Go, Rattle, Blood, and relevant additions. Each run must pin workload, versions, optimization settings, hardware, warm-up, repetition count, correctness checks, memory/allocation, binary size, and execution mode. M2 model-response archives must preserve original responses and owner-supplied metadata, including the five-minute collection schedule now restored in the intake. A missing repository field must not be described as information the owner never supplied.
+M1–M5 definitions and targets are in the canonical specification. M2 is currently measured from the archived 20 owner-submitted model responses; the same-task-set Dafny-like comparison remains pending. Comparative runtime/build performance is a separate benchmark track and does not replace those metrics. The planned language set includes Rust, JavaScript, Python, Go, Rattle, Blood, and relevant additions. Each run must pin workload, versions, optimization settings, hardware, warm-up, repetition count, correctness checks, memory/allocation, binary size, and execution mode. M2 model-response archives must preserve original responses and owner-supplied metadata, including the five-minute collection schedule now restored in the intake. A missing repository field must not be described as information the owner never supplied.
 
 ## Build and test
 
