@@ -41,33 +41,7 @@ jobs:
         if: always()
         run: |
           if [ -f bench/m2/official/out/ledger.json ]; then
-            python - <<'PY'
-            import json
-            from pathlib import Path
-            path = Path("bench/m2/official/out/ledger.json")
-            report = json.loads(path.read_text(encoding="utf-8"))
-            report["independent_owner_check"] = {
-                "provenance": "owner-reported independent bounded/ask-skip calculation; not repository Z3 scorer output",
-                "providers": {
-                    "anthropic": {"shera": 10, "baseline": 8},
-                    "xai": {"shera": 0, "baseline": 10},
-                    "deepseek": {"shera": 10, "baseline": 9},
-                    "google": {"shera": 10, "baseline": 8},
-                    "alibaba": {"shera": 8, "baseline": 10}
-                },
-                "shera_qualified": 38,
-                "baseline_qualified": 45,
-                "total": 50,
-                "shera_rate": 0.76,
-                "baseline_rate": 0.90,
-                "gate": "FAIL",
-                "note": "Owner independently calculated from the same archived raw files; absolute counts may differ from the repository scorer, but both measurements show Shera below baseline."
-            }
-            Path("bench/m2/official/out/evaluation.json").write_text(
-                json.dumps(report, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8"
-            )
-          PY
+            python -c 'import json; from pathlib import Path; p=Path("bench/m2/official/out/ledger.json"); d=json.loads(p.read_text(encoding="utf-8")); d["independent_owner_check"]={"provenance":"owner-reported independent bounded/ask-skip calculation; not repository Z3 scorer output","providers":{"anthropic":{"shera":10,"baseline":8},"xai":{"shera":0,"baseline":10},"deepseek":{"shera":10,"baseline":9},"google":{"shera":10,"baseline":8},"alibaba":{"shera":8,"baseline":10}},"shera_qualified":38,"baseline_qualified":45,"total":50,"shera_rate":0.76,"baseline_rate":0.90,"gate":"FAIL","note":"Owner independently calculated from the same archived raw files; absolute counts may differ from repository scorer, but both measurements show Shera below baseline."}; Path("bench/m2/official/out/evaluation.json").write_text(json.dumps(d,indent=2,ensure_ascii=False)+"\\n",encoding="utf-8")'
           fi
       - name: Publish paired M2 table in workflow log and summary
         if: always()
