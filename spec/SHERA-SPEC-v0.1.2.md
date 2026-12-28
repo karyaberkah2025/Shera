@@ -565,7 +565,7 @@ Verifikasi bersifat **modular**: saat memverifikasi act A yang memanggil B, comp
 `UNKNOWN` **tidak boleh** diperlakukan sebagai `PROVEN`.
 
 ### 16.5 Backend solver
-Backend aktual toolchain v0.1.1 adalah Z3 4.x melalui C API. CVC5 fallback dan verifier internal ringan untuk fragmen sederhana masih merupakan rancangan, belum diimplementasikan. Jika Z3 tidak tersedia atau kewajiban berada di luar fragmen yang dienkode, verifier harus fail-closed ke `UNKNOWN`. Tier 3 dan proof certificate yang diperiksa checker independen belum tersedia pada toolchain v0.1.1; keduanya tidak boleh diklaim sebagai kemampuan implementasi saat ini.
+Backend solver aktual adalah Z3 4.x melalui C API. CVC5 fallback dan verifier internal ringan untuk fragmen sederhana masih merupakan rancangan, belum diimplementasikan. Jika Z3 tidak tersedia atau kewajiban berada di luar fragmen yang dienkode, verifier harus fail-closed ke `UNKNOWN`. Tier 3 adalah tier verifikasi highest-effort dengan anggaran solver 30.000 ms: `PROVEN` diterima untuk obligation dalam fragment DSA yang didukung, counterexample menghasilkan `BREACH`, dan timeout/input tidak didukung/hasil tak dapat diputuskan menghasilkan `UNKNOWN` serta menolak build/run/verified artifact. Independent proof-certificate checker bukan prasyarat Tier 3 v0.1/v0.2; hal tersebut merupakan riset masa depan v1.0+. Ini bounded solver verification, bukan klaim kepastian matematis absolut.
 
 ---
 

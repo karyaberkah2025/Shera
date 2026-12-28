@@ -34,6 +34,8 @@ class SpecContractTests(unittest.TestCase):
                 self.assertIn(f"## {chapter}.", spec)
         self.assertIn("M6 — Repair Validation Rate", spec)
         self.assertIn("Tier 1 tidak boleh menampilkan", spec)
+        self.assertIn("Tier 3 adalah tier verifikasi highest-effort", spec)
+        self.assertNotIn("Tier 3 dan proof certificate yang diperiksa checker independen belum tersedia", spec)
 
 
 if __name__ == "__main__":

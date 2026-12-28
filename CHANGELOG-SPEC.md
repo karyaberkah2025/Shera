@@ -170,3 +170,10 @@ Historical audit notes above remain as dated records and are superseded where th
 - Moved the immutable v0.1.1 snapshot to `spec/archive/SHERA-SPEC-v0.1.1.md`; it remains historical evidence and is not a second active contract.
 - Updated the spec-contract test to enforce one active canonical document and the presence of the historical archive.
 - Corrected the README Tier 3 description to match the implemented policy: supported Z3 `PROVEN` is accepted, `BREACH` preserves its counterexample, and timeout/unsupported/undecided outcomes remain `UNKNOWN` and fail closed. This is bounded solver verification, not exhaustive mathematical certification.
+
+
+## 2026-12-29 — correct stale Tier 3 paragraph in v0.1.2
+
+- Reconciled §16.5 with the implemented Tier 3 policy and §30: supported Z3 `PROVEN` is accepted; counterexamples remain `BREACH`; timeout, unsupported, and undecided obligations remain `UNKNOWN` and fail closed.
+- Clarified that independent proof-certificate checking is future v1.0+ research, not a v0.1/v0.2 Tier 3 prerequisite. This is bounded solver verification, not exhaustive mathematical certainty.
+- Added a spec-contract regression assertion to prevent the obsolete statement from returning.
