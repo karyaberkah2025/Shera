@@ -35,7 +35,7 @@ class ActiveM2ProtocolStatusTests(unittest.TestCase):
         self.assertEqual(result["required_tasks"], 10)
         self.assertIn("body-locked", result["protocol"])
         self.assertIn("pact-only", result["protocol"])
-        self.assertIn("four-task full-act", result["reason"])
+        self.assertIn("Qwen ten-task", result["reason"])
 
     def test_legacy_four_task_full_act_bundle_is_rejected_for_official_m2(self):
         with tempfile.TemporaryDirectory() as directory:
