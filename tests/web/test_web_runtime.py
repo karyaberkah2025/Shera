@@ -15,7 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from src.checker.checker import check
+from src.checker.checker import Checker, check
+
 from src.interp.interpreter import Interpreter
 from src.modules.loader import load_linked_project
 from src.runtime.web import TaskStore, create_http_server, make_web_host_registry
@@ -27,6 +28,39 @@ class SheraWebVerticalSliceTests(unittest.TestCase):
         result = check(linked.program)
         self.assertEqual(result.errors, [])
         return linked.program
+
+
+    def test_imported_task_list_type_and_iteration_binding_are_preserved(self):
+        linked = load_linked_project(ROOT / "examples/web_tasks/main.sx", ROOT)
+        checker = Checker(linked.program)
+        checker.check()
+
+        self.assertIn("Task", checker.forms)
+        self.assertIn("all_tasks", checker.acts)
+        self.assertEqual(
+            str(checker.acts["all_tasks"].return_type),
+            "List<Task>",
+        )
+
+        render = next(act for act in linked.program.acts if act.name == "render_page")
+        self.assertEqual(render.body[0].kind, "hold")
+        self.assertEqual(render.body[0].name, "tasks")
+        self.assertEqual(render.body[0].expr.kind, "call")
+        self.assertEqual(render.body[0].expr.children[0].value, "all_tasks")
+        self.assertEqual(render.body[2].kind, "iter")
+        self.assertEqual(render.body[2].name, "task")
+
+        # Re-evaluate the declaration expression after the checker symbol
+        # tables have been populated, then exercise the exact iteration block.
+        list_type = checker.infer(render.body[0].expr, {})
+        self.assertEqual(list_type, "List<Task>")
+        checker.errors.clear()
+        checker.check_block(
+            render.body[2].body,
+            {"tasks": list_type, "page": "Text"},
+            "render_page",
+        )
+        self.assertEqual(checker.errors, [])
 
     def test_web_task_manager_is_shera_source_and_renders_a_page(self):
         with tempfile.TemporaryDirectory() as data_dir:
