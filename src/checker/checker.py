@@ -163,6 +163,30 @@ class Checker:
                 )
         return False
 
+    def _type_name_carries_bond(self,type_name,seen=None):
+        """Inspect inferred type strings so expression results cannot hide a bond."""
+        name=str(type_name or "").strip()
+        if name in self.bonds:
+            return True
+        if name in self.forms or name in self.shapes:
+            return self._type_carries_bond(TypeRef(name),seen)
+        if "<" not in name or not name.endswith(">"):
+            return False
+        inner=name[name.find("<")+1:-1]
+        parts=[]; current=[]; depth=0
+        for char in inner:
+            if char=="<":
+                depth+=1; current.append(char)
+            elif char==">":
+                depth-=1; current.append(char)
+            elif char=="," and depth==0:
+                parts.append("".join(current).strip()); current=[]
+            else:
+                current.append(char)
+        if current:
+            parts.append("".join(current).strip())
+        return any(self._type_name_carries_bond(part,seen) for part in parts)
+
     def check_act(self,a):
         env={}
         self._validate_type(a.return_type,f"{a.name} return")
@@ -398,6 +422,10 @@ class Checker:
                             else:
                                 self.error(f"{act}: bond {stmt.name} must be initialized by an act returning {typ}")
                     else:
+                        if self._type_name_carries_bond(typ):
+                            self.error(
+                                f"{act}: local {stmt.name} cannot hide a bond inside aggregate or generic type {typ}"
+                            )
                         self._bond_check_reads(stmt.expr, live, types, act)
                         types[stmt.name] = typ or "Unknown"
                 elif stmt.kind == "give":
@@ -430,12 +458,22 @@ class Checker:
                     exhaustive = self.match_is_exhaustive(patterns,self.infer(stmt.expr,types))
                     for _, arm in stmt.arms:
                         if isinstance(arm, list): next_paths.extend(self._bond_analyze_block(arm, [set(live)], dict(types), act, report))
-                        elif isinstance(arm, Expr): self._bond_check_reads(arm, live, types, act); next_paths.append(set(live))
+                        elif isinstance(arm, Expr):
+                        arm_type=self.infer(arm,types)
+                        if self._type_name_carries_bond(arm_type):
+                            self.error(f"{act}: match arm discards a bond-bearing value of type {arm_type}")
+                        self._bond_check_reads(arm,live,types,act)
+                        next_paths.append(set(live))
                     if not exhaustive: next_paths.append(set(live))
                 elif stmt.kind in ("expr", "flow_expr") and stmt.expr and stmt.expr.kind == "call":
                     returned = self._bond_consume_call(stmt.expr, live, types, act)
-                    if returned in self.bonds:
-                        self.error(f"{act}: returned bond from {stmt.expr.children[0].value} is discarded")
+                    if self._type_name_carries_bond(returned):
+                        self.error(f"{act}: bond-bearing result from {stmt.expr.children[0].value} is discarded")
+                elif stmt.kind in ("expr","flow_expr") and stmt.expr:
+                    expression_type=self.infer(stmt.expr,types)
+                    if self._type_name_carries_bond(expression_type):
+                        self.error(f"{act}: expression discards a bond-bearing value of type {expression_type}")
+                    self._bond_check_reads(stmt.expr,live,types,act)
                 else:
                     self._bond_check_reads(stmt.expr, live, types, act)
                 if stmt.kind != "match" and not terminated: next_paths.append(live)

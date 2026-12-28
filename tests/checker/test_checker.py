@@ -357,4 +357,39 @@ act echo_result [value ~ Result<Int, Text>] give Result<Int, Text> { give value 
 """)
         self.assertEqual(check(p).errors, [])
 
+    def test_local_list_cannot_hide_a_bond_returned_by_an_act(self):
+        p=parse("""realm bonds.hidden_local
+bond Handle { fd ~ Int }
+act make [] give Handle { give make[] }
+act hide [] give Int {
+    hold items = [make[]]
+    give 0
+}
+""")
+        self.assertTrue(any("cannot hide a bond inside aggregate or generic type List<Handle>" in e for e in check(p).errors))
+
+    def test_discarded_list_expression_cannot_drop_a_bond_returned_by_an_act(self):
+        p=parse("""realm bonds.discarded_list
+bond Handle { fd ~ Int }
+act make [] give Handle { give make[] }
+act hide [] give Int {
+    [make[]]
+    give 0
+}
+""")
+        self.assertTrue(any("expression discards a bond-bearing value" in e for e in check(p).errors))
+
+    def test_match_expression_arm_cannot_discard_a_bond_returned_by_an_act(self):
+        p=parse("""realm bonds.match_arm
+bond Handle { fd ~ Int }
+shape Flag { Enabled }
+act make [] give Handle { give make[] }
+act hide [flag ~ Flag] give Int {
+    flow flag
+        | Enabled -> make[]
+    give 0
+}
+""")
+        self.assertTrue(any("match arm discards a bond-bearing value" in e for e in check(p).errors))
+
 if __name__=='__main__': unittest.main()
