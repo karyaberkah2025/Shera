@@ -222,6 +222,8 @@ def verify_with_auto_tier(program,cache=None):
         aggregate={
             "verdict":verdict,"act":act.name,"realm":program.realm,
             "tier":tier_used,"tier_used":tier_used,"tier_policy":AUTO_TIER_POLICY,
+            "guard_decision":"removed" if verdict=="PROVEN" else "retained",
+            "foreign_dependency": any(item.get("foreign_dependency") for item in obligation_reports),
             "tiers_attempted":tiers_attempted,
             "obligation":first_unproven.get("obligation_expression") if first_unproven else None,
             "counter_example":counter_example,"explanation":explanation,
