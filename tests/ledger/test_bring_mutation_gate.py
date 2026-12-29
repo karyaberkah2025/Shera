@@ -108,6 +108,7 @@ class BringMutationGateTests(unittest.TestCase):
         ])
 
     def test_strict_build_rejects_weak_transitive_module_and_reports_chain(self):
+        self.c_source.write_text(increment_source(strong=False), encoding="utf-8")
         self.dev_build()
         sidecar = json.loads(
             module_ledger_path(self.root, "dep.c").read_text(encoding="utf-8")
