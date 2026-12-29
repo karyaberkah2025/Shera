@@ -1,3 +1,12 @@
+
+## 2026-12-29 — Paket C: fail-closed loop verification
+
+- Added a bounded DSA fragment for one top-level `flow` loop per act. A loop invariant must be the first statement in the loop body as `proof { assert ... }`.
+- The invariant path separately checks initiation from entry preconditions, preservation under the invariant and loop guard, and the postcondition under the invariant plus loop-exit condition.
+- The invariant result is explicitly **partial correctness**; termination is not proved by the invariant checks.
+- The fallback accepts only statically determined literal-counter loops with an `Int` counter and a constant step, and only when the exact trip count is at most eight. Its manifest label is `BOUNDED=N`; this is exact bounded execution, not an unbounded invariant proof.
+- Unsupported or ambiguous control flow remains `UNKNOWN`. The EBNF is unchanged. Dedicated acceptance tests and CI evidence are required before claiming Package C complete.
+
 ## 2026-12-28 — v0.1.2: automatic bug detection and engineering-evidence separation
 
 - Published `spec/SHERA-SPEC-v0.1.2.md` as the canonical specification, superseding v0.1.1 for new design and implementation work. The v0.1.1 document remains immutable historical specification.

@@ -44,7 +44,7 @@ def check_or_exit(program):
     return r
 
 AUTO_TIER_POLICY="auto-v1"
-DSA_SEMANTICS="g3-symbolic-state-records-match-1"
+DSA_SEMANTICS="g4-loop-invariants-bounded-1"
 
 def verify_with_cache(program,tier=2,cache=None,tier_policy="manual-v1"):
     cache=cache if cache is not None else ProofCache()
@@ -190,7 +190,15 @@ def verify_with_auto_tier(program,cache=None):
         first_unproven=next((item for item in obligation_reports if item.get("verdict")!="PROVEN"),None)
         for item in obligation_reports:
             item["guard_decision"]="removed" if verdict=="PROVEN" else "retained"
-        reports.append({
+        proof_modes={item.get("proof_mode") for item in obligation_reports if item.get("proof_mode")}
+        proof_scopes={item.get("proof_scope") for item in obligation_reports if item.get("proof_scope")}
+        aggregate_proofs=[]
+        for item in obligation_reports:
+            for proof in item.get("proof_obligations") or []:
+                entry=dict(proof)
+                entry["vow_obligation_id"]=item.get("obligation_id")
+                aggregate_proofs.append(entry)
+        aggregate={
             "verdict":verdict,"act":act.name,"realm":program.realm,
             "tier":tier_used,"tier_used":tier_used,"tier_policy":AUTO_TIER_POLICY,
             "tiers_attempted":tiers_attempted,
@@ -201,7 +209,12 @@ def verify_with_auto_tier(program,cache=None):
             "timeout_ms":max((item.get("timeout_ms") or 0 for item in obligation_reports),default=0) or None,
             "essence":essence_hash(act,{s.name:s for s in program.seals}),
             "obligations":obligation_reports
-        })
+        }
+        if proof_modes:
+            aggregate["proof_mode"]=next(iter(proof_modes)) if len(proof_modes)==1 else "MIXED"
+            aggregate["proof_scope"]=next(iter(proof_scopes)) if len(proof_scopes)==1 else "mixed"
+            aggregate["proof_obligations"]=aggregate_proofs
+        reports.append(aggregate)
     return reports,total_hits
 
 
@@ -240,7 +253,7 @@ def cmd_build(args):
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
     if not loaded: print("no .sx source files found",file=sys.stderr); return EXIT["syntax"]
     auto_mode=args.tier=="auto"
-    all_reports=[]; tiers={}; reportmap={}; builds=[]; manifest_obligations=[]
+    all_reports=[]; tiers={}; reportmap={}; builds=[]; manifest_obligations=[]; loop_verification=[]
     for path,entry_program in loaded:
         p=entry_program
         linked_realms=[p.realm]
@@ -286,8 +299,20 @@ def cmd_build(args):
             "verified" if all(report["verdict"]=="PROVEN" for report in reports)
             else "verified-partial"
         ) if auto_mode else None
+        file_loop_verification=[]
+        for a,report in zip(p.acts,reports):
+            if report.get("proof_mode"):
+                proof_record={
+                    "file":str(path),"realm":p.realm,"act":a.name,
+                    "mode":report["proof_mode"],"scope":report.get("proof_scope"),
+                    "verdict":report["verdict"],
+                    "proof_obligations":report.get("proof_obligations",[]),
+                }
+                file_loop_verification.append(proof_record)
+                loop_verification.append(proof_record)
         build_item={"file":str(path),"realm":p.realm,"linked_realms":linked_realms,
-                    "acts":lowered,"reports":reports}
+                    "acts":lowered,"reports":reports,
+                    "loop_verification":file_loop_verification}
         if auto_mode:
             build_item["tier_policy"]=AUTO_TIER_POLICY
             build_item["binary_label"]=file_label
@@ -316,11 +341,13 @@ def cmd_build(args):
     }
     if auto_mode:
         manifest["verification_obligations"]=manifest_obligations
+    manifest["loop_verification"]=loop_verification
     (out/"manifest.json").write_text(json.dumps(manifest,indent=2,ensure_ascii=False))
     print(json.dumps({
         "status":"BUILT","tier":args.tier,"tier_policy":manifest["tier_policy"],
         "binary_label":label,"files":len(loaded),"acts":len(all_reports),
-        "obligations":len(manifest_obligations) if auto_mode else None
+        "obligations":len(manifest_obligations) if auto_mode else None,
+        "loop_verifications":len(loop_verification)
     },indent=2))
     return 0
 

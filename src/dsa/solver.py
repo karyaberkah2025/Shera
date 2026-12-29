@@ -19,12 +19,17 @@ class VerificationReport:
     elapsed_ms: int = 0
     timeout_ms: int | None = None
     counter_examples: list[dict] | None = None
+    proof_mode: str | None = None
+    proof_scope: str | None = None
+    proof_obligations: list[dict] | None = None
     def to_dict(self):
         return {"verdict":self.verdict,"act":self.act,"realm":self.realm,"tier":self.tier,
                 "obligation":self.obligation,"counter_example":self.counter_example,
                 "counter_examples":self.counter_examples,
                 "explanation":self.explanation,"suggestion":self.suggestion,
-                "essence":self.essence,"solver":self.solver,"elapsed_ms":self.elapsed_ms,"timeout_ms":self.timeout_ms}
+                "essence":self.essence,"solver":self.solver,"elapsed_ms":self.elapsed_ms,"timeout_ms":self.timeout_ms,
+                "proof_mode":self.proof_mode,"proof_scope":self.proof_scope,
+                "proof_obligations":self.proof_obligations}
 
 class SolverUnavailable(RuntimeError): pass
 class UnsupportedFragment(RuntimeError): pass
@@ -534,6 +539,340 @@ class SMTEncoder:
             f"statement {stmt.kind} is outside the bounded DSA match fragment"
         )
 
+
+    @staticmethod
+    def _expr_names(expr):
+        return {
+            node.value for node in SMTEncoder._walk_expr(expr)
+            if node.kind in ("ident","old") and isinstance(node.value,str)
+        }
+
+    def _check_loop_goal(self,assumptions,expression,types,terms,old,variables):
+        goal=self.translate(expression,types,"Bool",terms,old)
+        solver=self.backend.mk_solver(self.ctx)
+        self.backend.solver_inc(self.ctx,solver)
+        try:
+            self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
+            return self.backend.check(
+                self.ctx,solver,assumptions,self.backend.mk_not(self.ctx,goal),variables
+            )
+        finally:
+            self.backend.solver_dec(self.ctx,solver)
+
+    @staticmethod
+    def _loop_guard_parts(expression,counter):
+        if expression is None or expression.kind!="binary" or expression.value not in ("<","<=",">",">="):
+            return None
+        left,right=expression.children
+        if left.kind=="ident" and left.value==counter and right.kind=="number":
+            return expression.value,right.value
+        if right.kind=="ident" and right.value==counter and left.kind=="number":
+            invert={"<":">", "<=":">=", ">":"<", ">=":"<="}
+            return invert[expression.value],left.value
+        return None
+
+    @staticmethod
+    def _loop_step(stmt,counter):
+        if stmt.kind!="assign" or stmt.name!=counter or stmt.expr is None:
+            return None
+        expr=stmt.expr
+        if expr.kind!="binary" or expr.value not in ("+","-"):
+            return None
+        left,right=expr.children
+        if expr.value=="+":
+            if left.kind=="ident" and left.value==counter and right.kind=="number":
+                return right.value
+            if right.kind=="ident" and right.value==counter and left.kind=="number":
+                return left.value
+        elif left.kind=="ident" and left.value==counter and right.kind=="number":
+            return -right.value
+        return None
+
+    def _static_loop_trip_count(self,loop,prefix,state):
+        candidates=[]
+        for node in self._walk_expr(loop.expr):
+            if node.kind=="ident":
+                parts=self._loop_guard_parts(loop.expr,node.value)
+                if parts is not None:
+                    candidates.append((node.value,parts))
+        if len(candidates)!=1:
+            return None
+        counter,(op,bound)=candidates[0]
+        if state["types"].get(counter)!="Int":
+            return None
+        initializers=[
+            stmt for stmt in prefix
+            if stmt.kind=="hold" and stmt.name==counter
+        ]
+        if len(initializers)!=1 or initializers[0].expr is None or initializers[0].expr.kind!="number":
+            return None
+        initializer=initializers[0]
+        if any(stmt.kind=="assign" and stmt.name==counter for stmt in prefix):
+            return None
+        updates=[
+            stmt for stmt in loop.body
+            if stmt.kind=="assign" and stmt.name==counter
+        ]
+        if len(updates)!=1:
+            return None
+        step=self._loop_step(updates[0],counter)
+        if step is None:
+            return None
+        if any(stmt.kind not in ("hold","assign","expr") for stmt in loop.body):
+            return None
+        current=initializer.expr.value
+        def condition(value):
+            return {
+                "<":value<bound, "<=":value<=bound,
+                ">":value>bound, ">=":value>=bound,
+            }[op]
+        count=0
+        while condition(current):
+            if count==8:
+                return None
+            count+=1
+            current+=step
+        return counter,count
+
+    def _verify_loop_fragment(
+        self,loop,prefix,suffix,state,asks,typed_inputs,division_sites,
+        realm,tier,essence
+    ):
+        for expr in list(asks)+[loop.expr]+list(self.act.vows):
+            if self._contains_division(expr):
+                raise UnsupportedFragment(
+                    "division/modulo in loop verification is outside the supported loop fragment"
+                )
+        for stmt in prefix+suffix+loop.body:
+            if stmt.expr is not None and self._contains_division(stmt.expr):
+                raise UnsupportedFragment(
+                    "division/modulo in loop verification is outside the supported loop fragment"
+                )
+
+        for stmt in prefix:
+            if stmt.kind in ("loop","iter","match","flow_expr","proof"):
+                raise UnsupportedFragment(
+                    "control flow adjacent to a verified loop is outside the supported loop fragment"
+                )
+            self._execute_linear_stmt(stmt,state,division_sites)
+            if state["body_value"] is not None:
+                raise UnsupportedFragment("give before the loop is outside the supported loop fragment")
+
+        outer_names=set(state["types"])
+        invariant_stmt=loop.body[0] if loop.body and loop.body[0].kind=="proof" else None
+        if invariant_stmt is not None:
+            invariants=[item.expr for item in invariant_stmt.body if item.kind=="assert"]
+            if not invariants or len(invariants)!=len(invariant_stmt.body):
+                raise UnsupportedFragment("loop invariant proof block must contain at least one assert")
+            if any(self._contains_division(expr) for expr in invariants):
+                raise UnsupportedFragment(
+                    "division/modulo in loop invariants is outside the supported loop fragment"
+                )
+            if any(stmt.kind=="proof" for stmt in loop.body[1:]):
+                raise UnsupportedFragment("only the first loop-body proof block is treated as the invariant")
+            body_stmts=loop.body[1:]
+            if any(stmt.kind not in ("hold","assign","expr") for stmt in body_stmts):
+                raise UnsupportedFragment(
+                    "loop invariant fragment supports only straight-line hold/assign/expr statements"
+                )
+            changed={
+                stmt.name for stmt in body_stmts
+                if stmt.kind=="assign" and stmt.name in outer_names
+            }
+            for name in changed:
+                if name not in state["mutable"]:
+                    raise UnsupportedFragment(
+                        f"loop writes non-mutable outer binding {name}"
+                    )
+            stable_asks=[
+                ask for ask in asks
+                if not (self._expr_names(ask) & changed)
+            ]
+
+            proof_obligations=[]
+            for invariant in invariants:
+                verdict,counterexample,version=self._check_loop_goal(
+                    asks+state["branch_constraints"],invariant,
+                    state["types"],state["terms"],state["old"],typed_inputs
+                )
+                proof_obligations.append({
+                    "phase":"initiation","expression":str_expr(invariant),
+                    "verdict":verdict,"counter_example":counterexample or None,
+                })
+                if verdict!="PROVEN":
+                    report=VerificationReport(
+                        verdict,self.act.name,realm,tier,
+                        obligation="loop invariant initiation",
+                        counter_example=counterexample or None,
+                        explanation=(
+                            "loop invariant initiation failed; the invariant is not established "
+                            "from the act preconditions and state at loop entry"
+                            if verdict=="BREACH" else
+                            "loop invariant initiation is UNKNOWN; fail-closed"
+                        ),
+                        suggestion="perbaiki invariant agar terbukti sebelum iterasi pertama",
+                        essence=essence,solver=version,
+                    )
+                    report.proof_mode="INVARIANT"
+                    report.proof_scope="partial-correctness"
+                    report.proof_obligations=proof_obligations
+                    return None,None,report
+
+            head_state={
+                "types":dict(state["types"]),"terms":dict(state["terms"]),
+                "mutable":set(state["mutable"]),"old":dict(state["old"]),
+                "branch_constraints":list(state["branch_constraints"]),
+                "case":None,"path_unknown":False,"body_value":None,
+            }
+            head_symbols=[]
+            for name in sorted(changed):
+                typ=head_state["types"][name]
+                value=self.symbolic_value(f"loop_head.{name}",typ,strict=True)
+                head_state["terms"][name]=value
+                head_symbols.extend(self.typed_symbols(f"loop_head.{name}",value))
+
+            head_invariants=[
+                self.translate(expr,head_state["types"],"Bool",head_state["terms"],head_state["old"])
+                for expr in invariants
+            ]
+            condition=self.translate(
+                loop.expr,head_state["types"],"Bool",head_state["terms"],head_state["old"]
+            )
+            stable_head_asks=[
+                self.translate(ask,head_state["types"],"Bool",head_state["terms"],head_state["old"])
+                for ask in stable_asks
+            ]
+            preservation_assumptions=(
+                stable_head_asks+head_state["branch_constraints"]+head_invariants+[condition]
+            )
+            body_state={
+                "types":dict(head_state["types"]),"terms":dict(head_state["terms"]),
+                "mutable":set(head_state["mutable"]),"old":dict(head_state["old"]),
+                "branch_constraints":list(head_state["branch_constraints"]),
+                "case":None,"path_unknown":False,"body_value":None,
+            }
+            for stmt in body_stmts:
+                self._execute_linear_stmt(stmt,body_state,division_sites)
+                if body_state["body_value"] is not None:
+                    raise UnsupportedFragment("give inside an invariant-verified loop is unsupported")
+
+            body_state["types"]={key:value for key,value in body_state["types"].items() if key in outer_names}
+            body_state["terms"]={key:value for key,value in body_state["terms"].items() if key in outer_names}
+            body_state["mutable"]={key for key in body_state["mutable"] if key in outer_names}
+            for invariant in invariants:
+                verdict,counterexample,version=self._check_loop_goal(
+                    preservation_assumptions,invariant,
+                    body_state["types"],body_state["terms"],body_state["old"],
+                    typed_inputs+head_symbols
+                )
+                proof_obligations.append({
+                    "phase":"preservation","expression":str_expr(invariant),
+                    "verdict":verdict,"counter_example":counterexample or None,
+                })
+                if verdict!="PROVEN":
+                    report=VerificationReport(
+                        verdict,self.act.name,realm,tier,
+                        obligation="loop invariant preservation",
+                        counter_example=counterexample or None,
+                        explanation=(
+                            "loop invariant preservation failed; one loop iteration can leave "
+                            "the asserted invariant"
+                            if verdict=="BREACH" else
+                            "loop invariant preservation is UNKNOWN; fail-closed"
+                        ),
+                        suggestion="perbaiki invariant atau body agar invariant terjaga pada setiap iterasi",
+                        essence=essence,solver=version,
+                    )
+                    report.proof_mode="INVARIANT"
+                    report.proof_scope="partial-correctness"
+                    report.proof_obligations=proof_obligations
+                    return None,None,report
+
+            exit_state={
+                "types":dict(state["types"]),"terms":dict(state["terms"]),
+                "mutable":set(state["mutable"]),"old":dict(state["old"]),
+                "branch_constraints":list(state["branch_constraints"]),
+                "case":None,"path_unknown":False,"body_value":None,
+                "loop_exit_invariant":True,
+            }
+            exit_symbols=[]
+            for name in sorted(changed):
+                typ=exit_state["types"][name]
+                value=self.symbolic_value(f"loop_exit.{name}",typ,strict=True)
+                exit_state["terms"][name]=value
+                exit_symbols.extend(self.typed_symbols(f"loop_exit.{name}",value))
+            exit_invariants=[
+                self.translate(expr,exit_state["types"],"Bool",exit_state["terms"],exit_state["old"])
+                for expr in invariants
+            ]
+            exit_condition=self.translate(
+                loop.expr,exit_state["types"],"Bool",exit_state["terms"],exit_state["old"]
+            )
+            stable_exit_asks=[
+                self.translate(ask,exit_state["types"],"Bool",exit_state["terms"],exit_state["old"])
+                for ask in stable_asks
+            ]
+            exit_state["branch_constraints"].extend(
+                stable_exit_asks+exit_invariants+[self.backend.mk_not(self.ctx,exit_condition)]
+            )
+            typed_inputs.extend(exit_symbols)
+            metadata={
+                "proof_mode":"INVARIANT",
+                "proof_scope":"partial-correctness",
+                "proof_obligations":proof_obligations,
+            }
+        else:
+            static_bound=self._static_loop_trip_count(loop,prefix,state)
+            if static_bound is None:
+                raise UnsupportedFragment(
+                    "control flow fragment (loop/iter/match): loop requires a first-statement "
+                    "invariant proof block or a statically determined trip count of at most 8"
+                )
+            counter,count=static_bound
+            if any(stmt.kind not in ("hold","assign","expr") for stmt in loop.body):
+                raise UnsupportedFragment(
+                    "bounded loop unrolling supports only straight-line hold/assign/expr statements"
+                )
+            if any(stmt.kind=="assign" and stmt.name not in state["mutable"] for stmt in loop.body):
+                raise UnsupportedFragment("bounded loop writes outside its mutable symbolic state")
+            outer_names=set(state["types"])
+            for _ in range(count):
+                iteration_state={
+                    "types":dict(state["types"]),"terms":dict(state["terms"]),
+                    "mutable":set(state["mutable"]),"old":dict(state["old"]),
+                    "branch_constraints":list(state["branch_constraints"]),
+                    "case":None,"path_unknown":False,"body_value":None,
+                }
+                for stmt in loop.body:
+                    self._execute_linear_stmt(stmt,iteration_state,division_sites)
+                    if iteration_state["body_value"] is not None:
+                        raise UnsupportedFragment("give inside bounded loop unrolling is unsupported")
+                state["types"]={key:value for key,value in iteration_state["types"].items() if key in outer_names}
+                state["terms"]={key:value for key,value in iteration_state["terms"].items() if key in outer_names}
+                state["mutable"]={key for key in iteration_state["mutable"] if key in outer_names}
+            metadata={
+                "proof_mode":f"BOUNDED={count}",
+                "proof_scope":"bounded-execution",
+                "proof_obligations":[{
+                    "phase":"bounded_execution","verdict":"PROVEN",
+                    "iterations":count,
+                    "claim":f"exact static execution unrolled for {count} iteration(s); not an unbounded proof",
+                }],
+            }
+            exit_state=state
+
+        target_state=exit_state
+        for stmt in suffix:
+            if stmt.kind in ("loop","iter","match","flow_expr","proof"):
+                raise UnsupportedFragment(
+                    "control flow after a verified loop is outside the supported loop fragment"
+                )
+            self._execute_linear_stmt(stmt,target_state,division_sites)
+            if target_state["body_value"] is not None:
+                break
+        target_state["loop_exit_invariant"]=(metadata["proof_scope"]=="partial-correctness")
+        return target_state,metadata,None
+
     def verify(self,realm,tier,essence=None):
         # Symbolic execution is path-sensitive for one top-level match over a
         # closed shape. Loops, nested matches and other control flow fail closed.
@@ -574,8 +913,22 @@ class SMTEncoder:
             "path_unknown":False,
             "body_value":None,
         }]
+        loop_meta=None
+        loop_positions=[index for index,stmt in enumerate(self.act.body) if stmt.kind=="loop"]
+        if loop_positions:
+            if len(loop_positions)!=1:
+                raise UnsupportedFragment("multiple loops are outside the supported DSA loop fragment")
+            loop_index=loop_positions[0]
+            loop_state,loop_meta,loop_report=self._verify_loop_fragment(
+                self.act.body[loop_index],self.act.body[:loop_index],
+                self.act.body[loop_index+1:],paths[0],self.act.asks,
+                typed_inputs,division_sites,realm,tier,essence
+            )
+            if loop_report is not None:
+                return loop_report
+            paths=[loop_state]
         match_count=0
-        for stmt in self.act.body:
+        for stmt in ([] if loop_positions else self.act.body):
             if stmt.kind=="match":
                 match_count+=1
                 if match_count>1:
@@ -759,23 +1112,48 @@ class SMTEncoder:
                 raise UnsupportedFragment(f"unsupported opaque field in returned record at {path}")
             return [self.backend.mk_eq(self.ctx,left,right)]
 
+        def decorate_loop_report(report):
+            if loop_meta is not None:
+                report.proof_mode=loop_meta["proof_mode"]
+                report.proof_scope=loop_meta["proof_scope"]
+                report.proof_obligations=(
+                    list(loop_meta["proof_obligations"])
+                    +list(loop_meta.get("postcondition_obligations",[]))
+                )
+                if report.verdict=="PROVEN" and loop_meta["proof_scope"]=="partial-correctness":
+                    report.explanation=(
+                        "loop invariant initiation, preservation, and postcondition are PROVEN; "
+                        "termination is not proven (partial correctness)"
+                    )
+                elif report.verdict=="PROVEN" and loop_meta["proof_scope"]=="bounded-execution":
+                    report.explanation=(
+                        f"postcondition PROVEN after exact static loop unrolling {loop_meta['proof_mode']}; "
+                        "this is not an unbounded proof"
+                    )
+            return report
+
         if not self.act.vows:
-            return VerificationReport(
+            return decorate_loop_report(VerificationReport(
                 "UNKNOWN",self.act.name,realm,tier,
                 explanation="act has no vow",essence=essence,
                 solver=self.backend.version().decode()
-            )
+            ))
 
         counter_examples=[]
         unknown_cases=[]
         all_versions=set()
+        if loop_meta is not None:
+            loop_meta["postcondition_obligations"]=[]
         for state in paths:
             final_types=dict(state["types"])
             final_types["result"]=str(self.act.return_type)
             final_terms=dict(state["terms"])
             final_terms["result"]=result
             equality_terms=record_equalities(result,state["body_value"])
-            path_assumptions=assumptions+state["branch_constraints"]+equality_terms
+            path_assumptions=(
+                ([] if state.get("loop_exit_invariant") else assumptions)
+                +state["branch_constraints"]+equality_terms
+            )
             if state["path_unknown"]:
                 unknown_cases.append(state["case"])
             for vow in self.act.vows:
@@ -793,6 +1171,11 @@ class SMTEncoder:
                 finally:
                     self.backend.solver_dec(self.ctx,solver)
                 all_versions.add(version)
+                if loop_meta is not None:
+                    loop_meta["postcondition_obligations"].append({
+                        "phase":"postcondition","expression":str_expr(vow),
+                        "verdict":verdict,"counter_example":cx or None,
+                    })
                 if verdict=="BREACH":
                     counter_examples.append(self._case_counterexample(cx,state["case"]))
                 elif verdict=="UNKNOWN":
@@ -808,7 +1191,7 @@ class SMTEncoder:
             explanation="counter-example melanggar vow"
             if variant_labels:
                 explanation += " pada varian " + ", ".join(variant_labels)
-            return VerificationReport(
+            return decorate_loop_report(VerificationReport(
                 "BREACH",self.act.name,realm,tier,
                 obligation="one or more execution paths violate a vow",
                 counter_example=first,
@@ -816,28 +1199,28 @@ class SMTEncoder:
                 suggestion="periksa kontrak dan jalur hasil yang disebut",
                 essence=essence,solver=",".join(sorted(all_versions)),
                 counter_examples=counter_examples
-            )
+            ))
         if unknown_cases:
             labels=[
                 f"{item.get('shape')}.{item.get('variant')}" if item else "unknown path"
                 for item in unknown_cases
             ]
-            return VerificationReport(
+            return decorate_loop_report(VerificationReport(
                 "UNKNOWN",self.act.name,realm,tier,
                 explanation=(
                     "satu atau lebih jalur match belum dapat dibuktikan: "
                     + ", ".join(labels)
                 ),
                 essence=essence,solver=",".join(sorted(all_versions))
-            )
-        return VerificationReport(
+            ))
+        return decorate_loop_report(VerificationReport(
             "PROVEN",self.act.name,realm,tier,
             explanation=(
                 f"semua vow terbukti pada {len(paths)} jalur match "
                 "dengan case-split per varian"
             ),
             essence=essence,solver=self.backend.version().decode()
-        )
+        ))
     def close(self):
         if self.ctx:
             try: self.backend.del_ctx(self.ctx)

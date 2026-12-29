@@ -884,3 +884,7 @@ The root-level `finance/types.sx`, `finance/ledger.sx`, and `finance/main.sx` fi
 The underlying language capabilities remain covered by domain-neutral regression tests: `tests/test_dsa_symbolic_state.py` covers symbolic state and assignment; `tests/dsa/test_dsa_records.py` covers field-wise record verification and a counterexample; and `tests/modules/test_loader.py` covers imported realms, imported form declarations, CLI verification, and interpreter execution. These tests run through the unified unit-test acceptance path.
 
 The finance-specific source files and their dedicated CI acceptance step have therefore been retired. The active specification does not define a finance product, and Packages B, C, and D must not depend on these files or on Runner #319. Runner #319 remains recorded here solely as historical engineering evidence.
+
+## 2026-12-29 — Paket C loop-verification implementation boundary
+
+The loop-verification implementation is scoped to one top-level `flow` loop per act. Invariant verification checks initiation, preservation, and postcondition; it establishes partial correctness only and does not establish termination. A separate exact-unrolling fallback is restricted to a literal static counter, constant step, mathematical `Int`, and no more than eight iterations; its build-manifest mode must be `BOUNDED=N`. All unsupported fragments must remain UNKNOWN. This section is an implementation boundary, not a completion claim; acceptance and Runner evidence are to be recorded only after they are observed.
