@@ -134,8 +134,8 @@ class B3WasmScalarAcceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             private_key = Ed25519PrivateKey.generate()
-            private_path = root / "signing.pem"
-            public_path = root / "trust.pem"
+            private_path = key_root / "signing.pem"
+            public_path = key_root / "trust.pem"
             private_path.write_bytes(private_key.private_bytes(
                 serialization.Encoding.PEM,
                 serialization.PrivateFormat.PKCS8,
@@ -330,8 +330,9 @@ class B3WasmScalarAcceptance(unittest.TestCase):
     def test_exec_wasm_authenticates_open_fd_bytes_and_records_vow_failure(self):
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as key_directory:
             root = Path(directory)
+            key_root = Path(key_directory)
             source = root / "host_add.sx"
             source.write_text(chr(10).join([
                 "realm b3.host",
