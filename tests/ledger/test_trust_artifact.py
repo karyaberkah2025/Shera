@@ -122,7 +122,7 @@ class TrustArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "main.sx"
-            source.write_text("realm demo\nact main [] give Int { give 7 }\n", encoding="utf-8")
+            source.write_text("realm demo\n\nact main [] give Int\n    pact\n        vow result == 7\n{\n    give 7\n}\n", encoding="utf-8")
             (root / "strict.policy").write_text(json.dumps(POLICY), encoding="utf-8")
             previous = Path.cwd()
             try:
@@ -138,7 +138,7 @@ class TrustArtifactTests(unittest.TestCase):
                 ledger_doc = json.loads(ledger_before)
                 self.assertEqual(ledger_doc["audit_chain"]["source_files_hash"], artifact_doc["source_files_hash"])
                 self.assertEqual(ledger_doc["audit_chain"]["artifact_hash"], artifact_doc["binding"]["artifact_sha256"])
-                source.write_text(source.read_text(encoding="utf-8") + "# source changed after build\n", encoding="utf-8")
+                source.write_text(source.read_text(encoding="utf-8") + "\n-- source changed after build\n", encoding="utf-8")
                 self.assertEqual((root / ".shera" / "build" / "artifact.json").read_bytes(), artifact_before)
                 self.assertEqual((root / ".shera" / "ledger.json").read_bytes(), ledger_before)
                 stdout = io.StringIO()
