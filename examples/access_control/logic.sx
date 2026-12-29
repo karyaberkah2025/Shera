@@ -1,0 +1,17 @@
+realm examples.access_control.logic
+bring examples.access_control.types.{Role}
+
+act authorize_admin [role ~ Role] give Bool
+    pact
+        vow result == true
+{
+    hold allowed = false
+    flow role
+        | User -> {
+            allowed = false
+        }
+        | Admin -> {
+            allowed = true
+        }
+    give allowed
+}

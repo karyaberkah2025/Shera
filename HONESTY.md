@@ -924,3 +924,22 @@ The three-module example under `examples/real_world_demo/` exercises the existin
 The current standard-library files are deliberately not advertised as generic verified wrappers. `stdlib/option.sx` declares concrete `MaybeInt`; `stdlib/result.sx` declares concrete `Outcome`. The interpreter recognizes generic `Option<T>` and `Result<T,E>` syntax but rejects execution with `RuntimeGuardError` until runtime representations exist. Shape matching and runtime validation are implemented, but arbitrary shape-valued DSA obligations are not generally proven; unsupported cases remain `UNKNOWN`. No `unwrap` helper is shipped. See `stdlib/README.md` and `IMPLEMENTATION.md`.
 
 `docs/TUTORIAL.md` documents the tested install/run/verify path and distinguishes PROVEN, BREACH, and UNKNOWN. This usability work does not change EBNF, DSA solver semantics, or the closed A-D architecture packages.
+
+
+## Verified Core usability phase — engineering correction, 29 December 2026
+
+The prior current-state prose above contains stale statements that have been superseded by later code. The following is the current boundary for this phase and takes precedence over older descriptions:
+
+- The module loader exists at `src/modules/loader.py`, is integrated into CLI `check`, `verify`, and `run`, and resolves transitive `bring` dependencies. It is not accurate to say module loading is unimplemented.
+- DSA supports a bounded path-sensitive proof for one top-level match over a closed shape. This is not general shape/collection verification; nested/multiple matches and unsupported payloads still fail closed.
+- DSA does not currently encode general `List<T>`, `List.len`, or symbolic list indexing. The interpreter has runtime list length/index behavior, but that does not establish a static no-out-of-bounds proof. No `safe_get` claim is made in v0.2.
+- Generic `Option<T>` and `Result<T,E>` still have no runtime representation and are not advertised as executable generic standard-library types.
+- The three-file discount demo is a module-loader/runtime dogfood example. Its CLI verification includes imported acts; it is not valid to describe the entry verification result as an empty report.
+- `stdlib/safe_primitives.sx` contains scalar integer division examples only. Their Tier 2 status is determined by the dedicated CI acceptance tests; do not infer PASS before the matching Runner completes.
+- `examples/access_control/` is an adversarial shape-match demo. The intentionally false universal authorization vow must BREACH on `Role.User`; that negative result is the expected test, not a failure of the policy implementation.
+
+### Runner #344 — RED, preserved
+
+Runner #344 tested commit `9e44b32602d1ec767e19c0c08e63a12965763d4d` and failed in `tests.modules.test_real_world_demo.RealWorldModuleDemoTests.test_entry_module_has_no_vacuous_proof_claim`. The test expected the entry module's verification output to be empty, but the real loader correctly linked the imported `discounted_total` act and the verifier returned a `PROVEN` report. The test expectation and accompanying README claim were wrong; the implementation's imported-act verification behavior was not the cause. The run executed 330 tests and reported one failure. This RED is retained; the corrected test now asserts that the imported act is present and PROVEN.
+
+The following constraints remain: no EBNF, solver, or A–D architecture changes are part of this usability phase. A feature outside the current DSA fragment must be documented as a limitation, not approximated as a proof.

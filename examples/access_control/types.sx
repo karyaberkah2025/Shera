@@ -1,0 +1,6 @@
+realm examples.access_control.types
+
+shape Role {
+    User,
+    Admin,
+}

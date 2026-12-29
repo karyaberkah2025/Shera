@@ -67,7 +67,7 @@ jobs:
       - name: Parse and type-check examples
         run: |
           set -euo pipefail
-          for file in examples/*.sx; do
+          for file in examples/*.sx examples/access_control/*.sx; do
             shera parse "$file" >/dev/null
             shera check "$file" >/dev/null
           done
@@ -152,11 +152,21 @@ jobs:
           path: custom-m2-pact-only-diagnostic.json
           if-no-files-found: warn
 
-      - name: Verified Core three-module dogfooding and Tier 2 contracts
+      - name: Verified Core usability acceptance
         run: |
           set -euo pipefail
-          python -m unittest tests.modules.test_real_world_demo tests.stdlib.test_readiness -v
+          python -m unittest tests.modules.test_real_world_demo tests.modules.test_access_control tests.stdlib.test_readiness tests.stdlib.test_safe_primitives -v
           shera check examples/real_world_demo/main.sx
           shera verify --tier=2 examples/real_world_demo/types.sx
           shera verify --tier=2 examples/real_world_demo/logic.sx
+          shera verify --tier=2 examples/real_world_demo/main.sx
           shera run --tier=1 examples/real_world_demo/main.sx --act discounted_total --args '[10000,15]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == 8500, d; assert d["linked_realms"] == ["examples.real_world_demo.types","examples.real_world_demo.logic","examples.real_world_demo.main"], d'
+          shera verify --tier=2 stdlib/safe_primitives.sx
+          shera check examples/access_control/main.sx
+          set +e
+          shera verify --tier=2 examples/access_control/logic.sx > /tmp/access-control-verification.json
+          status=$?
+          set -e
+          test "$status" -eq 4
+          python -c 'import json; from pathlib import Path; d=json.loads(Path("/tmp/access-control-verification.json").read_text()); assert d[0]["verdict"] == "BREACH", d; assert d[0]["counter_example"]["variant"] == "User", d'
+          shera run examples/access_control/main.sx | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] is False, d; assert d["linked_realms"] == ["examples.access_control.types","examples.access_control.logic","examples.access_control.main"], d'

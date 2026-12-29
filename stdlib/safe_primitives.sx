@@ -1,0 +1,18 @@
+realm std.safe_primitives
+
+act safe_div [a ~ Int, b ~ Int] give Int
+    pact
+        ask b != 0
+        vow result == a / b
+{
+    give a / b
+}
+
+act safe_div_exact [a ~ Int, b ~ Int] give Int
+    pact
+        ask b != 0
+        ask a % b == 0
+        vow result * b == a
+{
+    give a / b
+}

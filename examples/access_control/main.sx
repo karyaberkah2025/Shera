@@ -1,0 +1,6 @@
+realm examples.access_control.main
+bring examples.access_control.logic.{authorize_admin}
+
+act main [] give Bool {
+    give authorize_admin[User]
+}

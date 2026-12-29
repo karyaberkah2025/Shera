@@ -2,11 +2,8 @@ import contextlib
 import io
 import json
 import unittest
-from pathlib import Path
 
 from src.cli.main import main
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 class RealWorldModuleDemoTests(unittest.TestCase):
@@ -56,12 +53,15 @@ class RealWorldModuleDemoTests(unittest.TestCase):
                     reports,
                 )
 
-    def test_entry_module_has_no_vacuous_proof_claim(self):
+    def test_entry_verification_includes_the_imported_logic_act(self):
         status, stdout, stderr = self.invoke([
             "verify", "--tier=2", "examples/real_world_demo/main.sx"
         ])
         self.assertEqual(status, 0, stderr)
-        self.assertEqual(json.loads(stdout), [])
+        reports = json.loads(stdout)
+        self.assertEqual([item["act"] for item in reports], ["discounted_total"])
+        self.assertEqual(reports[0]["verdict"], "PROVEN")
+
         status, stdout, stderr = self.invoke([
             "check", "examples/real_world_demo/main.sx"
         ])
