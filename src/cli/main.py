@@ -1070,7 +1070,7 @@ def cmd_build_native(args):
         shutil.rmtree(temporary)
     temporary.mkdir(parents=True, exist_ok=True)
 
-    lowering_semantics = f"{LOWERING_SEMANTICS}+target={target}"
+    lowering_semantics = LOWERING_SEMANTICS if target == "native" else f"{LOWERING_SEMANTICS}+target={target}"
     ledger = {
         "schema_version": 1,
         "target": target,
