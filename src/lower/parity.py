@@ -186,7 +186,7 @@ def _shape_declarations(program: Program, shapes: dict[str, Any], used_shapes: s
                 f"{_ctype(str(field.type), shapes, 'range-not-needed', 'dsa', None)} "
                 f"{_safe_c_identifier(field.name)};"
                 for field in fields
-            )
+            ) or "char _unused;"
             members.append(f"struct {{ {field_decls} }} v{tag};")
         union = " union { " + " ".join(members) + " } payload;" if members else ""
         blocks.append(
