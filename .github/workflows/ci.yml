@@ -173,6 +173,10 @@ jobs:
           shera verify --tier=2 examples/verified_algorithm.sx
           shera build-native examples/verified_algorithm.sx
           python -m unittest tests.test_f3_b_differential -v
+      - name: F3-C authenticity and fd-safe execution; F3-D reproducibility
+        run: |
+          set -euo pipefail
+          python -m unittest tests.test_f3_cd_authenticity -v
       - name: F4 hygiene and verified FFI trust acceptance
         run: |
           set -euo pipefail

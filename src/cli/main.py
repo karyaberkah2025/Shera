@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, copy, hashlib, json, os, shutil, subprocess, sys, traceback
+import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
 from src.lexer.lexer import LexError
@@ -557,7 +557,7 @@ def cmd_build_native(args):
         print("no .sx source files found", file=sys.stderr)
         return EXIT["syntax"]
 
-    link_sources = [Path(value) for value in (getattr(args, "link_source", None) or [])]
+    link_sources = sorted((Path(value) for value in (getattr(args, "link_source", None) or [])), key=lambda item: item.as_posix())
     native_root = Path("native").resolve()
     for link_source in link_sources:
         try:
@@ -583,6 +583,17 @@ def cmd_build_native(args):
         print("source domain error: native C sources may only be linked for foreign acts", file=sys.stderr)
         return EXIT["syntax"]
     native_headers = sorted(Path("native").rglob("*.h")) if native_root.exists() else []
+    signing_key = getattr(args, "signing_key", None) or os.environ.get("SHERA_NATIVE_SIGNING_KEY")
+    strict_policy = bool(
+        getattr(args, "strict", False)
+        or getattr(args, "policy", "development") == "strict"
+    )
+    if signing_key:
+        try:
+            signing_key = _external_key_path(signing_key, "private signing key")
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return EXIT["audit"]
 
     compiler = shutil.which(args.cc)
     if not compiler:
@@ -590,11 +601,18 @@ def cmd_build_native(args):
         return EXIT["audit"]
     version_run = subprocess.run([compiler, "--version"], capture_output=True, text=True)
     toolchain = (version_run.stdout or version_run.stderr).splitlines()[0] if version_run.returncode == 0 else args.cc
-    flags = ["-std=c11", "-O2", "-fPIC", "-shared"]
+    opt_level = getattr(args, "opt_level", "2")
+    flags = ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none"]
+    source_date_epoch = os.environ.get("SOURCE_DATE_EPOCH", "0")
+    if not source_date_epoch.isdigit():
+        print("SOURCE_DATE_EPOCH must be a non-negative integer", file=sys.stderr)
+        return EXIT["syntax"]
+    build_env = dict(os.environ)
+    build_env["SOURCE_DATE_EPOCH"] = source_date_epoch
 
     source_files = {
         Path(path).as_posix(): hashlib.sha256(Path(path).read_bytes()).hexdigest()
-        for path, _ in loaded
+        for path, _ in sorted(loaded, key=lambda item: item[0].as_posix())
     }
     link_source_hashes = {
         path.as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -658,7 +676,7 @@ def cmd_build_native(args):
         print(json.dumps(ledger, indent=2, ensure_ascii=False), file=sys.stderr)
         return exit_code
 
-    for path, source_program in loaded:
+    for path, source_program in sorted(loaded, key=lambda item: item[0].as_posix()):
         program = source_program
         if program.brings:
             try:
@@ -671,7 +689,7 @@ def cmd_build_native(args):
             failed_act = invalid_foreign.name if invalid_foreign is not None else str(path)
             return reject("REJECTED", failed_act, "; ".join(checked.errors), EXIT["type"])
 
-        for act in program.acts:
+        for act in sorted(program.acts, key=lambda item: item.name):
             semantic_report, semantic_proof = verify_native_semantics(
                 program, act, aggregate_hash, tier=getattr(args, "tier", 2)
             )
@@ -718,17 +736,22 @@ def cmd_build_native(args):
             c_path = temporary / c_name
             binary_path = temporary / f"{safe_name}.so"
             c_path.write_text(c_source, encoding="utf-8")
-            compile_inputs = [str(c_path)]
+            compile_inputs = [c_name]
             if act.foreign:
-                compile_inputs.extend(str(path) for path in link_sources)
-            compiler_argv = [compiler, *flags, *compile_inputs, "-o", str(binary_path)]
+                compile_inputs.extend(
+                    Path(os.path.relpath(path.resolve(), temporary.resolve())).as_posix()
+                    for path in link_sources
+                )
+            compiler_argv = [compiler, *flags, *compile_inputs, "-o", binary_path.name]
             ledger["compiler_invocations"].append({
                 "act": act.name,
                 "inputs": compile_inputs,
-                "output": str(binary_path),
+                "output": binary_path.name,
             })
             compiled = subprocess.run(
                 compiler_argv,
+                cwd=temporary,
+                env=build_env,
                 capture_output=True, text=True
             )
             if compiled.returncode != 0:
@@ -758,6 +781,11 @@ def cmd_build_native(args):
                 "assumption_recorded": bool(act.foreign),
                 "ask_boundary_guards": len(act.asks) if act.foreign else 0,
                 "vow_boundary_guards": len(act.vows) if act.foreign else 0,
+                "native_abi": {
+                    "function": f"shera_{''.join(ch if ch.isalnum() or ch == '_' else '_' for ch in act.name)}",
+                    "params": [{"name": param.name, "type": str(param.type)} for param in act.params],
+                    "return_type": str(act.return_type),
+                },
             })
 
     ledger["status"] = "BUILT"
@@ -774,7 +802,7 @@ def cmd_build_native(args):
             {"path": path, "sha256": digest} for path, digest in sorted(header_hashes.items())
         ],
         "generated_c_sources": [
-            (output / Path(item["inputs"][0]).name).as_posix()
+            Path(item["inputs"][0]).name
             for item in ledger["compiler_invocations"]
         ],
         "compiler_inputs": [
@@ -783,12 +811,22 @@ def cmd_build_native(args):
         ],
     }
     ledger["file_domains"] = file_domains
+    artifacts = [
+        {"act": item["act"], "binary": item["binary"], "artifact_sha256": item["binary_sha256"]}
+        for item in sorted(ledger["acts"], key=lambda record: record["binary"])
+    ]
     manifest = {
+        "schema_version": 1,
         "source_files_hash": aggregate_hash,
+        "artifact_sha256": {item["binary"]: item["artifact_sha256"] for item in artifacts},
+        "artifacts": artifacts,
         "dsa_semantics": DSA_SEMANTICS,
         "lowering_semantics": LOWERING_SEMANTICS,
         "toolchain": toolchain,
+        "compiler": str(Path(compiler).resolve()),
+        "compiler_sha256": hashlib.sha256(Path(compiler).resolve().read_bytes()).hexdigest(),
         "flags": flags,
+        "source_date_epoch": int(source_date_epoch),
         "link_sources": [path.as_posix() for path in link_sources],
         "link_source_hashes": link_source_hashes,
         "header_hashes": header_hashes,
@@ -797,6 +835,14 @@ def cmd_build_native(args):
         "file_domains": file_domains,
         "acts": ledger["acts"],
     }
+    if signing_key:
+        from src.ledger.native_auth import sign_native_manifest
+        try:
+            manifest = sign_native_manifest(manifest, signing_key)
+        except ValueError as exc:
+            return reject("REJECTED", "native-manifest", str(exc), EXIT["audit"])
+    else:
+        manifest["signature"] = None
     (temporary / "manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
@@ -815,6 +861,166 @@ def cmd_build_native(args):
         "ledger": str(output / "ledger.json"),
     }, indent=2))
     return 0
+
+
+def _repository_root():
+    current = Path.cwd().resolve()
+    for candidate in (current, *current.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return current
+
+
+def _external_key_path(path, label):
+    candidate = Path(path).expanduser().resolve()
+    project_root = _repository_root()
+    try:
+        candidate.relative_to(project_root)
+    except ValueError:
+        return candidate
+    raise ValueError(f"{label} must be stored outside the repository: {candidate}")
+
+
+def _native_type_for_abi(type_name):
+    mapping = {
+        "Bool": ctypes.c_bool,
+        "Int8": ctypes.c_int8,
+        "Int16": ctypes.c_int16,
+        "Int32": ctypes.c_int32,
+        "Int64": ctypes.c_int64,
+        "Int": ctypes.c_int64,
+    }
+    try:
+        return mapping[type_name]
+    except KeyError as exc:
+        raise ValueError(f"unsupported native ABI type: {type_name}") from exc
+
+
+def _sha256_open_fd(fd):
+    digest = hashlib.sha256()
+    offset = 0
+    while True:
+        chunk = os.pread(fd, 1024 * 1024, offset)
+        if not chunk:
+            break
+        digest.update(chunk)
+        offset += len(chunk)
+    return digest.hexdigest()
+
+
+def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after_verify=None):
+    from src.ledger.native_auth import verify_native_manifest
+
+    path = Path(artifact_path)
+    fd_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, fd_flags)
+    library = None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("native artifact fd is not a regular file")
+        binary_hash = _sha256_open_fd(fd)
+
+        manifest_path = path.parent / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        trust_key = _external_key_path(trust_key_path, "Ed25519 public trust anchor")
+        payload = verify_native_manifest(
+            manifest, trust_key, path.name, binary_hash
+        )
+        candidates = [
+            item for item in payload["acts"]
+            if item.get("binary") == path.name
+        ]
+        if act_name is not None:
+            candidates = [item for item in candidates if item.get("act") == act_name]
+        if len(candidates) != 1:
+            raise ValueError("native manifest does not identify exactly one act for this binary")
+        entry = candidates[0]
+        verdict = entry.get("verdict")
+        if verdict == "BREACH":
+            raise ValueError("strict native execution refuses an act with DSA BREACH")
+        if verdict == "UNKNOWN" and not entry.get("guards_retained"):
+            raise ValueError("strict native execution refuses UNKNOWN act without retained runtime guards")
+        if entry.get("kind") == "foreign":
+            boundary = entry.get("boundary_guards")
+            if (
+                not entry.get("assumption_recorded")
+                or not isinstance(boundary, dict)
+                or boundary.get("status") != "ACTIVE"
+                or boundary.get("ask") != "ACTIVE"
+                or boundary.get("vow") != "ACTIVE"
+            ):
+                raise ValueError("strict native execution refuses foreign act without complete boundary guards and assumption record")
+        abi = entry.get("native_abi")
+        if not isinstance(abi, dict):
+            raise ValueError("native manifest is missing the act ABI binding")
+        parameters = abi.get("params")
+        if not isinstance(parameters, list) or not isinstance(argv, list):
+            raise ValueError("native ABI parameters and --args must be arrays")
+        if len(parameters) != len(argv):
+            raise ValueError(f"{entry['act']} expects {len(parameters)} arguments, received {len(argv)}")
+
+        argtypes = []
+        converted = []
+        for parameter, value in zip(parameters, argv):
+            type_name = parameter.get("type")
+            c_type = _native_type_for_abi(type_name)
+            if type_name == "Bool":
+                if not isinstance(value, bool):
+                    raise ValueError(f"argument {parameter.get('name')} must be Bool")
+                converted.append(value)
+            else:
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise ValueError(f"argument {parameter.get('name')} must be an integer")
+                converted.append(value)
+            argtypes.append(c_type)
+
+        if after_verify is not None:
+            after_verify()
+        fd_path = f"/proc/self/fd/{fd}"
+        if not os.path.exists(fd_path):
+            raise ValueError("strict native execution requires /proc/self/fd support")
+        library = ctypes.CDLL(fd_path, mode=getattr(os, "RTLD_NOW", 2))
+        symbol = abi.get("function")
+        if not isinstance(symbol, str) or not symbol.startswith("shera_"):
+            raise ValueError("native manifest contains an invalid exported function name")
+        function = getattr(library, symbol)
+        function.argtypes = argtypes
+        function.restype = _native_type_for_abi(abi.get("return_type"))
+        result = function(*converted)
+        if abi.get("return_type") == "Bool":
+            result = bool(result)
+        else:
+            result = int(result)
+        return {
+            "result": result,
+            "act": entry["act"],
+            "artifact_sha256": binary_hash,
+            "execution": "verified-open-fd",
+            "signature": "Ed25519",
+        }
+    finally:
+        # The fd remains open through dlopen and the native call; the original
+        # pathname is never reopened after authentication.
+        os.close(fd)
+
+
+def cmd_exec_native(args):
+    if args.policy != "strict":
+        print("exec-native currently requires --policy=strict", file=sys.stderr)
+        return EXIT["audit"]
+    trust_key = args.trust_key or os.environ.get("SHERA_NATIVE_TRUST_PUBLIC_KEY")
+    if not trust_key:
+        print("strict native execution requires SHERA_NATIVE_TRUST_PUBLIC_KEY or --trust-key", file=sys.stderr)
+        return EXIT["audit"]
+    try:
+        argv = json.loads(args.args) if args.args else []
+        result = _execute_native_fd(args.artifact, argv, trust_key, act_name=args.act)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        print(f"native trust error: {exc}", file=sys.stderr)
+        return EXIT["audit"]
 
 
 def cmd_run(args):
@@ -926,7 +1132,8 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
+    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
+    s=subs.add_parser("exec-native"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_native)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development","strict"),default="production"); s.set_defaults(func=cmd_audit)

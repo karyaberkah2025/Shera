@@ -1056,3 +1056,23 @@ Runner #365 tested commit `f7c931ce0f2c2f0e8cbfdac95521fac4b3fc140b` and complet
 - Payload-dependent `Option<Text>`, `Result<Int,Text>`, and `List<Text>` cases: UNKNOWN with explicit unsupported/closed-shape diagnostics; their interpreter fixtures execute and return false.
 
 This closes F2-A, F2-B, F2-C, and F2-D within the exact documented bounds. It does not imply full generic functions, arbitrary collection proofs, native compilation, concurrency, or OS/game readiness. F3 remains a separate phase and is not opened by this result.
+
+
+## Native authenticity and reproducibility boundary — F3-C / F3-D
+
+The native sidecar can be authenticated with Ed25519. The build private key is
+provided through `SHERA_NATIVE_SIGNING_KEY` or `build-native --signing-key`;
+the runtime trust anchor is a public key supplied outside the repository through
+`SHERA_NATIVE_TRUST_PUBLIC_KEY` or `exec-native --trust-key`. Strict native
+execution rejects unsigned artifacts, changed binaries, changed sidecars, and
+signatures from an untrusted key. The executor hashes an already-open file
+descriptor, verifies the sidecar against that digest, and loads the shared
+object through `/proc/self/fd/<fd>`; it does not reopen the original artifact
+pathname after verification.
+
+The reproducibility claim is **same-environment reproducibility only**:
+repeated builds with the same compiler/toolchain identity, flags, source bytes,
+relative paths, sorted inputs, and `SOURCE_DATE_EPOCH` are expected to produce
+identical artifact hashes. This is **not cross-environment reproducibility**.
+No claim is made that different operating systems, compiler versions, linkers,
+architectures, or system libraries produce identical binaries.

@@ -9,7 +9,7 @@ description = "Shera v0.1 semantic-contract language tools"
 requires-python = ">=3.11"
 license = { text = "Proprietary - project specification owned by karyaberkah2025" }
 authors = [{ name = "karyaberkah2025" }]
-dependencies = []
+dependencies = ["cryptography>=42.0.0"]
 
 
 [project.scripts]

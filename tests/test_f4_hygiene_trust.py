@@ -25,6 +25,21 @@ COMMAND = shutil.which("shera") or sys.executable
 
 
 class F4HygieneTrustTests(unittest.TestCase):
+    def test_a1_valid_program_passes_through_temporary_sx_path(self):
+        with tempfile.TemporaryDirectory(prefix="shera-positive-sx-") as temp:
+            target = Path(temp) / "valid-control.sx"
+            target.write_text(
+                (ROOT / "examples/hello.sx").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            command = (
+                [COMMAND, "parse", str(target)]
+                if COMMAND != sys.executable
+                else [sys.executable, "-m", "src.cli.main", "parse", str(target)]
+            )
+            result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_h1_shera_parse_rejects_handwritten_c_without_traceback(self):
         command = (
             [COMMAND, "parse", "native/ffi_impl.c"]
@@ -101,7 +116,7 @@ class F4HygieneTrustTests(unittest.TestCase):
             source_args = command[command.index("-shared") + 1:command.index("-o")]
             self.assertEqual(len(source_args), 2, command)
             self.assertTrue(source_args[0].endswith(".gen.c"), source_args)
-            self.assertEqual(source_args[1], "native/ffi_impl.c")
+            self.assertTrue(source_args[1].endswith("native/ffi_impl.c"), source_args)
             self.assertFalse(any(Path(item).suffix == ".sx" for item in source_args))
             self.assertNotIn("native/ffi_impl.c", parser_inputs)
 
@@ -118,7 +133,7 @@ class F4HygieneTrustTests(unittest.TestCase):
                 item for group in domains["compiler_inputs"] for item in group["files"]
             ]
             self.assertFalse(any(Path(item).suffix == ".sx" for item in actual_inputs))
-            self.assertIn("native/ffi_impl.c", actual_inputs)
+            self.assertTrue(any(item.endswith("native/ffi_impl.c") for item in actual_inputs), actual_inputs)
             self.assertEqual(manifest["acts"][0]["kind"], "foreign")
             self.assertEqual(manifest["acts"][0]["boundary_guards"]["status"], "ACTIVE")
 

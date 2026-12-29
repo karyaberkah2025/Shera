@@ -179,3 +179,58 @@ The file extension is a trust-domain boundary, not a naming preference.
 - A directory must not contain both `<name>.sx` and `<name>.c`. The same basename in the same directory would blur the verified-source and assumed-implementation domains and is forbidden.
 - `build-native` sends only `.sx` paths through Shera source loading and sends only generated `.gen.c` plus explicitly declared `native/*.c` implementation files to the C compiler. Hand-written headers remain in `native/` and are recorded as native implementation inputs.
 - The native manifest and ledger record parser inputs, verified Shera sources, hand-written C sources and headers, generated C sources, and compiler input groups separately. A C implementation and its foreign `vow` remain assumptions; the `vow` is a runtime assertion after the external call, never a DSA proof.
+
+
+### 10.1 Negative parser fixture invariant
+
+The malformed parser fixture is stored as
+`tests/parser/fixtures/g1_neg_syntax.sx.invalid`, outside the tracked `.sx`
+source domain. The acceptance script MUST materialize a temporary file with a
+`.sx` suffix before invoking `shera parse`. The syntax-negative assertion MUST
+require the exact CLI syntax exit code `2`; accepting any other non-zero exit
+would allow the file-domain gate to make the parser test vacuous. A valid
+`.sx` positive control MUST pass through the same temporary-file path and
+return exit code `0`.
+
+
+## 11. F3-C — Authenticated native sidecar and fd-safe execution
+
+A native build may be signed with an Ed25519 private key supplied outside the
+repository through `SHERA_NATIVE_SIGNING_KEY` or `build-native --signing-key`.
+The sidecar signature covers the canonical JSON payload, including:
+
+- the SHA-256 digest for every native artifact;
+- the canonical `.sx` source-set hash;
+- the actual DSA verdict and tier for each act;
+- DSA and lowering semantics identifiers;
+- compiler identity, compiler binary digest, and exact flags;
+- the hand-written native C source and header paths and hashes;
+- generated-C/compiler input domain records and the act ABI metadata.
+
+The signature envelope identifies the Ed25519 public key by its SHA-256
+fingerprint. The trusted public key is supplied independently from outside the
+repository through `SHERA_NATIVE_TRUST_PUBLIC_KEY` or
+`exec-native --trust-key`. A key embedded in the manifest is not a trust
+anchor. PKI, certificate authorities, rotation, transparency logs, and SLSA are
+not part of this scope.
+
+Strict execution opens the requested shared object once with no-follow
+semantics, hashes bytes from that open descriptor, verifies the signed sidecar
+against that digest and the external public key, then loads the library through
+`/proc/self/fd/<fd>` while the original descriptor remains open. It must not
+reopen the original artifact pathname after verification. Platforms without
+this fd-loading mechanism fail closed.
+
+## 12. F3-D — Same-environment reproducibility
+
+Native builds use sorted source paths, sorted act/symbol emission, sorted
+hand-written C inputs, relative compiler input paths, pinned compiler identity,
+and recorded flags. The build passes a deterministic `SOURCE_DATE_EPOCH` to
+the compiler and disables non-deterministic linker build IDs.
+
+The reproducibility claim is intentionally limited to **same-environment
+reproducibility**: repeated builds with identical source bytes, relative paths,
+compiler binary/toolchain, flags, and `SOURCE_DATE_EPOCH` must produce
+identical artifact hashes. This is **not cross-environment reproducibility**.
+Different operating systems, architectures, compiler/linker builds, system
+libraries, or toolchain versions are outside the claim.

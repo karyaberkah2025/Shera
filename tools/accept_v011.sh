@@ -24,7 +24,19 @@ shera check tests/golden/g1_steps_bound.sx >/dev/null
 assignment_output="$(shera run tests/golden/g1_assignment.sx --act increment)"
 python -c 'import json,sys; result=json.load(sys.stdin); assert result["result"] == 10, result' <<< "$assignment_output"
 
-echo "[accept-v0.1.1] negative parser control"
+echo "[accept-v0.1.1] temporary .sx parser positive and negative controls"
+# The malformed fixture is tracked as .sx.invalid, outside the Shera-source
+# domain. Materialize it as .sx for parser testing so the expected exit 2 must
+# come from syntax rejection, never from the extension/domain gate.
+positive_fixture="$(mktemp --suffix=.sx)"
+cp examples/hello.sx "$positive_fixture"
+set +e
+shera parse "$positive_fixture" >/dev/null 2>&1
+positive_status=$?
+set -e
+rm -f "$positive_fixture"
+test "$positive_status" -eq 0
+
 negative_fixture="$(mktemp --suffix=.sx)"
 cp tests/parser/fixtures/g1_neg_syntax.sx.invalid "$negative_fixture"
 set +e
@@ -32,6 +44,7 @@ shera parse "$negative_fixture" >/dev/null 2>&1
 parse_status=$?
 set -e
 rm -f "$negative_fixture"
+# Exact syntax exit code is required; any other failure is not an acceptable negative control.
 test "$parse_status" -eq 2
 
 echo "[accept-v0.1.1] mutation calibration: strong golden suite >= tau=0.8 and vow true trap = 0"
