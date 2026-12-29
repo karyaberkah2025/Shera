@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -37,6 +38,21 @@ class V02DeveloperExperienceTests(unittest.TestCase):
         self.assertEqual(witness.get("variant"), "Locked")
         self.assertEqual(witness.get("command"), 1)
         self.assertEqual(witness.get("result"), -1)
+
+    def test_tier2_cli_proves_valid_and_breaches_illegal_state_machine(self):
+        valid = str(ROOT / "examples" / "state_machine.sx")
+        code, stdout, stderr = self.invoke(["verify", "--tier=2", valid])
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(json.loads(stdout)[0]["verdict"], "PROVEN")
+
+        illegal = str(ROOT / "tests" / "golden" / "state_machine_illegal.sx")
+        code, stdout, stderr = self.invoke(["verify", "--tier=2", illegal])
+        self.assertEqual(code, 4, stderr)
+        report = json.loads(stdout)[0]
+        self.assertEqual(report["verdict"], "BREACH")
+        self.assertEqual(report["counter_example"]["variant"], "Locked")
+        self.assertEqual(report["counter_example"]["command"], 1)
+        self.assertEqual(report["counter_example"]["result"], -1)
 
     def test_verify_text_format_explains_solver_counterexample(self):
         fixture = str(ROOT / "tests" / "golden" / "inc_overflow.sx")
