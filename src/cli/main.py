@@ -522,15 +522,19 @@ def cmd_build(args):
 
 
 def _native_contains_int(act):
-    if any(
-        str(param.type) == "Int" or str(param.type) == "List<Int>"
-        for param in act.params
-    ) or str(act.return_type) == "Int":
+    list_parameters = {param.name for param in act.params if str(param.type) == "List<Int>"}
+    if any(str(param.type) == "Int" for param in act.params) or str(act.return_type) == "Int":
         return True
     def scan_expr(expr):
         if expr is None:
             return False
-        if expr.kind == "list":
+        if expr.kind == "list" or expr.kind == "member":
+            return True
+        if (
+            expr.kind == "call" and expr.children
+            and expr.children[0].kind == "ident"
+            and expr.children[0].value in list_parameters
+        ):
             return True
         return any(scan_expr(child) for child in expr.children)
     def scan_block(statements):
@@ -552,7 +556,7 @@ def _native_contains_int(act):
 
 def _native_requires_f3a2(act, program):
     shape_names = {shape.name for shape in program.shapes}
-    advanced_types = {"List<Int>", "Option<Int>", "Result<Int,Int>"} | shape_names
+    advanced_types = shape_names
     if (
         any(str(param.type) in advanced_types for param in act.params)
         or str(act.return_type) in advanced_types
@@ -566,8 +570,8 @@ def _native_requires_f3a2(act, program):
         if expr.kind == "call" and expr.children:
             target = expr.children[0]
             if target.kind == "ident" and target.value in {
-                "map", "OptionSome", "ResultOk", "ResultErr"
-            } | {variant for shape in program.shapes for variant, _ in shape.variants}:
+                variant for shape in program.shapes for variant, _ in shape.variants
+            }:
                 return True
         return any(scan_expr(child) for child in expr.children)
     def scan_block(statements):
