@@ -143,6 +143,7 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
                 dsa_semantics=DSA_SEMANTICS,
                 lowering_semantics=LOWERING_SEMANTICS,
                 all_values_and_intermediates_in_range=True,
+                act_name=act.name,
             )
         else:
             proof = None

@@ -163,6 +163,10 @@ jobs:
           path: custom-m2-pact-only-diagnostic.json
           if-no-files-found: warn
 
+      - name: F3-A1 native scalar lowering acceptance
+        run: |
+          set -euo pipefail
+          python -m unittest tests.test_f3_a1_native -v
       - name: Verified Core usability acceptance
         run: |
           set -euo pipefail

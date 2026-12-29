@@ -28,6 +28,7 @@ class RangeProof:
     dsa_semantics: str
     lowering_semantics: str
     all_values_and_intermediates_in_range: bool
+    act_name: str = ""
     _issuer: object = field(default=None, repr=False, compare=False)
 
 
@@ -281,6 +282,8 @@ def lower_native_act(
     """
     if act.foreign:
         raise NativeLoweringError("foreign acts are outside the native subset")
+    if range_proof is not None and range_proof.act_name != act.name:
+        raise NativeLoweringError("Int range proof obligation identity does not match this act")
 
     env: dict[str, str] = {}
     used_widths: set[int] = set()
