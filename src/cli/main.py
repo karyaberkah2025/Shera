@@ -655,7 +655,8 @@ def cmd_build_native(args):
     }, indent=2))
     return 0
 
-\ndef cmd_run(args):
+
+def cmd_run(args):
     try:
         if args.policy=="strict":
             trust=verify_trusted_execution(

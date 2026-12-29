@@ -39,7 +39,7 @@ class F3A1NativeLoweringTests(unittest.TestCase):
 
         self.assertIn("shera_i8_add", generated)
         self.assertIn("int8_t shera_increment(int8_t x)", generated)
-        self.assertIn("return next;", generated)
+        self.assertIn("return shera_result;", generated)
         self.assertIn(LOWERING_SEMANTICS, generated)
 
     def test_a1_n1_mathematical_int_without_range_proof_is_rejected(self):
