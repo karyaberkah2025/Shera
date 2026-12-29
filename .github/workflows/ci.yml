@@ -167,6 +167,10 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest tests.test_f3_a1_native -v
+      - name: F3-A2 DSA-bounded native parity acceptance
+        run: |
+          set -euo pipefail
+          python -m unittest tests.test_f3_a2_parity -v
       - name: F3-B differential and zero-cost proof acceptance
         run: |
           set -euo pipefail
