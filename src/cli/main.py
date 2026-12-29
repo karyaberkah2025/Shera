@@ -522,9 +522,71 @@ def cmd_build(args):
 
 
 def _native_contains_int(act):
-    if any(str(param.type) == "Int" for param in act.params) or str(act.return_type) == "Int":
+    if any(
+        str(param.type) == "Int" or str(param.type) == "List<Int>"
+        for param in act.params
+    ) or str(act.return_type) == "Int":
         return True
-    return any(stmt.type is not None and str(stmt.type) == "Int" for stmt in act.body)
+    def scan_expr(expr):
+        if expr is None:
+            return False
+        if expr.kind == "list":
+            return True
+        return any(scan_expr(child) for child in expr.children)
+    def scan_block(statements):
+        for stmt in statements:
+            if stmt.type is not None and str(stmt.type) in ("Int", "List<Int>"):
+                return True
+            if scan_expr(stmt.expr) or scan_block(stmt.body):
+                return True
+            for pattern, arm in stmt.arms:
+                if hasattr(pattern, "kind") and scan_expr(pattern):
+                    return True
+                if isinstance(arm, list) and scan_block(arm):
+                    return True
+                if hasattr(arm, "kind") and scan_expr(arm):
+                    return True
+        return False
+    return scan_block(act.body)
+
+
+def _native_requires_f3a2(act, program):
+    shape_names = {shape.name for shape in program.shapes}
+    advanced_types = {"List<Int>", "Option<Int>", "Result<Int,Int>"} | shape_names
+    if (
+        any(str(param.type) in advanced_types for param in act.params)
+        or str(act.return_type) in advanced_types
+    ):
+        return True
+    def scan_expr(expr):
+        if expr is None:
+            return False
+        if expr.kind in ("list", "member"):
+            return True
+        if expr.kind == "call" and expr.children:
+            target = expr.children[0]
+            if target.kind == "ident" and target.value in {
+                "map", "OptionSome", "ResultOk", "ResultErr"
+            } | {variant for shape in program.shapes for variant, _ in shape.variants}:
+                return True
+        return any(scan_expr(child) for child in expr.children)
+    def scan_block(statements):
+        for stmt in statements:
+            if stmt.kind in ("match", "loop", "iter"):
+                return True
+            if stmt.type is not None and str(stmt.type) in advanced_types:
+                return True
+            if scan_expr(stmt.expr) or scan_block(stmt.body):
+                return True
+            for pattern, arm in stmt.arms:
+                if hasattr(pattern, "kind") and scan_expr(pattern):
+                    return True
+                if isinstance(arm, list) and scan_block(arm):
+                    return True
+                if hasattr(arm, "kind") and scan_expr(arm):
+                    return True
+        return False
+    return scan_block(act.body) or any(scan_expr(expr) for expr in [*act.asks, *act.vows])
 
 
 def _foreign_boundary_record(act):
@@ -702,6 +764,19 @@ def cmd_build_native(args):
             )
             if strict_policy and semantic.get("verdict") != "PROVEN":
                 return reject("UNKNOWN", act.name, semantic.get("explanation") or "strict native build requires PROVEN", EXIT["unknown"])
+            if any(stmt.kind == "loop" for stmt in act.body):
+                return reject(
+                    "REJECTED", act.name,
+                    "loop native lowering is excluded: the current Int64 range certificate does not cover loop-carried values and intermediates (DSA loop mode alone is insufficient)",
+                    EXIT["type"],
+                )
+            if _native_requires_f3a2(act, program) and semantic.get("verdict") != "PROVEN":
+                return reject(
+                    "UNKNOWN", act.name,
+                    "F3-A2 native parity requires the exact act's DSA verdict to be PROVEN; got "
+                    + str(semantic.get("verdict")),
+                    EXIT["unknown"],
+                )
             if act.foreign and not link_sources:
                 return reject(
                     "REJECTED", act.name,
@@ -727,6 +802,7 @@ def cmd_build_native(args):
                     range_proof=range_proof,
                     semantic_proof=semantic_proof,
                     elide_guards=elide_guards,
+                    program=program,
                 )
             except NativeLoweringError as exc:
                 return reject("REJECTED", act.name, str(exc), EXIT["type"])
