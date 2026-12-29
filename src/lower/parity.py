@@ -171,9 +171,11 @@ def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any]
     return _emit_expr(expr, env, expected)
 
 
-def _shape_declarations(program: Program, shapes: dict[str, Any]) -> str:
+def _shape_declarations(program: Program, shapes: dict[str, Any], used_shapes: set[str]) -> str:
     blocks = []
     for shape in program.shapes:
+        if shape.name not in used_shapes:
+            continue
         members = []
         for variant, (tag, fields) in shapes[shape.name].items():
             if any(str(field.type) not in _INTN | {"Bool"} for field in fields):
@@ -242,7 +244,7 @@ def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
             _infer(arm, branch_env, shapes, owners, "Int")
             code.append(f"        (void)({_emit(arm, branch_env, 'Int', shapes, owners)});")
         elif isinstance(arm, list):
-            nested, _ = _block(arm, branch_env, shapes, owners, "Int", None, serial + 1)
+            nested, _ = _block(arm, branch_env, shapes, owners, "Int", None, serial + 1, allow_give=False)
             code.extend("        " + line.strip() for line in nested)
         else:
             raise NativeLoweringError("unsupported native match arm body")
@@ -256,7 +258,7 @@ def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
 
 def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
            owners: dict[str, str], return_type: str, source_hash: str | None,
-           serial: int = 0) -> tuple[list[str], int]:
+           serial: int = 0, *, vows=(), elide_guards=False, allow_give=True) -> tuple[list[str], int]:
     code = []
     gave = False
     for stmt in statements:
@@ -283,11 +285,21 @@ def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
             nested, serial = _match_stmt(stmt, env, shapes, owners, serial)
             code.extend(nested)
         elif stmt.kind == "give":
+            if not allow_give:
+                raise NativeLoweringError("give inside a match arm is outside the DSA-proven native fragment")
             typ = _infer(stmt.expr, env, shapes, owners, return_type)
             if typ != return_type:
                 raise NativeLoweringError(f"give type mismatch: {typ} != {return_type}")
             code.append(f"    {_ctype(return_type, shapes, source_hash or '', 'dsa', None)} shera_result = {_emit(stmt.expr, env, return_type, shapes, owners)};")
-            code.extend(["    return shera_result;"])
+            env["result"] = return_type
+            if not elide_guards:
+                if return_type not in _SCALAR and vows:
+                    raise NativeLoweringError("aggregate return vows are outside the F3-A2 native fragment")
+                for vow in vows:
+                    if _infer(vow, env, shapes, owners, "Bool") != "Bool":
+                        raise NativeLoweringError("vow contract must be Bool")
+                    code.append(f"    if (!({_emit(vow, env, 'Bool', shapes, owners)})) shera_native_panic();")
+            code.append("    return shera_result;")
             gave = True
         elif stmt.kind == "expr" and stmt.expr is not None:
             typ = _infer(stmt.expr, env, shapes, owners)
@@ -342,10 +354,15 @@ def lower_native_parity_act(
     env = {}
     params = []
     widths = set()
+    used_shapes = set()
     for param in act.params:
         typ = str(param.type)
+        if typ.startswith(("Option<", "Result<")):
+            raise NativeLoweringError("Option/Result/map lowering excluded: concrete DSA Int payloads lack a signed-Int64 aggregate range certificate")
         if typ not in _SCALAR | {"List<Int>"} | set(shapes):
             raise NativeLoweringError(f"unsupported native parameter type: {typ}")
+        if typ in shapes:
+            used_shapes.add(typ)
         if typ in _INTN:
             widths.add(_INT_TYPES[typ][5])
         if typ == "List<Int>":
@@ -356,8 +373,12 @@ def lower_native_parity_act(
         params.append(f"{_ctype(typ, shapes, source_files_hash, dsa_semantics, range_proof)} {_safe_c_identifier(param.name)}")
         env[param.name] = typ
     return_type = str(act.return_type)
+    if return_type.startswith(("Option<", "Result<")):
+        raise NativeLoweringError("Option/Result/map lowering excluded: concrete DSA Int payloads lack a signed-Int64 aggregate range certificate")
     if return_type not in _SCALAR | {"List<Int>"} | set(shapes):
         raise NativeLoweringError(f"unsupported native return type: {return_type}")
+    if return_type in shapes:
+        used_shapes.add(return_type)
     if return_type == "List<Int>":
         raise NativeLoweringError("List-valued act returns are outside the DSA F2-B proof fragment")
     if return_type == "Int" and range_proof is None:
@@ -368,6 +389,37 @@ def lower_native_parity_act(
                 if str(field.type) in _INTN:
                     widths.add(_INT_TYPES[str(field.type)][5])
 
+    def scan_expr(expr):
+        if expr is None:
+            return
+        if expr.kind == "call" and expr.children and expr.children[0].kind == "ident":
+            owner = owners.get(expr.children[0].value)
+            if owner:
+                used_shapes.add(owner)
+        if expr.kind == "ident" and expr.value in owners:
+            used_shapes.add(owners[expr.value])
+        for child in expr.children:
+            scan_expr(child)
+    def scan_block(statements):
+        for stmt in statements:
+            scan_expr(stmt.expr)
+            if stmt.kind == "match":
+                scan_expr(stmt.expr)
+                for pattern, arm in stmt.arms:
+                    if not isinstance(pattern, str):
+                        if pattern.kind == "variant":
+                            used_shapes.add(owners.get(pattern.value, ""))
+                    if isinstance(arm, list):
+                        scan_block(arm)
+                    elif isinstance(arm, Expr):
+                        scan_expr(arm)
+            scan_block(stmt.body)
+    scan_block(act.body)
+    scan_expr_list = [*act.asks, *act.vows]
+    for expression in scan_expr_list:
+        scan_expr(expression)
+    used_shapes.discard("")
+
     code = []
     for param in act.params:
         if str(param.type) in _SCALAR:
@@ -377,7 +429,8 @@ def lower_native_parity_act(
             if _infer(ask, env, shapes, owners, "Bool") != "Bool":
                 raise NativeLoweringError("ask contract must be Bool")
             code.append(f"    if (!({_emit(ask, env, 'Bool', shapes, owners)})) shera_native_panic();")
-    body, _ = _block(act.body, env, shapes, owners, return_type, source_files_hash)
+    body, _ = _block(act.body, env, shapes, owners, return_type, source_files_hash,
+                     vows=act.vows, elide_guards=elide_guards)
     code.extend(body)
     if not any(stmt.kind == "give" for stmt in act.body):
         raise NativeLoweringError("native act must end with give")
@@ -398,7 +451,7 @@ static int64_t shera_list_at(shera_list_int xs, int64_t i) {
     return xs.data[i];
 }
 """
-    shape_defs = _shape_declarations(program, shapes)
+    shape_defs = _shape_declarations(program, shapes, used_shapes)
     checks = [
         f'_Static_assert(sizeof(int{width}_t) * CHAR_BIT == {width}, "Int{width} width");'
         for width in sorted(widths)
