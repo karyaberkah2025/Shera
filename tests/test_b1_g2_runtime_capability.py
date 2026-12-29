@@ -84,11 +84,16 @@ act main [cap ~ FileReadCap] give Text {
             root = Path(tmp)
             self._project(root, """realm main
 bring std.io
+act helper [cap ~ FileReadCap] give Text
+    touch [IO]
+{
+    give read_text[cap, "two.txt"]
+}
 act main [cap ~ FileReadCap] give Text
     touch [IO]
 {
     read_text[cap, "one.txt"]
-    give read_text[cap, "two.txt"]
+    give helper[cap]
 }
 """)
             code, stdout, stderr = self._run_cli(root)
