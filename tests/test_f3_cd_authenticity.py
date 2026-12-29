@@ -196,6 +196,34 @@ class F3CDAuthenticityAndReproducibilityTests(unittest.TestCase):
         second_hash = two["artifact_sha256"][two["artifacts"][0]["binary"]]
         self.assertEqual(first_hash, second_hash)
 
+    def test_unsigned_manifest_is_rejected_by_strict_exec_native(self):
+        copied, binary = self._copy_signed_build("unsigned-manifest")
+        manifest_path = copied / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest.pop("signature")
+        manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+
+        command = [
+            *cli_prefix(), "exec-native", str(binary),
+            "--policy", "strict", "--trust-key", str(self.public_path),
+            "--act", "checksum", "--args", "[15]",
+        ]
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("no supported Ed25519 signature", result.stderr)
+
+    def test_changing_compiler_optimization_flag_changes_artifact_hash(self):
+        unoptimized = self._build(self.root / "repro-opt-level-0", opt_level="0")
+        optimized = self.manifest
+        self.assertNotEqual(unoptimized["flags"], optimized["flags"])
+        unoptimized_hash = unoptimized["artifact_sha256"][
+            unoptimized["artifacts"][0]["binary"]
+        ]
+        optimized_hash = optimized["artifact_sha256"][
+            optimized["artifacts"][0]["binary"]
+        ]
+        self.assertNotEqual(unoptimized_hash, optimized_hash)
+
     def test_changing_one_source_changes_artifact_hash(self):
         changed_root = ROOT / ".shera" / "f3cd-source-variant"
         changed_root.mkdir(parents=True, exist_ok=True)
@@ -222,15 +250,31 @@ class F3CDAuthenticityAndReproducibilityTests(unittest.TestCase):
         changed_hash = manifest["artifact_sha256"][manifest["artifacts"][0]["binary"]]
         self.assertNotEqual(base_hash, changed_hash)
 
-    def test_exec_native_cli_requires_strict_policy_and_external_trust_anchor(self):
-        command = [
-            *cli_prefix(), "exec-native", str(self.artifact_path),
-            "--policy", "strict", "--trust-key", str(self.public_path),
-            "--act", "checksum", "--args", "[15]",
-        ]
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["result"], 472)
+    def test_exec_native_requires_strict_policy_and_external_trust_anchor(self):
+        base = [*cli_prefix(), "exec-native", str(self.artifact_path),
+                "--act", "checksum", "--args", "[15]"]
+
+        without_trust_key = subprocess.run(
+            [*base, "--policy", "strict"],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(without_trust_key.returncode, 0)
+        self.assertIn("requires SHERA_NATIVE_TRUST_PUBLIC_KEY or --trust-key",
+                      without_trust_key.stderr)
+
+        non_strict_policy = subprocess.run(
+            [*base, "--policy", "development", "--trust-key", str(self.public_path)],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(non_strict_policy.returncode, 0)
+        self.assertIn("invalid choice", non_strict_policy.stderr)
+
+        valid_strict = subprocess.run(
+            [*base, "--policy", "strict", "--trust-key", str(self.public_path)],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(valid_strict.returncode, 0, valid_strict.stderr)
+        self.assertEqual(json.loads(valid_strict.stdout)["result"], 472)
 
 
 if __name__ == "__main__":
