@@ -333,14 +333,16 @@ class B3WasmScalarAcceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "host_add.sx"
-            source.write_text(
-                'realm b3.host\\n\\n'
-                'act host_add [left ~ Int32, right ~ Int32] give Int32\\n'
-                '    pact\\n'
-                '        vow result > 0\\n'
-                '    foreign "shera_host_add"\\n'
-                '{\\n}\\n',
-                encoding="utf-8",
+            source.write_text(chr(10).join([
+                "realm b3.host",
+                "",
+                "act host_add [left ~ Int32, right ~ Int32] give Int32",
+                "    pact",
+                "        vow result > 0",
+                '    foreign "shera_host_add"',
+                "{",
+                "}",
+            ]) + chr(10), encoding="utf-8")
             )
             private_key = Ed25519PrivateKey.generate()
             private_path = root / "signing.pem"
