@@ -1,6 +1,7 @@
 realm std.result
 
+# Legacy concrete example; generic Result<T,E> is a built-in runtime type.
 shape Outcome {
-    Ok[value ~ Int],
-    Err[message ~ Text],
+    Success[value ~ Int],
+    Failure[message ~ Text],
 }

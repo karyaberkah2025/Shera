@@ -3,6 +3,31 @@ import time
 from src.ast.nodes import *
 from src.runtime.capabilities import HostFunctionRegistry
 
+def split_generic_type(type_name):
+    if not isinstance(type_name,str) or "<" not in type_name or not type_name.endswith(">"):
+        return None
+    name,body=type_name.split("<",1); body=body[:-1]
+    args=[]; depth=0; start=0
+    for index,char in enumerate(body):
+        if char=="<": depth+=1
+        elif char==">": depth-=1
+        elif char=="," and depth==0:
+            args.append(body[start:index].strip()); start=index+1
+    args.append(body[start:].strip())
+    return name,args
+
+
+def builtin_variants(type_name):
+    parsed=split_generic_type(type_name)
+    if parsed is None: return None
+    name,args=parsed
+    if name=="Option" and len(args)==1:
+        return {"None":{}, "Some":{"value":args[0]}}
+    if name=="Result" and len(args)==2:
+        return {"Ok":{"value":args[0]}, "Err":{"error":args[1]}}
+    return None
+
+
 class RuntimeGuardError(RuntimeError): pass
 class ReturnSignal(Exception):
     def __init__(self,value): self.value=value
@@ -38,6 +63,9 @@ class Interpreter:
         self.seal_types={s.name:str(s.type) for s in program.seals}
         self.seals={s.name:self.wrap(self.eval_expr(s.value,{},self.seal_types,str(s.type)),str(s.type)) for s in program.seals}
 
+    def _variants_for_type(self,type_name):
+        variants=builtin_variants(type_name)
+        return variants if variants is not None else self.shapes.get(type_name,{})
     def tick(self):
         self.steps+=1
         if self.steps>self.max_steps: raise RuntimeGuardError("runtime guard: step limit exceeded")
@@ -90,10 +118,35 @@ class Interpreter:
                 self.validate_runtime_value(item,type_ref.args[0],f"{context}[{index}]")
                 for index,item in enumerate(value)
             ]
-        if name in ("Option","Result"):
-            raise RuntimeGuardError(
-                f"{context}: runtime semantics for {name} are not implemented in v0.1.1"
-            )
+        if name=="Option":
+            if len(type_ref.args)!=1:
+                raise RuntimeGuardError(f"{context}: invalid Option type arity")
+            if not isinstance(value,dict) or set(value)!={"tag","values"}:
+                raise RuntimeGuardError(f"{context}: expected tagged Option value")
+            tag=value.get("tag"); payload=value.get("values")
+            if tag=="None" and payload==[]:
+                return {"tag":"None","values":[]}
+            if tag=="Some" and isinstance(payload,list) and len(payload)==1:
+                return {"tag":"Some","values":[
+                    self.validate_runtime_value(payload[0],type_ref.args[0],f"{context}.Some")
+                ]}
+            if tag not in ("None","Some"):
+                raise RuntimeGuardError(f"{context}: unknown Option variant {tag!r}")
+            raise RuntimeGuardError(f"{context}: malformed Option variant {tag!r}")
+        if name=="Result":
+            if len(type_ref.args)!=2:
+                raise RuntimeGuardError(f"{context}: invalid Result type arity")
+            if not isinstance(value,dict) or set(value)!={"tag","values"}:
+                raise RuntimeGuardError(f"{context}: expected tagged Result value")
+            tag=value.get("tag"); payload=value.get("values")
+            if tag in ("Ok","Err") and isinstance(payload,list) and len(payload)==1:
+                payload_type=type_ref.args[0] if tag=="Ok" else type_ref.args[1]
+                return {"tag":tag,"values":[
+                    self.validate_runtime_value(payload[0],payload_type,f"{context}.{tag}")
+                ]}
+            if tag not in ("Ok","Err"):
+                raise RuntimeGuardError(f"{context}: unknown Result variant {tag!r}")
+            raise RuntimeGuardError(f"{context}: malformed Result variant {tag!r}")
         if name in self.form_type_refs or name in self.bond_type_refs:
             fields=(
                 self.form_type_refs.get(name)
@@ -143,6 +196,7 @@ class Interpreter:
         if e.kind=="bool": return "Bool"
         if e.kind=="ident":
             if e.value in types: return types[e.value]
+            if e.value=="None": return "Option<Unknown>"
             if e.value in self.variant_owners: return self.variant_owners[e.value]
         if e.kind=="old": return types.get("old_"+e.value,types.get(e.value,"Unknown"))
         if e.kind=="result": return types.get("result",hint or "Unknown")
@@ -154,6 +208,16 @@ class Interpreter:
             return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
         if e.kind=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="Some" and len(e.children)==2:
+                return f"Option<{self.expr_type(e.children[1],types) or 'Unknown'}>"
+            if target.kind=="ident" and target.value=="Ok" and len(e.children)==2:
+                return f"Result<{self.expr_type(e.children[1],types) or 'Unknown'},Unknown>"
+            if target.kind=="ident" and target.value=="Err" and len(e.children)==2:
+                return f"Result<Unknown,{self.expr_type(e.children[1],types) or 'Unknown'}>"
+            if target.kind=="ident" and target.value=="unwrap_or" and len(e.children)==3:
+                parsed=split_generic_type(self.expr_type(e.children[1],types) or "")
+                if parsed and parsed[0]=="Option" and len(parsed[1])==1:
+                    return parsed[1][0]
             if target.kind=="ident" and target.value in self.variant_owners:
                 return self.variant_owners[target.value]
             if target.kind=="ident" and target.value in self.acts:
@@ -261,6 +325,9 @@ class Interpreter:
         if k in ("text","bool"): return e.value
         if k=="ident":
             if e.value in env: return env[e.value]
+            if e.value=="None": return {"tag":"None","values":[]}
+            if e.value in ("Some","Ok","Err"):
+                raise RuntimeGuardError(f"variant {e.value} requires one payload argument")
             if e.value in self.variant_owners:
                 shape_name=self.variant_owners[e.value]
                 if self.shapes[shape_name][e.value]:
@@ -321,6 +388,21 @@ class Interpreter:
             raise RuntimeGuardError(f"member {e.value} not available")
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value in ("Some","Ok","Err"):
+                if len(e.children)!=2:
+                    raise RuntimeGuardError(f"variant {target.value} expects one payload argument")
+                payload=self.eval_expr(e.children[1],env,types)
+                return {"tag":target.value,"values":[payload]}
+            if target.kind=="ident" and target.value=="unwrap_or":
+                if len(e.children)!=3:
+                    raise RuntimeGuardError("unwrap_or expects an Option and a default value")
+                option=self.eval_expr(e.children[1],env,types)
+                default=self.eval_expr(e.children[2],env,types)
+                if isinstance(option,dict) and option.get("tag")=="Some" and len(option.get("values",[]))==1:
+                    return option["values"][0]
+                if isinstance(option,dict) and option.get("tag")=="None" and option.get("values")==[]:
+                    return default
+                raise RuntimeGuardError("unwrap_or received a malformed Option value")
             if target.kind=="ident" and target.value in self.variant_owners:
                 shape_name=self.variant_owners[target.value]
                 fields=self.shapes[shape_name][target.value]
@@ -409,7 +491,7 @@ class Interpreter:
         if not isinstance(pattern,Expr):
             return False
         if pattern.kind=="binding":
-            variants=self.shapes.get(scrutinee_type,{})
+            variants=self._variants_for_type(scrutinee_type)
             if pattern.value in variants:
                 return (
                     not variants[pattern.value]
@@ -420,7 +502,7 @@ class Interpreter:
             types[pattern.value]=scrutinee_type
             return True
         if pattern.kind=="variant":
-            variants=self.shapes.get(scrutinee_type,{})
+            variants=self._variants_for_type(scrutinee_type)
             fields=variants.get(pattern.value)
             if fields is None or not isinstance(value,dict) or value.get("tag")!=pattern.value:
                 return False

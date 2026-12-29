@@ -1,6 +1,6 @@
 # F2 — Verified Data and Error Handling: Technical Design
 
-Status: F2-A GREEN; F2-B implementation in progress. F2 as a whole is not complete.
+Status: F2-A GREEN; F2-B GREEN; F2-C runtime/DSA implementation in progress. F2 as a whole is not complete.
 Target branch: `main`.
 Constraints: no EBNF changes; Packages A–D remain closed; no native backend in F2.
 F2 closes only when every gate has its own passing CI acceptance and its limitations are recorded in `HONESTY.md`.
@@ -33,7 +33,9 @@ Acceptance:
 4. CLI reports exit code 6 for an out-of-bounds access.
 5. Wrong element types remain rejected at the act boundary.
 
-F2-A evidence: Runner #347 (GitHub Actions run 52477367886) completed SUCCESS on commit 4093ad3c6f3ab43795cd0a44822b81ccc908c377. The unified acceptance pack ran 338 tests successfully, including the new valid-index, out-of-bounds, and CLI-exit-code-6 regression tests. This closes F2-A only; it does not establish static List proof.
+F2-A evidence: Runner #347 (GitHub Actions run 52477367886) completed SUCCESS on commit 4093ad3c6f3ab43795cd0a44822b81ccc908c377. The unified acceptance pack ran 338 tests successfully, including the new valid-index, out-of-bounds, and CLI-exit-code-6 regression tests.
+
+F2-B evidence: Runner #352 (GitHub Actions run 52478998055) completed SUCCESS on commit 72b169e9896582a71291b6d99f2c9af3a457eb70. The unified acceptance pack ran 343 tests; the dedicated F2-A and F2-B CI steps passed; the five DSA List controls passed; and core engineering readiness reported PASS. This closes F2-B within the explicit List<Int> proof scope below.
 
 ## F2-B — Sound DSA Collections
 
@@ -63,10 +65,12 @@ Implementation note: the current Z3 C API bridge does not expose array sorts/sel
 Runtime representation:
 - `Option<T>`: tagged `None` with no payload, or `Some` with exactly one payload of T.
 - `Result<T,E>`: tagged `Ok` with one T payload, or `Err` with one E payload.
+- Source constructors/patterns are `None`, `Some[x]`, `Ok[x]`, and `Err[e]`. These names are reserved; user shapes cannot redefine them.
 - Validate tag, payload arity, and recursively validate payload types at act boundaries.
 - Matching must be exhaustive for the built-in variants; malformed values and non-exhaustive runtime matches fail closed.
-- `unwrap_or` is permitted only for Option and must return the Some payload or the provided default for None. It must never panic.
-- DSA initially supports only explicitly implemented primitive payload combinations. Text payloads and unsupported nested shapes remain UNKNOWN.
+- `unwrap_or[option, default]` is a built-in Option operation. It returns the Some payload or the default for None and must never panic.
+- Runtime supports generic payload types that the existing type parser can describe. DSA proof support is deliberately narrower: `Option<Int>` and `Result<Int,Int>` use tagged symbolic values; `unwrap_or` is encoded for `Option<Int>`. Text payloads and unsupported nested shapes remain UNKNOWN in DSA.
+- The DSA semantics version is `f2-list-option-result-1`; proof-cache context fingerprints include this version.
 
 Design blocker requiring honest scope control:
 - A general `map` requires a callback/function value or lambda. The current grammar has neither; the checker/interpreter do not implement higher-order calls, and DSA does not prove interprocedural act calls. Therefore a generic `map`-PROVEN claim cannot be implemented honestly as a routine Option helper under the current constraints. Do not fake it with a fixed transformation. Before accepting map, define and test a bounded callback contract and sound DSA composition; otherwise record map as deferred/UNKNOWN for F2.

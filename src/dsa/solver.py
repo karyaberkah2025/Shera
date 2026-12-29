@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from src.ast.nodes import *
 
-DSA_SEMANTICS = "f2-list-array-1"
+DSA_SEMANTICS = "f2-list-option-result-1"
 
 @dataclass
 class VerificationReport:
@@ -140,6 +140,16 @@ class SMTEncoder:
             }
             for shape in (shapes or [])
         }
+        # Built-in generic wrappers are lowered to the same closed tagged-value
+        # representation as user shapes for this deliberately bounded proof set.
+        self.shapes.setdefault("Option<Int>",{
+            "None":{},
+            "Some":{"value":"Int"},
+        })
+        self.shapes.setdefault("Result<Int,Int>",{
+            "Ok":{"value":"Int"},
+            "Err":{"error":"Int"},
+        })
         self.variant_owners={
             variant_name:shape_name
             for shape_name,variants in self.shapes.items()
@@ -203,6 +213,10 @@ class SMTEncoder:
             target=e.children[0]
             if target.kind=="ident" and target.value in self.variant_owners:
                 return self.variant_owners[target.value]
+            if target.kind=="ident" and target.value=="unwrap_or" and len(e.children)==3:
+                option_type=self.expr_type(e.children[1],env,fallback)
+                if option_type.startswith("Option<"):
+                    return option_type[7:-1]
             base=self.expr_type(target,env,fallback)
             if base.startswith("List<") and len(e.children)==2:
                 return base[5:-1]
@@ -393,6 +407,26 @@ class SMTEncoder:
             }
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="unwrap_or":
+                if len(e.children)!=3:
+                    raise UnsupportedFragment("unwrap_or expects an Option and a default value")
+                option_type=self.expr_type(e.children[1],env,"Int")
+                if option_type!="Option<Int>":
+                    raise UnsupportedFragment(f"DSA unwrap_or supports Option<Int>, got {option_type}")
+                option=self.translate(
+                    e.children[1],env,option_type,symbolic_env,old_env
+                )
+                default_type=self.expr_type(e.children[2],env,"Int")
+                if default_type!="Int":
+                    raise UnsupportedFragment("DSA unwrap_or default must be Int")
+                default=self.translate(
+                    e.children[2],env,"Int",symbolic_env,old_env
+                )
+                some_index=self.variant_indices["Option<Int>"]["Some"]
+                some_tag=self.num(some_index,"Int")
+                condition=self.backend.mk_eq(self.ctx,option["__tag__"],some_tag)
+                payload=option["__payloads__"]["Some"]["value"]
+                return self.backend.mk_ite(self.ctx,condition,payload,default)
             if target.kind=="ident" and target.value in self.variant_owners:
                 return self.variant_value(
                     target.value,e.children[1:],env,t_hint,symbolic_env,old_env

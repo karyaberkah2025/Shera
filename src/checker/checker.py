@@ -2,6 +2,38 @@ from __future__ import annotations
 from dataclasses import dataclass
 from src.ast.nodes import *
 
+BUILTIN_TYPE_NAMES = {"List", "Option", "Result"}
+BUILTIN_VARIANT_NAMES = {"None", "Some", "Ok", "Err"}
+BUILTIN_FUNCTION_NAMES = {"unwrap_or"}
+
+
+def split_generic_type(type_name):
+    if not isinstance(type_name, str) or "<" not in type_name or not type_name.endswith(">"):
+        return None
+    name, body = type_name.split("<", 1)
+    body = body[:-1]
+    args=[]; depth=0; start=0
+    for index, char in enumerate(body):
+        if char=="<": depth+=1
+        elif char==">": depth-=1
+        elif char=="," and depth==0:
+            args.append(body[start:index].strip()); start=index+1
+    args.append(body[start:].strip())
+    return name, args
+
+
+def builtin_variants(type_name):
+    parsed=split_generic_type(type_name)
+    if parsed is None:
+        return None
+    name,args=parsed
+    if name=="Option" and len(args)==1:
+        return {"None":{}, "Some":{"value":args[0]}}
+    if name=="Result" and len(args)==2:
+        return {"Ok":{"value":args[0]}, "Err":{"error":args[1]}}
+    return None
+
+
 class TypeCheckError(ValueError): pass
 
 @dataclass
@@ -15,16 +47,27 @@ PRIMITIVES={"Bool","Int","Int8","Int16","Int32","Int64","Text"}
 def type_name(t): return str(t) if isinstance(t,TypeRef) else t
 
 def compatible(a,b):
-    if a==b: return True
-    if a=="Never": return True
-    return False
+    if a==b or a=="Never": return True
+    if a=="Unknown" or b=="Unknown": return False
+    left=split_generic_type(a); right=split_generic_type(b)
+    if left is None or right is None or left[0]!=right[0] or len(left[1])!=len(right[1]):
+        return False
+    return all(
+        x=="Unknown" or y=="Unknown" or compatible(x,y)
+        for x,y in zip(left[1],right[1])
+    )
 
 class Checker:
     def __init__(self,p:Program):
         self.p=p; self.errors=[]; self.warnings=[]; self.forms={}; self.bonds={}; self.shapes={}; self.variant_owners={}; self.acts={}; self.seals={}
     def error(self,msg): self.errors.append(msg)
+    def _variants_for_type(self,type_name):
+        variants=builtin_variants(type_name)
+        return variants if variants is not None else self.shapes.get(type_name)
     def check(self):
         for f in self.p.forms:
+            if f.name in BUILTIN_TYPE_NAMES:
+                self.error(f"type name {f.name} is reserved for a built-in generic type")
             if f.name in self.forms:
                 self.error(f"duplicate type declaration {f.name}")
             field_map={}
@@ -35,6 +78,8 @@ class Checker:
                     field_map[field.name]=str(field.type)
             self.forms.setdefault(f.name,field_map)
         for b in self.p.bonds:
+            if b.name in BUILTIN_TYPE_NAMES:
+                self.error(f"type name {b.name} is reserved for a built-in generic type")
             if b.name in self.bonds or b.name in self.forms:
                 self.error(f"duplicate type declaration {b.name}")
             field_names=set()
@@ -43,6 +88,8 @@ class Checker:
                 field_names.add(field.name)
             self.bonds.setdefault(b.name,{x.name:str(x.type) for x in b.fields})
         for shape in self.p.shapes:
+            if shape.name in BUILTIN_TYPE_NAMES:
+                self.error(f"type name {shape.name} is reserved for a built-in generic type")
             if shape.name in self.forms or shape.name in self.bonds or shape.name in self.shapes:
                 self.error(f"duplicate type declaration {shape.name}")
             variants={}
@@ -57,6 +104,11 @@ class Checker:
                     else:
                         field_map[field.name]=str(field.type)
                 variants[variant_name]=field_map
+                if variant_name in BUILTIN_VARIANT_NAMES:
+                    self.error(
+                        f"shape variant name {variant_name} is reserved for the built-in Option/Result types"
+                    )
+                    continue
                 previous=self.variant_owners.get(variant_name)
                 if previous is not None and previous!=shape.name:
                     self.error(f"duplicate shape variant name {variant_name} in {previous} and {shape.name}")
@@ -65,12 +117,14 @@ class Checker:
             self.shapes.setdefault(shape.name,variants)
         for a in self.p.acts:
             if a.name in self.acts: self.error(f"duplicate act {a.name}")
-            if a.name in self.variant_owners:
-                self.error(f"act {a.name} collides with a shape variant constructor")
+            if a.name in self.variant_owners or a.name in BUILTIN_VARIANT_NAMES or a.name in BUILTIN_FUNCTION_NAMES:
+                self.error(f"act {a.name} collides with a reserved or shape variant constructor")
             self.acts.setdefault(a.name,a)
         for s in self.p.seals:
             if s.name in self.seals:
                 self.error(f"duplicate seal declaration {s.name}")
+            if s.name in BUILTIN_VARIANT_NAMES or s.name in BUILTIN_FUNCTION_NAMES:
+                self.error(f"seal {s.name} collides with a reserved Option/Result constructor or built-in function")
             self.seals.setdefault(s.name,str(s.type))
         type_names=set(self.forms)|set(self.bonds)|set(self.shapes)
         for variant_name,owner in self.variant_owners.items():
@@ -205,8 +259,8 @@ class Checker:
                 self.error(f"{a.name}: duplicate parameter {x.name}")
             if x.name in self.seals:
                 self.error(f"{a.name}: parameter {x.name} cannot shadow a seal")
-            if x.name in self.variant_owners:
-                self.error(f"{a.name}: parameter {x.name} cannot shadow a shape variant constructor")
+            if x.name in self.variant_owners or x.name in BUILTIN_VARIANT_NAMES or x.name in BUILTIN_FUNCTION_NAMES:
+                self.error(f"{a.name}: parameter {x.name} cannot shadow a reserved constructor or built-in function")
             parameter_names.add(x.name)
             env[x.name]=str(x.type)
         # Do not overwrite a parameter binding after reporting a collision.
@@ -249,7 +303,7 @@ class Checker:
         return False
 
     def match_is_exhaustive(self,patterns,scrutinee_type):
-        variants=self.shapes.get(scrutinee_type)
+        variants=self._variants_for_type(scrutinee_type)
         covered=set()
         for pattern in patterns:
             if pattern=="_":
@@ -278,7 +332,7 @@ class Checker:
             self.error(f"{act}: unsupported match pattern {pattern!r}")
             return None
         if pattern.kind=="binding":
-            variants=self.shapes.get(expected_type,{})
+            variants=self._variants_for_type(expected_type) or {}
             if pattern.value in variants:
                 fields=variants[pattern.value]
                 if fields:
@@ -296,7 +350,7 @@ class Checker:
                 env[pattern.value]=expected_type
             return "*"
         if pattern.kind=="variant":
-            variants=self.shapes.get(expected_type)
+            variants=self._variants_for_type(expected_type)
             if variants is None or pattern.value not in variants:
                 self.error(f"{act}: unknown variant {pattern.value} for shape {expected_type}")
                 return None
@@ -329,8 +383,8 @@ class Checker:
                 typ=str(s.type) if s.type else inferred
                 if s.type and inferred and not compatible(inferred,typ): self.error(f"{act}: hold {s.name} expected {typ}, got {inferred}")
                 if s.name in local: self.error(f"{act}: duplicate binding {s.name}")
-                if s.name in self.variant_owners:
-                    self.error(f"{act}: local binding {s.name} cannot shadow a shape variant constructor")
+                if s.name in self.variant_owners or s.name in BUILTIN_VARIANT_NAMES or s.name in BUILTIN_FUNCTION_NAMES:
+                    self.error(f"{act}: local binding {s.name} cannot shadow a reserved constructor or built-in function")
                 local[s.name]=typ or "Unknown"
                 mutable.add(s.name)
             elif s.kind=="assign":
@@ -365,7 +419,7 @@ class Checker:
                 patterns=[pattern for pattern,_ in s.arms]
                 seen=set()
                 catch_all=False
-                all_variants={f"variant:{name}" for name in self.shapes.get(scrutinee_type,{})}
+                all_variants={f"variant:{name}" for name in (self._variants_for_type(scrutinee_type) or {})}
                 for index,(pattern,arm) in enumerate(s.arms):
                     arm_env=dict(local)
                     key=self.check_pattern(pattern,scrutinee_type,arm_env,act)
@@ -381,8 +435,9 @@ class Checker:
                         self.check_block(arm,arm_env,act,mutable)
                     elif isinstance(arm,Expr):
                         self.infer(arm,arm_env)
-                if scrutinee_type in self.shapes and not self.match_is_exhaustive(patterns,scrutinee_type):
-                    missing=sorted(set(self.shapes[scrutinee_type])-{
+                known_variants=self._variants_for_type(scrutinee_type)
+                if known_variants is not None and not self.match_is_exhaustive(patterns,scrutinee_type):
+                    missing=sorted(set(known_variants)-{
                         key.split(":",1)[1] for key in seen if key.startswith("variant:")
                     })
                     self.error(
@@ -399,11 +454,11 @@ class Checker:
         if pattern=="_" or not isinstance(pattern,Expr):
             return
         if pattern.kind=="binding":
-            if pattern.value not in self.shapes.get(expected_type,{}):
+            if pattern.value not in (self._variants_for_type(expected_type) or {}):
                 env[pattern.value]=expected_type
             return
         if pattern.kind=="variant":
-            fields=self.shapes.get(expected_type,{}).get(pattern.value,{})
+            fields=(self._variants_for_type(expected_type) or {}).get(pattern.value,{})
             for child,(_,field_type) in zip(pattern.children,fields.items()):
                 self._bind_pattern_types(child,field_type,env)
 
@@ -551,6 +606,7 @@ class Checker:
         if k=="bool": return "Bool"
         if k=="ident":
             if e.value in env: return env[e.value]
+            if e.value=="None": return "Option<Unknown>"
             if e.value in self.acts: return "Act"
             if e.value in self.forms: return e.value
             if e.value in self.variant_owners:
@@ -612,6 +668,28 @@ class Checker:
             self.error(f"unknown field {e.value} on {base}"); return "Unknown"
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value in ("Some","Ok","Err"):
+                if len(e.children)!=2:
+                    self.error(f"{target.value}: expected exactly one payload argument")
+                    return "Unknown"
+                payload_type=self.infer(e.children[1],env,allow_result,allow_old)
+                if target.value=="Some": return f"Option<{payload_type or 'Unknown'}>"
+                if target.value=="Ok": return f"Result<{payload_type or 'Unknown'},Unknown>"
+                return f"Result<Unknown,{payload_type or 'Unknown'}>"
+            if target.kind=="ident" and target.value=="unwrap_or":
+                if len(e.children)!=3:
+                    self.error("unwrap_or: expected an Option and a default value")
+                    return "Unknown"
+                option_type=self.infer(e.children[1],env,allow_result,allow_old)
+                default_type=self.infer(e.children[2],env,allow_result,allow_old)
+                parsed=split_generic_type(option_type or "")
+                if parsed is None or parsed[0]!="Option" or len(parsed[1])!=1:
+                    self.error(f"unwrap_or requires Option<T>, got {option_type}")
+                    return "Unknown"
+                inner=default_type if parsed[1][0]=="Unknown" else parsed[1][0]
+                if default_type and inner and not compatible(default_type,inner):
+                    self.error(f"unwrap_or default expected {inner}, got {default_type}")
+                return inner
             if target.kind=="ident" and target.value in self.variant_owners:
                 shape_name=self.variant_owners[target.value]
                 fields=list(self.shapes[shape_name][target.value].items())

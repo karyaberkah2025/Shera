@@ -974,3 +974,18 @@ Runner #350 tested commit `a4a6c6145e30fda327f8f9d9cde4e94c9a11a9ed`. The unifie
 ### Runner #351 — RED, preserved
 
 Runner #351 tested commit `c11b0ea1c7067c39ef23fc0791729052f9a3100a`. The unified v0.1.1 acceptance pack, dedicated F2-A runtime gate, dedicated F2-B symbolic List gate, and positive/negative DSA golden step all passed. The overall workflow then failed in the core readiness report because `src/cli/bench.py` still classified `unknown_case.sx` as UNKNOWN. The fixture is now a valid List-index safety negative control and correctly returns BREACH (empty-list counterexample). The readiness expectation is stale and must be changed to BREACH; the DSA result must not be weakened. Runner #351 remains RED in the audit history.
+
+
+## F2-B Symbolic Collections — GREEN, Runner #352
+
+Runner #352 (GitHub Actions run `52478998055`) completed SUCCESS against commit `72b169e9896582a71291b6d99f2c9af3a457eb70`. The unified acceptance pack ran 343 tests and reported OK. Dedicated F2-A Runtime Collections and F2-B Symbolic List bounds/runtime-agreement CI steps both passed. The core engineering readiness report returned `CORE ENGINEERING GATES: PASS`.
+
+F2-B implementation:
+- `List<Int>` symbolic values are a pair of non-negative mathematical length and SMT array `Int -> Int`.
+- `.len` translates to the length term; indexing translates to array select.
+- Each index expression has a separate safety obligation `0 <= index && index < length`, checked against pact asks and path constraints.
+- Missing or insufficient guards produce BREACH with concrete index/length counterexamples.
+- The DSA counterexample replay test reproduces the failing access as an interpreter `RuntimeGuardError`.
+- DSA semantics version `f2-list-array-1` is included in the trust artifact metadata and proof-cache context fingerprint.
+
+F2-B proof boundary: only immutable `List<Int>`, Int indices, and the encoded bounded expression/control-flow fragment are proven. Other List element types, nested/mutable Lists, List equality, and List-valued returns are not claimed; unsupported cases fail closed as UNKNOWN. F2-C has not yet passed CI.

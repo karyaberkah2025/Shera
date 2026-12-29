@@ -147,15 +147,19 @@ act label [outcome ~ Outcome] give Text {
         with self.assertRaisesRegex(RuntimeGuardError,"expected Text"):
             interpreter.call("label",[{"tag":"Rejected","values":[7]}])
 
-    def test_runtime_fails_closed_for_option_and_result_until_their_runtime_semantics_exist(self):
+    def test_option_runtime_values_are_validated_at_act_boundaries(self):
         source = """realm runtime.option_guard
 act echo [value ~ Option<Int>] give Option<Int> {
     give value
 }
 """
         interpreter=Interpreter(parse(source))
-        with self.assertRaisesRegex(RuntimeGuardError,"runtime semantics for Option"):
-            interpreter.call("echo",[None])
+        some={"tag":"Some","values":[4]}
+        none={"tag":"None","values":[]}
+        self.assertEqual(interpreter.call("echo",[some]),some)
+        self.assertEqual(interpreter.call("echo",[none]),none)
+        with self.assertRaisesRegex(RuntimeGuardError,"expected Int"):
+            interpreter.call("echo",[{"tag":"Some","values":["bad"]}])
 
 
     def test_list_literal_length_and_indexing_execute(self):
