@@ -428,6 +428,10 @@ class SMTEncoder:
             op=e.value; lhs,rhs=e.children
             lt=self.expr_type(lhs,env,t_hint)
             rt=self.expr_type(rhs,env,lt)
+            if op in ("==","!=") and (
+                lt.startswith("List<") or rt.startswith("List<")
+            ):
+                raise UnsupportedFragment("List equality is outside the F2-B proof fragment")
             typ=lt if lt not in ("Unknown","Bool") or op in ("&&","||","implies") else rt
             a=self.translate(lhs,env,typ,symbolic_env,old_env)
             d=self.translate(rhs,env,typ,symbolic_env,old_env)
@@ -1256,6 +1260,12 @@ class SMTEncoder:
                 )
 
         def record_equalities(left,right,path="result"):
+            if (
+                isinstance(left,dict) and "__list__" in left
+            ) or (
+                isinstance(right,dict) and "__list__" in right
+            ):
+                raise UnsupportedFragment(f"List-valued equality is outside the F2-B proof fragment at {path}")
             if (
                 isinstance(left,dict) and "__shape__" in left
             ) or (
