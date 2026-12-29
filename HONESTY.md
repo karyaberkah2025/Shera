@@ -1175,3 +1175,10 @@ The top-level build artifact embeds validated imported-module ledger snapshots. 
 - These limitations are not hidden by the imported-module gate; the native binary label remains `verified-partial`.
 
 
+
+
+## B1-G2 runtime filesystem capability — implementation submitted, CI pending
+
+The B1-G2 branch adds an opaque host-minted `FileReadCap`, a filesystem broker rooted at the process project directory, and a single registered foreign operation `fs.read_text`. The broker resolves the target path before checking containment, so parent traversal and symlink escapes are rejected. The CLI bootstraps the capability only into the first parameter of the entry act `main`; it does not inject into non-entry acts. JSON-shaped values cannot satisfy the runtime capability type, and CLI argument forgery attempts are rejected.
+
+The only filesystem operation registered by this implementation is UTF-8 `read_text`. Other filesystem operations remain unavailable. This implementation record is not a closure claim: B1 remains OPEN until the complete B1 acceptance set, including the B1-G2 runtime cases and the legacy suite, passes on one exact GitHub Actions commit. No Runner result is claimed in this section until Actions reports it.
