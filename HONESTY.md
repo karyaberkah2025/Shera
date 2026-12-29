@@ -899,3 +899,8 @@ The trust artifact is a JSON lowering artifact for the current interpreter/toolc
 The strict build records source_files_hash as a canonical SHA-256 digest over the sorted relative-path-to-content-hash map for every participating .sx file. The ledger also records artifact_hash (the canonical artifact payload hash) and compiler_version. Before strict execution, the loader re-hashes every listed source file, recomputes the aggregate, and rejects execution if the source file hash or aggregate does not match the ledger and artifact. The adversarial integration test changes a source file after build while leaving the old artifact and ledger bytes untouched; strict shera run must fail before interpreter execution.
 
 **Security boundary:** this mechanism detects inconsistency between source files and the recorded artifact/ledger. It is not a digital signature (PKI) and does not prove the creator's identity, but prevents unilateral artifact substitution or use of a stale artifact against changed source without updating the ledger commitments. It does not prevent an actor who can replace source, artifact, ledger, and all hashes together from producing a new internally consistent set. It does not prove reproducible builds.
+
+
+Pernyataan batas integritas (rumusan owner):
+
+> Mekanisme integritas ini mendeteksi inkonsistensi antara sumber daya dan artefak yang tercatat. Ini bukan tanda tangan digital (PKI) dan tidak membuktikan identitas pembuat, namun mencegah pemalsuan artefak sepihak tanpa memperbarui ledger.
