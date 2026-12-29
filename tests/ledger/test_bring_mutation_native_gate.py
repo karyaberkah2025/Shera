@@ -158,7 +158,7 @@ class NativeBringMutationGateTests(unittest.TestCase):
         self.assertEqual(set(ledger_modules), {"dep.b", "dep.c"})
         self.assertEqual(
             manifest_modules["dep.c"]["import_chains"],
-            [["app.main", "dep.b", "dep.c"]],
+            ["app.main -> dep.b -> dep.c"],
         )
         self.assertEqual(manifest["source_files_hash"], manifest["shera_source_files_hash"])
 
