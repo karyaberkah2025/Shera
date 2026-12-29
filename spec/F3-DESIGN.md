@@ -145,7 +145,7 @@ The existing shera build command and its output contract remain unchanged.
 
 | ID | Class | Scenario | Required result |
 |---|---|---|---|
-| A1-P1 | Positive | Supported IntN straight-line scalar act | C lowering succeeds and output is executable. |
+| A1-P1 | Positive | Supported IntN straight-line scalar act | C lowering succeeds, emits a native shared object (.so), and its verified function call matches the interpreter. |
 | A1-P2 | Positive | Expression-level flow with proven Bool condition and lowerable same-type branches | Correct C conditional expression; interpreter/native results agree. |
 | A1-N1 | Negative | Mathematical Int without a complete DSA range proof | Act rejected; no native artifact. |
 | A1-N2 | Negative | Any act/obligation has DSA verdict BREACH | No artifact under any policy. |
@@ -155,8 +155,11 @@ The existing shera build command and its output contract remain unchanged.
 | A1-X3 | Adversarial | Division/remainder by zero and MIN/-1 | Same deterministic failure/result category as interpreter; no C UB. |
 | A1-D1 | Differential | Same supported scalar fixtures and inputs executed by interpreter and native binary | Values and failure categories match for the recorded corpus. |
 
-The three initial unit tests lock A1-P1, A1-N1, and stale-proof rejection in A1-X1.
-They do not constitute completion of the entire A1 matrix.
+The initial unit tests lock A1-P1, A1-N1, and stale-proof rejection in A1-X1.
+They do not constitute completion of the entire A1 matrix. The native output
+described by this design is a shared object (.so) exporting verified functions;
+it is loaded through /proc/self/fd and invoked as a verified function call. It
+is not a standalone native executable with a program entry point (main()).
 
 ## 9. F3-A1 stop rule
 
@@ -186,11 +189,13 @@ The file extension is a trust-domain boundary, not a naming preference.
 The malformed parser fixture is stored as
 `tests/parser/fixtures/g1_neg_syntax.sx.invalid`, outside the tracked `.sx`
 source domain. The acceptance script MUST materialize a temporary file with a
-`.sx` suffix before invoking `shera parse`. The syntax-negative assertion MUST
-require the exact CLI syntax exit code `2`; accepting any other non-zero exit
-would allow the file-domain gate to make the parser test vacuous. A valid
-`.sx` positive control MUST pass through the same temporary-file path and
-return exit code `0`.
+`.sx` suffix before invoking `shera parse`. The malformed fixture MUST remain tracked as `.sx.invalid`, outside the
+Shera-source domain. The acceptance script MUST copy/materialize it to a
+temporary path whose suffix is exactly `.sx` before invoking `shera parse`.
+The syntax-negative assertion MUST require the exact CLI syntax exit code
+`2`; accepting any other non-zero exit would allow the file-domain gate to
+make the parser test vacuous. A valid `.sx` positive control MUST pass through
+the same temporary-file path and return exit code `0`.
 
 
 ## 11. F3-C — Authenticated native sidecar and fd-safe execution
@@ -214,12 +219,18 @@ repository through `SHERA_NATIVE_TRUST_PUBLIC_KEY` or
 anchor. PKI, certificate authorities, rotation, transparency logs, and SLSA are
 not part of this scope.
 
+The native artifact is a shared object (`.so`) that exports callable native
+functions. It is not a standalone executable and does not provide its own
+program entry point (`main()`). The supported operation is a verified function
+call into that shared object.
+
 Strict execution opens the requested shared object once with no-follow
 semantics, hashes bytes from that open descriptor, verifies the signed sidecar
 against that digest and the external public key, then loads the library through
-`/proc/self/fd/<fd>` while the original descriptor remains open. It must not
-reopen the original artifact pathname after verification. Platforms without
-this fd-loading mechanism fail closed.
+`/proc/self/fd/<fd>` while the original descriptor remains open. The verified
+function is invoked from that loaded object; the original artifact pathname is
+not reopened after verification. Platforms without this fd-loading mechanism
+fail closed.
 
 ## 12. F3-D — Same-environment reproducibility
 
