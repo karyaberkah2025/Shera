@@ -61,7 +61,10 @@ act main [cap ~ FileReadCap] give Text {
         try:
             os.chdir(root)
             with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                code = main(args)
+                try:
+                    code = main(args)
+                except SystemExit as exc:
+                    code = int(exc.code or 0)
         finally:
             os.chdir(previous)
         return code, stdout.getvalue(), stderr.getvalue()
