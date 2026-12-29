@@ -618,6 +618,7 @@ def _foreign_boundary_record(act):
 def _native_exe_wrapper(act):
     """Emit a scalar argv/main wrapper; native pact failures map to interpreter runtime exit 6."""
     from src.lower.lower import NativeLoweringError
+
     scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
     for param in act.params:
         if str(param.type) not in scalar_types:
@@ -630,61 +631,68 @@ def _native_exe_wrapper(act):
             f"--exe accepts scalar return types only; {act.name} returns {return_type}"
         )
 
+    c_types = {
+        "Bool": "bool", "Int": "int64_t", "Int8": "int8_t",
+        "Int16": "int16_t", "Int32": "int32_t", "Int64": "int64_t",
+    }
+    bounds = {
+        "Int": ("INT64_MIN", "INT64_MAX"),
+        "Int8": ("INT8_MIN", "INT8_MAX"),
+        "Int16": ("INT16_MIN", "INT16_MAX"),
+        "Int32": ("INT32_MIN", "INT32_MAX"),
+        "Int64": ("INT64_MIN", "INT64_MAX"),
+    }
     declarations = []
-    parse_args = []
+    parsing = []
     call_args = []
     for index, param in enumerate(act.params, start=1):
         name = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in param.name)
         typ = str(param.type)
-        ctype = {"Bool": "bool", "Int": "int64_t", "Int8": "int8_t",
-                 "Int16": "int16_t", "Int32": "int32_t", "Int64": "int64_t"}[typ]
-        declarations.append(f"    {ctype} {name};")
+        declarations.append(f"    {c_types[typ]} {name};")
+        call_args.append(name)
         if typ == "Bool":
-            parse_args.append(
+            parsing.append(
                 f'    if (strcmp(argv[{index}], "true") == 0) {name} = true; '
                 f'else if (strcmp(argv[{index}], "false") == 0) {name} = false; '
                 f'else {{ fprintf(stderr, "invalid Bool argument: {param.name}\\n"); return 64; }}'
             )
         else:
-            bounds = {
-                "Int": ("INT64_MIN", "INT64_MAX"),
-                "Int8": ("INT8_MIN", "INT8_MAX"),
-                "Int16": ("INT16_MIN", "INT16_MAX"),
-                "Int32": ("INT32_MIN", "INT32_MAX"),
-                "Int64": ("INT64_MIN", "INT64_MAX"),
-            }[typ]
             raw = f"_shera_arg_{index}"
             end = f"_shera_end_{index}"
-            parse_args.append(
-                f"    errno = 0; char *{end} = NULL; long long {raw} = strtoll(argv[{index}], &{end}, 10);\\n"
+            parsing.extend([
+                f"    errno = 0; char *{end} = NULL; long long {raw} = strtoll(argv[{index}], &{end}, 10);",
                 f"    if (errno != 0 || {end} == argv[{index}] || *{end} != 0 || "
-                f"{raw} < (long long){bounds[0]} || {raw} > (long long){bounds[1]}) "
-                f'{{ fprintf(stderr, "invalid {typ} argument: {param.name}\\n"); return 64; }}\\n'
-                f"    {name} = ({ctype}){raw};"
-            )
-        call_args.append(name)
+                f"{raw} < (long long){bounds[typ][0]} || {raw} > (long long){bounds[typ][1]}) "
+                f'{{ fprintf(stderr, "invalid {typ} argument: {param.name}\\n"); return 64; }}',
+                f"    {name} = ({c_types[typ]}){raw};",
+            ])
 
     function = "shera_" + "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in act.name)
-    result_type = {"Bool": "bool", "Int": "int64_t", "Int8": "int8_t",
-                   "Int16": "int16_t", "Int32": "int32_t", "Int64": "int64_t"}[return_type]
+    result_type = c_types[return_type]
     call = f"{function}({', '.join(call_args)})"
     output = (
-        '    printf("{\\\"result\\\":%s}\\\\n", shera_result ? "true" : "false");'
+        '    printf("{\\"result\\":%s}\\n", shera_result ? "true" : "false");'
         if return_type == "Bool"
-        else '    printf("{\\\"result\\\":%lld}\\\\n", (long long)shera_result);'
+        else '    printf("{\\"result\\":%lld}\\n", (long long)shera_result);'
     )
-    return (
-        "\\n#include <stdio.h>\\n#include <string.h>\\n#include <errno.h>\\n#include <setjmp.h>\\n"
-        "int main(int argc, char **argv) {\\n"
-        f"    if (argc != {len(act.params) + 1}) {{ fprintf(stderr, \\"expected {len(act.params)} scalar argument(s)\\\\n\\"); return 64; }}\\n"
-        + "\\n".join(declarations + parse_args)
-        + "\\n    if (setjmp(shera_native_guard_env) != 0) { shera_native_guard_env_active = 0; "
-          'fprintf(stderr, "runtime guard failure\\\\n"); return 6; }\\n'
-        + "    shera_native_guard_env_active = 1;\\n"
-        + f"    {result_type} shera_result = {call};\\n"
-        + "    shera_native_guard_env_active = 0;\\n"
-        + output + "\\n    return 0;\\n}\\n"
-    )
+    lines = [
+        "#include <stdio.h>", "#include <string.h>", "#include <errno.h>",
+        "#include <setjmp.h>",
+        "int main(int argc, char **argv) {",
+        f'    if (argc != {len(act.params) + 1}) {{ fprintf(stderr, "expected {len(act.params)} scalar argument(s)\\n"); return 64; }}',
+        *declarations, *parsing,
+        "    if (setjmp(shera_native_guard_env) != 0) {",
+        "        shera_native_guard_env_active = 0;",
+        '        fprintf(stderr, "runtime guard failure\\n"); return 6;',
+        "    }",
+        "    shera_native_guard_env_active = 1;",
+        f"    {result_type} shera_result = {call};",
+        "    shera_native_guard_env_active = 0;",
+        output,
+        "    return 0;",
+        "}",
+    ]
+    return "\\n" + "\\n".join(lines) + "\\n"
 
 
 def cmd_build_native(args):
