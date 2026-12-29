@@ -1,0 +1,12 @@
+realm examples.verified_algorithm
+
+act checksum [value ~ Int32] give Int32
+    pact
+        ask value >= 0 && value <= 1000
+        vow result == value * 31 + 7
+        vow result >= 7 && result <= 31007
+{
+    hold weighted ~ Int32 = value * 31
+    hold checksum_value ~ Int32 = weighted + 7
+    give checksum_value
+}

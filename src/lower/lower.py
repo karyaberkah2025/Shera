@@ -22,6 +22,51 @@ class NativeLoweringError(ValueError):
 
 
 @dataclass(frozen=True)
+class NativeSemanticProof:
+    verdict: str
+    source_files_hash: str
+    dsa_semantics: str
+    lowering_semantics: str
+    act_name: str
+    act_essence: str
+    tier: int
+    _issuer: object = field(default=None, repr=False, compare=False)
+
+
+_NATIVE_SEMANTIC_PROOF_ISSUER = object()
+
+
+def _issue_semantic_proof(**values) -> NativeSemanticProof:
+    return NativeSemanticProof(**values, _issuer=_NATIVE_SEMANTIC_PROOF_ISSUER)
+
+
+def require_native_semantic_proof(
+    proof: NativeSemanticProof | None,
+    act: ActDecl,
+    *,
+    source_files_hash: str,
+    dsa_semantics: str,
+) -> NativeSemanticProof:
+    if proof is None or proof._issuer is not _NATIVE_SEMANTIC_PROOF_ISSUER:
+        raise NativeLoweringError("guard elision requires a DSA-issued semantic proof")
+    from src.cache.essence import essence_hash
+    current_essence = essence_hash(act, {})
+    expected = {
+        "verdict": "PROVEN",
+        "source_files_hash": source_files_hash,
+        "dsa_semantics": dsa_semantics,
+        "lowering_semantics": LOWERING_SEMANTICS,
+        "act_name": act.name,
+        "act_essence": current_essence,
+        "tier": 2,
+    }
+    for field_name, value in expected.items():
+        if getattr(proof, field_name) != value:
+            raise NativeLoweringError(f"stale or mismatched semantic proof: {field_name}")
+    return proof
+
+
+@dataclass(frozen=True)
 class RangeProof:
     verdict: str
     source_files_hash: str
@@ -273,6 +318,8 @@ def lower_native_act(
     source_files_hash: str,
     dsa_semantics: str,
     range_proof: RangeProof | None = None,
+    semantic_proof: NativeSemanticProof | None = None,
+    elide_guards: bool = False,
 ) -> str:
     """Return C source for one act in the bounded F3-A1 scalar subset.
 
@@ -282,6 +329,18 @@ def lower_native_act(
     """
     if act.foreign:
         raise NativeLoweringError("foreign acts are outside the native subset")
+    if elide_guards:
+        require_native_semantic_proof(
+            semantic_proof, act,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+        )
+    elif semantic_proof is not None:
+        require_native_semantic_proof(
+            semantic_proof, act,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+        )
     if range_proof is not None:
         require_int_range_proof(
             range_proof, source_files_hash=source_files_hash,
@@ -319,10 +378,11 @@ def lower_native_act(
     body: list[str] = []
     for param in act.params:
         body.append(f"    {c_type(param.type, range_proof, source_files_hash=source_files_hash, dsa_semantics=dsa_semantics)} _old_{_safe_c_identifier(param.name)} = {_safe_c_identifier(param.name)};")
-    for ask in act.asks:
-        if _infer_expr_type(ask, env, "Bool") != "Bool":
-            raise NativeLoweringError("ask contract must be Bool")
-        body.append(f"    if (!({_emit_expr(ask, env, 'Bool')})) shera_native_panic();")
+    if not elide_guards:
+        for ask in act.asks:
+            if _infer_expr_type(ask, env, "Bool") != "Bool":
+                raise NativeLoweringError("ask contract must be Bool")
+            body.append(f"    if (!({_emit_expr(ask, env, 'Bool')})) shera_native_panic();")
     gave_result = False
     for stmt in act.body:
         if gave_result:
@@ -362,10 +422,11 @@ def lower_native_act(
             value = _emit_expr(stmt.expr, env, return_type)
             body.append(f"    {c_return_type} shera_result = {value};")
             env["result"] = return_type
-            for vow in act.vows:
-                if _infer_expr_type(vow, env, "Bool") != "Bool":
-                    raise NativeLoweringError("vow contract must be Bool")
-                body.append(f"    if (!({_emit_expr(vow, env, 'Bool')})) shera_native_panic();")
+            if not elide_guards:
+                for vow in act.vows:
+                    if _infer_expr_type(vow, env, "Bool") != "Bool":
+                        raise NativeLoweringError("vow contract must be Bool")
+                    body.append(f"    if (!({_emit_expr(vow, env, 'Bool')})) shera_native_panic();")
             body.append("    return shera_result;")
             gave_result = True
         else:

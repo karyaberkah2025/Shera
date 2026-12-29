@@ -508,11 +508,13 @@ def _native_contains_int(act):
 
 def cmd_build_native(args):
     from src.dsa.range_proof import verify_int_range
-    from src.dsa.solver import verify_act
+    from src.dsa.native_proof import verify_native_semantics
+    from src.dsa.solver import DSA_SEMANTICS
     from src.lower.lower import LOWERING_SEMANTICS, NativeLoweringError, lower_native_act
 
     try:
-        loaded = load_project()
+        selected_file = getattr(args, "file", None)
+        loaded = load_project([selected_file]) if selected_file else load_project()
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT["syntax"]
@@ -534,6 +536,7 @@ def cmd_build_native(args):
     }
     aggregate_hash = source_files_hash(source_files)
     output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_name(output.name + ".tmp")
     if temporary.exists():
         shutil.rmtree(temporary)
@@ -574,7 +577,10 @@ def cmd_build_native(args):
             return reject("REJECTED", str(path), "; ".join(checked.errors), EXIT["type"])
 
         for act in program.acts:
-            semantic = verify_act(program, act, 3, _validated=True).to_dict()
+            semantic_report, semantic_proof = verify_native_semantics(
+                program, act, aggregate_hash, tier=getattr(args, "tier", 2)
+            )
+            semantic = semantic_report.to_dict()
             if semantic.get("verdict") == "BREACH":
                 return reject("BREACH", act.name, semantic.get("explanation") or "DSA semantic BREACH", EXIT["breach"])
             if args.strict and semantic.get("verdict") != "PROVEN":
@@ -589,12 +595,15 @@ def cmd_build_native(args):
                 if range_report.verdict != "PROVEN" or range_proof is None:
                     return reject("UNKNOWN", act.name, range_report.explanation or "Int requires an actual DSA range proof", EXIT["unknown"])
 
+            elide_guards = semantic.get("verdict") == "PROVEN" and semantic_proof is not None
             try:
                 c_source = lower_native_act(
                     act,
                     source_files_hash=aggregate_hash,
                     dsa_semantics=DSA_SEMANTICS,
                     range_proof=range_proof,
+                    semantic_proof=semantic_proof,
+                    elide_guards=elide_guards,
                 )
             except NativeLoweringError as exc:
                 return reject("REJECTED", act.name, str(exc), EXIT["type"])
@@ -617,14 +626,17 @@ def cmd_build_native(args):
                 "verdict": semantic.get("verdict", "UNKNOWN"),
                 "tier": semantic.get("tier", 3),
                 "range_verdict": range_report.verdict if range_report else "NOT_REQUIRED",
+                "semantic_essence": semantic.get("essence"),
+                "semantic_proof": "PROVEN" if semantic_proof is not None else "NOT_ISSUED",
+                "guard_decision": "removed" if elide_guards else "retained",
+                "guards_removed": bool(elide_guards),
                 "lowering_semantics": LOWERING_SEMANTICS,
                 "toolchain": toolchain,
                 "flags": flags,
                 "binary": binary_path.name,
                 "binary_sha256": binary_hash,
-                "guards_retained": True,
+                "guards_retained": not elide_guards,
             })
-            c_path.unlink()
 
     ledger["status"] = "BUILT"
     ledger["artifact_emitted"] = True
@@ -765,7 +777,7 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("build-native"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--strict",action="store_true"); s.set_defaults(func=cmd_build_native)
+    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--strict",action="store_true"); s.set_defaults(func=cmd_build_native)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development","strict"),default="production"); s.set_defaults(func=cmd_audit)
