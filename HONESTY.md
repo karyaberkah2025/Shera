@@ -1024,3 +1024,8 @@ Runner #359 tested commit `8e20d73e41f414b88e38167e265190818b2d776f` and complet
 ### Runner #360 — RED, preserved
 
 Runner #360 tested commit `2c9cfa57f49927ffea6fce475122fbce1f5093be`. The new F2-D differential suite exposed a checker inference gap for the literal `OptionNone`: its standalone inferred type is `Option<Unknown>`, so the bounded `map` checker rejected `map[OptionNone, increment]` before DSA. The other F2-D assertions were also short-circuited by this shared checker error. This is a real, narrowly scoped type-inference gap: a bare None has no payload type, and the callback contract determines the mapped Option payload as Int. The correction accepts `Option<Unknown>` only when the source expression is exactly the reserved `OptionNone` literal; arbitrary unknown Option expressions remain rejected. Runner #360 remains RED in the audit history.
+
+
+### Runner #361 — RED, preserved
+
+Runner #361 tested commit `c92eac008a096ba48b40ed4d8f86a41075d1d1d9`. The unified suite ran 357 tests and reported one failure in the new F2-D Result differential fixture. The fixture used block-bodied `give` statements inside Result match arms, but the current bounded DSA match fragment supports expression arms (and its existing linear-statement rules do not accept `give` nested inside a match arm). The interpreter supports the runtime block form, but F2-D must use a common subset accepted by both engines. The fixture is changed to expression arms followed by a single outer `give 0`; no DSA scope or grammar expansion is made. Runner #361 remains RED in the audit history.

@@ -32,12 +32,9 @@ act read_result [value ~ Result<Int,Int>] give Int
     pact
         vow result == 0
 {
-    flow value | ResultOk[x] -> {
-            give 0
-        }
-        | ResultErr[e] -> {
-            give 0
-        }
+    flow value | ResultOk[x] -> 0
+        | ResultErr[e] -> 0
+    give 0
 }
 """
 
