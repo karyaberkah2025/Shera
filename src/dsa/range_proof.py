@@ -49,7 +49,8 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         old_terms = dict(terms)
         typed_inputs = []
         body_candidates = []
-        guard_candidates = []
+        ask_candidates = []
+        vow_candidates = []
         input_abi_bounds = []
 
         for param in act.params:
@@ -73,9 +74,9 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         # Contract asks execute before the body. Their own arithmetic must be safe
         # for any value representable by the native ABI; do not assume the ask itself.
         for index, ask in enumerate(act.asks):
-            collect_intermediates(ask, types, terms, guard_candidates, f"ask:{index}")
+            collect_intermediates(ask, types, terms, ask_candidates, f"ask:{index}")
 
-        assumptions = list(input_abi_bounds) + [
+        assumptions = list(enc.list_domain_constraints) + [
             enc.translate(ask, types, "Bool", terms, old_terms)
             for ask in act.asks
         ]
@@ -126,9 +127,9 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         final_types["result"] = str(act.return_type)
         final_terms["result"] = result_value
         for index, vow in enumerate(act.vows):
-            collect_intermediates(vow, final_types, final_terms, guard_candidates, f"vow:{index}")
+            collect_intermediates(vow, final_types, final_terms, vow_candidates, f"vow:{index}")
 
-        if not body_candidates and not guard_candidates:
+        if not body_candidates and not ask_candidates and not vow_candidates:
             return VerificationReport(
                 "NOT_REQUIRED", act.name, program.realm, tier,
                 explanation="act has no mathematical Int values requiring int64 range proof",
@@ -157,17 +158,21 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
             finally:
                 enc.backend.solver_dec(enc.ctx, solver)
 
-        guard_verdict, guard_counterexample, guard_version = prove_group(
-            guard_candidates, input_abi_bounds
+        ask_verdict, ask_counterexample, ask_version = prove_group(
+            ask_candidates, input_abi_bounds
         )
         body_verdict, body_counterexample, body_version = prove_group(
             body_candidates, assumptions
         )
-        verdicts = [guard_verdict, body_verdict]
+        vow_verdict, vow_counterexample, vow_version = prove_group(
+            vow_candidates, assumptions
+        )
+        verdicts = [ask_verdict, body_verdict, vow_verdict]
         verdict = "BREACH" if "BREACH" in verdicts else "UNKNOWN" if "UNKNOWN" in verdicts else "PROVEN"
         counterexample = (
-            guard_counterexample if guard_verdict == "BREACH"
+            ask_counterexample if ask_verdict == "BREACH"
             else body_counterexample if body_verdict == "BREACH"
+            else vow_counterexample if vow_verdict == "BREACH"
             else {}
         )
         report = VerificationReport(
@@ -181,7 +186,7 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
                 if verdict == "BREACH" else
                 "DSA could not prove the complete int64 range obligation"
             ),
-            solver=",".join(sorted({guard_version, body_version}))
+            solver=",".join(sorted({ask_version, body_version, vow_version}))
         )
         if verdict == "PROVEN":
             proof = _issue_range_proof(
