@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from src.ast.nodes import ActDecl, Expr, Stmt, TypeRef
 
@@ -28,6 +28,15 @@ class RangeProof:
     dsa_semantics: str
     lowering_semantics: str
     all_values_and_intermediates_in_range: bool
+    _issuer: object = field(default=None, repr=False, compare=False)
+
+
+_RANGE_PROOF_ISSUER = object()
+
+
+def _issue_range_proof(**values) -> RangeProof:
+    """Internal DSA-only issuance path; callers cannot authorize Int by constructing a plain record."""
+    return RangeProof(**values, _issuer=_RANGE_PROOF_ISSUER)
 
 
 def require_int_range_proof(
@@ -39,6 +48,8 @@ def require_int_range_proof(
 ) -> RangeProof:
     if proof is None:
         raise NativeLoweringError("Int requires a DSA PROVEN range proof; no proof was supplied")
+    if proof._issuer is not _RANGE_PROOF_ISSUER:
+        raise NativeLoweringError("Int range proof was not issued by the DSA range verifier")
     if proof.verdict != "PROVEN":
         raise NativeLoweringError(f"Int range proof must be PROVEN, got {proof.verdict!r}")
     if not proof.all_values_and_intermediates_in_range:
