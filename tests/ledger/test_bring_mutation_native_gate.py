@@ -31,6 +31,7 @@ def increment_source(strong=True):
 act increment [x ~ Int8] give Int8
     pact
         ask x >= 0
+        ask x <= 10
         {vow}
 {{
     give x + 1
@@ -50,6 +51,7 @@ bring dep.c.{increment}
 act twice [x ~ Int8] give Int8
     pact
         ask x >= 0
+        ask x <= 10
         vow result == x * 2 + 1
 {
     give x * 2 + 1
