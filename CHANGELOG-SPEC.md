@@ -1,9 +1,3 @@
-## 2026-12-29 — v0.2 Phase 1 bounded DX stabilization
-
-- Resmikan strict-policy Rejection Ledger dengan status `POLICY_REJECTED`, failure reasons, candidate artifact digest, non-executable flags, dan SHA3-256 integrity checksum. Rejected build tidak menghasilkan artifact atau manifest baru.
-- Tambahkan `shera verify --format=text` untuk ringkasan PROVEN/BREACH/UNKNOWN; JSON tetap default. Strict build rejection JSON menyertakan summary dan diagnostic-ledger path.
-- Tambahkan bounded closed-shape DoorState transition-decision example dan negative Tier 2 fixture untuk Locked + unlock.
-- Tidak ada perubahan EBNF, inti DSA solver, atau semantik Paket A-D.
 
 ## 2026-12-29 — Paket D: Proof-Carrying Trust Ledger (implementation in progress)
 

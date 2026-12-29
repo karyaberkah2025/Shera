@@ -102,6 +102,26 @@ class AdversarialTrustTrial(unittest.TestCase):
                 # cmd_build writes the fresh audit ledger before policy evaluation,
                 # but does not emit/seal a matching artifact after rejection.
                 rejected_ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+                self.assertEqual(rejected_ledger["build_outcome"]["status"], "POLICY_REJECTED")
+                self.assertFalse(rejected_ledger["build_outcome"]["artifact_emitted"])
+                self.assertFalse(rejected_ledger["build_outcome"]["execution_permitted"])
+                self.assertEqual(
+                    rejected_ledger["build_outcome"]["candidate_artifact_sha256"],
+                    rejected_ledger["audit_chain"]["artifact_hash"],
+                )
+                from src.ledger.ledger import Ledger
+                from src.ledger.trust import verify_pair
+                self.assertEqual(
+                    rejected_ledger["integrity"]["digest"],
+                    Ledger._integrity_digest(rejected_ledger),
+                )
+                self.assertTrue(verify_pair(artifact, rejected_ledger))
+                self.assertEqual(
+                    json.loads(artifact_path.read_text(encoding="utf-8")),
+                    artifact,
+                )
+                self.assertEqual(rejection["diagnostic_ledger"], ".shera/ledger.json")
+                self.assertIn("Ditolak oleh strict policy", rejection["summary"])
                 rejected_act = next(
                     item for item in rejected_ledger["audit_chain"]["acts"]
                     if item["realm"] == "money" and item["act"] == "clamp10"
@@ -157,6 +177,14 @@ class AdversarialTrustTrial(unittest.TestCase):
                 rejected_ledger_path = root / ".shera" / "ledger.json"
                 self.assertTrue(rejected_ledger_path.exists())
                 rejected_ledger = json.loads(rejected_ledger_path.read_text(encoding="utf-8"))
+                self.assertEqual(rejected_ledger["build_outcome"]["status"], "POLICY_REJECTED")
+                self.assertFalse(rejected_ledger["build_outcome"]["artifact_emitted"])
+                self.assertFalse(rejected_ledger["build_outcome"]["execution_permitted"])
+                from src.ledger.ledger import Ledger
+                self.assertEqual(
+                    rejected_ledger["integrity"]["digest"],
+                    Ledger._integrity_digest(rejected_ledger),
+                )
                 self.assertTrue(any(
                     item.get("verdict") == "UNKNOWN"
                     for item in rejected_ledger["audit_chain"]["obligations"]

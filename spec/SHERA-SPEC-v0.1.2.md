@@ -578,10 +578,6 @@ Backend solver aktual adalah Z3 4.x melalui C API. CVC5 fallback dan verifier in
 ### 16.6 Closed-shape proof boundary
 
 DSA melakukan exhaustive case-split atas tag varian closed-shape hanya pada fragment yang secara eksplisit didukung. Setiap arm feasible harus memenuhi seluruh obligation. Satu pelanggaran menghasilkan BREACH beserta counterexample arm; seluruh arm yang tercakup dan terbukti dapat menghasilkan PROVEN. Nested match dan bentuk match/control-flow/payload yang tidak didukung menghasilkan UNKNOWN secara fail-closed. Interpreter yang mampu menjalankan pola nested tidak berarti DSA juga telah membuktikannya.
-
-### 16.7 Human-readable CLI diagnostics
-
-`shera verify --format=json` mempertahankan JSON sebagai format default untuk otomasi. `shera verify --format=text` menampilkan ringkasan per act: PROVEN berarti kewajiban yang dilaporkan terbukti; BREACH menyertakan counterexample dan vow bila tersedia; UNKNOWN berarti belum dapat dibuktikan dalam fragment yang didukung. Formatter tidak mengubah verdict, witness, atau semantik DSA. Strict build rejection JSON menyertakan ringkasan manusia dan path ledger diagnostik.
 ---
 
 ## 17. ESSENCE HASH, SGR, DAN PROOF CACHE
@@ -678,12 +674,6 @@ Ledger mencatat source_files_hash, artifact_hash, dan compiler_version. source_f
 Mekanisme ini mendeteksi inkonsistensi antara sumber daya dan artefak yang tercatat. Ini bukan tanda tangan digital (PKI) dan tidak membuktikan identitas pembuat. Mekanisme ini mencegah pemakaian artefak/ledger lama terhadap source yang berubah tanpa memperbarui komitmen ledger. Ia tidak mencegah pihak yang dapat mengganti source, artefak, ledger, dan seluruh hash sekaligus untuk membuat pasangan baru yang konsisten; ia juga tidak membuktikan reproducible build.
 ---
 
-### 18.6 Forensic Rejection Ledger
-
-Ketika build mencapai evaluasi strict policy dan policy menolak kandidat build, Shera mempertahankan ledger audit diagnostik di `.shera/ledger.json`. Record `build_outcome` memuat status `POLICY_REJECTED`, nama policy, alasan penolakan, digest kandidat artefak untuk korelasi forensik, serta `artifact_emitted: false` dan `execution_permitted: false`. Checksum SHA3-256 dihitung ulang setelah record ditambahkan.
-
-Rejection Ledger bukan pasangan artifact/ledger yang disegel, bukan artefak eksekusi, dan tidak memberi izin menjalankan source. Build yang ditolak tidak menghasilkan artifact atau manifest baru. Artifact lama yang mungkin masih ada tidak cocok dengan ledger penolakan baru; strict loader harus menolak pasangan yang tidak cocok. Penolakan DSA yang berhenti sebelum evaluasi policy tidak diklaim menghasilkan ledger ini.
-
 ## 19. BACKEND v0.1: INTERPRETER (JUJUR)
 
 v0.1 memakai **tree-walking interpreter**. Alasan: memvalidasi semantik dan pact lebih cepat daripada membangun backend LLVM. LLVM = v0.3. Klaim "secepat C" **tidak boleh** muncul di v0.1.
@@ -696,7 +686,7 @@ v0.1 memakai **tree-walking interpreter**. Alasan: memvalidasi semantik dan pact
 |---|---|---|
 | `shera parse <file>` | Cetak AST/SGR | 0 ok, 2 syntax |
 | `shera check <file>` | Tipe + bond mekanis | 0 ok, 3 type |
-| `shera verify --tier=N [--format=json|text] <file>` | DSA; JSON default atau ringkasan manusia | 0 proven, 4 breach, 5 unknown |
+| `shera verify --tier=N <file>` | DSA | 0 proven, 4 breach, 5 unknown |
 | `shera build --tier=N` | Lowering + artefak | 0 ok |
 | `shera run --tier=N <file>` | Interpreter + tier policy | 0 ok, 4 breach, 5 unknown, 6 runtime guard |
 | `shera mutate --suggest` | Skor + usulan vow | 0 ok, 7 skor di bawah ambang |
@@ -897,10 +887,6 @@ act total_belanja [harga ~ List<Int>] give Int
 - "Tindakan `total_belanja` menjumlahkan harga setelah diskon, berjanji hasilnya tidak negatif, dengan batas langkah sebanyak jumlah item dan tanpa alokasi."
 
 ---
-
-### 28.x Verified state-machine example
-
-`examples/state_machine.sx` adalah bounded transition-decision untuk closed shape `DoorState`. Command 0 berarti lock dan command 1 berarti unlock; hasil 0/1 adalah state tujuan dan -1 berarti transisi ditolak. Tier 2 memeriksa klasifikasi pada seluruh jalur match. Fixture negatif `tests/golden/state_machine_illegal.sx` mengklaim semua transisi diterima; verifier harus menemukan counterexample Locked + unlock. Contoh ini tidak menyimpan state secara persisten dan bukan controller konkuren.
 
 ## 29. LAMPIRAN: BRIEF UNTUK QEN MODE AGEN
 

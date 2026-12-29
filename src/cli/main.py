@@ -288,7 +288,7 @@ def _persist_rejection_ledger(ledger_payload, policy, failures):
     }
     path=Path(".shera/ledger.json")
     temporary=path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(ledger_payload,indent=2,ensure_ascii=False,sort_keys=True)+"\\n",encoding="utf-8")
+    temporary.write_text(json.dumps(ledger_payload,indent=2,ensure_ascii=False,sort_keys=True)+"\n",encoding="utf-8")
     temporary.replace(path)
 
 

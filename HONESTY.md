@@ -904,14 +904,3 @@ The strict build records source_files_hash as a canonical SHA-256 digest over th
 Pernyataan batas integritas (rumusan owner):
 
 > Mekanisme integritas ini mendeteksi inkonsistensi antara sumber daya dan artefak yang tercatat. Ini bukan tanda tangan digital (PKI) dan tidak membuktikan identitas pembuat, namun mencegah pemalsuan artefak sepihak tanpa memperbarui ledger.
-
-
-## 2026-12-29 — v0.2 Phase 1: forensic policy-rejection ledger and CLI diagnostics
-
-Strict-policy build rejection now preserves audit evidence and finalizes `.shera/ledger.json` with `build_outcome`: `POLICY_REJECTED`, policy name, exact failure reasons, candidate artifact digest for diagnosis, and explicit `artifact_emitted: false` / `execution_permitted: false` flags. The SHA3-256 integrity checksum is recomputed after this record is added.
-
-This is a diagnostic Rejection Ledger, not a trusted artifact/ledger pair and not permission to execute the rejected program. No newly sealed artifact or manifest is emitted. If an older artifact remains on disk, its binding does not match the updated rejection ledger; strict loading must reject it. DSA BREACH or early UNKNOWN before policy evaluation is not claimed to produce this policy-rejection ledger.
-
-The CLI preserves JSON as the default machine-readable verification format and adds `shera verify --format=text` for human-readable PROVEN/BREACH/UNKNOWN summaries. BREACH includes the available counterexample; UNKNOWN is described as not proven, never as a proven violation. Strict build rejection JSON includes a human-readable summary and diagnostic-ledger path. EBNF, DSA semantics, solver, and Package A-D core algorithms are unchanged.
-
-`examples/state_machine.sx` is a bounded DoorState transition-decision example: command 0 locks, command 1 unlocks, and result -1 means rejected. Tier 2 proves the output classification remains in [-1, 1]. A paired negative fixture claims every transition is accepted; DSA must return BREACH with the Locked + unlock counterexample. This is not a persistent state store or concurrent controller.
