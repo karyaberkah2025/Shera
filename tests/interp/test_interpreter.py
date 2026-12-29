@@ -210,3 +210,51 @@ act get [items ~ List<Int>, index ~ Int] give Int {
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InterpreterDivisionEdgeTests(unittest.TestCase):
+    def test_int64_min_divided_by_negative_one_wraps_to_minimum(self):
+        source = """realm f3.int64_div_edge
+act divide [a ~ Int64, b ~ Int64] give Int64 {
+    give a / b
+}
+"""
+        minimum = -(1 << 63)
+        self.assertEqual(Interpreter(parse(source)).call("divide", [minimum, -1]), minimum)
+
+    def test_int64_min_modulo_negative_one_is_zero(self):
+        source = """realm f3.int64_mod_edge
+act remainder [a ~ Int64, b ~ Int64] give Int64 {
+    give a % b
+}
+"""
+        minimum = -(1 << 63)
+        self.assertEqual(Interpreter(parse(source)).call("remainder", [minimum, -1]), 0)
+
+    def test_int8_min_division_and_remainder_match_twos_complement_wrap(self):
+        source = """realm f3.int8_div_edge
+act divide [a ~ Int8, b ~ Int8] give Int8 {
+    give a / b
+}
+act remainder [a ~ Int8, b ~ Int8] give Int8 {
+    give a % b
+}
+"""
+        interpreter = Interpreter(parse(source))
+        self.assertEqual(interpreter.call("divide", [-128, -1]), -128)
+        self.assertEqual(interpreter.call("remainder", [-128, -1]), 0)
+
+    def test_division_and_remainder_by_zero_remain_runtime_guards(self):
+        source = """realm f3.zero_div_edge
+act divide [a ~ Int64, b ~ Int64] give Int64 {
+    give a / b
+}
+act remainder [a ~ Int64, b ~ Int64] give Int64 {
+    give a % b
+}
+"""
+        interpreter = Interpreter(parse(source))
+        with self.assertRaisesRegex(RuntimeGuardError, "division by zero"):
+            interpreter.call("divide", [7, 0])
+        with self.assertRaisesRegex(RuntimeGuardError, "modulo by zero"):
+            interpreter.call("remainder", [7, 0])
