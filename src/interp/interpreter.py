@@ -2,6 +2,7 @@ from __future__ import annotations
 import time
 from src.ast.nodes import *
 from src.runtime.capabilities import HostFunctionRegistry
+from src.runtime.filesystem import FileReadCapability
 
 def split_generic_type(type_name):
     if not isinstance(type_name,str) or "<" not in type_name or not type_name.endswith(">"):
@@ -118,6 +119,10 @@ class Interpreter:
         if not isinstance(type_ref,TypeRef):
             raise RuntimeGuardError(f"{context}: invalid runtime type descriptor")
         name=type_ref.name
+        if name=="FileReadCap":
+            if not isinstance(value, FileReadCapability):
+                raise RuntimeGuardError(f"{context}: FileReadCap must be host-minted")
+            return value
         if name=="Bool":
             if not isinstance(value,bool):
                 raise RuntimeGuardError(f"{context}: expected Bool")
