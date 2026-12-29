@@ -464,11 +464,25 @@ def lower_native_act(
         or any(has_advanced_expr(item.expr) for item in stmt.body)
         for stmt in act.body
     )
-    if has_advanced:
-        if program is None:
-            raise NativeLoweringError(
-                "F3-A2 aggregate/control-flow lowering requires the complete Program declaration context"
+    if has_advanced and program is None:
+        needs_program = (
+            any(str(item.type) in advanced_types for item in act.params)
+            or str(act.return_type) in advanced_types
+            or any(
+                stmt.kind == "match"
+                or (stmt.type is not None and str(stmt.type) in advanced_types)
+                or has_advanced_expr(stmt.expr)
+                for stmt in act.body
             )
+        )
+        if needs_program:
+            raise NativeLoweringError(
+                "F3-A2 aggregate lowering requires the complete Program declaration context"
+            )
+        # Preserve the A1 explicit unsupported-statement diagnostic for loops
+        # when callers use the legacy AST-only lowerer without Program context.
+        has_advanced = False
+    if has_advanced:
         from src.lower.parity import lower_native_parity_act
         return lower_native_parity_act(
             act, program,
