@@ -5,6 +5,7 @@ bond FileReadCap { root ~ Text }
 act read_text [cap ~ FileReadCap, path ~ Text] give Text
     pact
         ask path != ""
+        vow result != ""
     touch [IO]
     foreign "fs.read_text"
 {
