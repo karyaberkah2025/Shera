@@ -65,6 +65,8 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
         digest = hashlib.sha256(wasm_bytes).hexdigest()
         manifest = json.loads((path.parent / "manifest.json").read_text(encoding="utf-8"))
         payload = verify_native_manifest(manifest, trust_key_path, path.name, digest)
+        if payload.get("artifact_kind") != "wasm-module":
+            raise ValueError("exec-wasm refuses a signed artifact that is not a WASM module")
         entries = [item for item in payload["acts"] if item.get("binary") == path.name]
         if act_name is not None:
             entries = [item for item in entries if item.get("act") == act_name]
