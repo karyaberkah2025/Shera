@@ -26,8 +26,10 @@ def collect_entries(programs,tiers=None,reports=None):
                     entries.append({"kind":"assumed","realm":p.realm,"act":a.name,
                                     "statement":s.expr.value,"reviewed_by":None})
             if a.foreign:
+                rv=reports.get((p.realm,a.name)) or {}
                 entries.append({"kind":"foreign","target":a.foreign,"realm":p.realm,
-                                "act":a.name,"boundary_guards":bool(a.asks and a.vows)})
+                                "act":a.name,
+                                "boundary_guards":bool(a.asks and a.vows and rv.get("verdict")=="PROVEN")})
             for b in a.budget_bounds:
                 entries.append({"kind":"budget","realm":p.realm,"act":a.name,
                                 "limit":b.name,"expression":_expr_text(b.expr),

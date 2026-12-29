@@ -100,7 +100,7 @@ class TrustArtifactTests(unittest.TestCase):
             artifact_path.write_text(json.dumps(artifact), encoding="utf-8")
             ledger_path.write_text(json.dumps(ledger), encoding="utf-8")
             policy_path.write_text(json.dumps(POLICY), encoding="utf-8")
-            result = verify_trusted_execution(artifact_path, ledger_path, source, policy_path)
+            result = verify_trusted_execution(artifact_path, ledger_path, source, policy_path, project_root=root)
             self.assertEqual(result["status"], "TRUSTED")
             source.write_text(source.read_text() + "# tampered\n", encoding="utf-8")
             with self.assertRaisesRegex(TrustArtifactError, "source SHA-256 mismatch"):

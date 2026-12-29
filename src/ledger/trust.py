@@ -160,6 +160,7 @@ def verify_trusted_execution(
     ledger_path: str | Path,
     source_path: str | Path,
     policy_path: str | Path,
+    project_root: str | Path | None = None,
 ) -> dict:
     try:
         artifact = json.loads(Path(artifact_path).read_text(encoding="utf-8"))
@@ -176,12 +177,14 @@ def verify_trusted_execution(
     if failures:
         raise TrustArtifactError("; ".join(failures))
 
-    source = Path(source_path).resolve()
+    root = Path(project_root or Path.cwd()).resolve()
+    source = Path(source_path)
+    source = (root / source).resolve() if not source.is_absolute() else source.resolve()
     source_records = artifact.get("source_files")
     if not isinstance(source_records, dict):
         raise TrustArtifactError("artifact source_files binding is missing")
     try:
-        relative = str(source.relative_to(Path.cwd().resolve()))
+        relative = str(source.relative_to(root))
     except ValueError as exc:
         raise TrustArtifactError("source is outside the trusted project root") from exc
     expected = source_records.get(relative)
