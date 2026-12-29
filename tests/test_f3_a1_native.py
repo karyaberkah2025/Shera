@@ -349,8 +349,7 @@ class F3A1NativeLoweringTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("cc"), "C compiler is unavailable")
     def test_a1_p1_build_native_emits_binary_and_bound_sidecar(self):
-        from argparse import Namespace
-        from src.cli.main import cmd_build_native
+        from src.cli.main import main
         import os
         x = Expr("ident", "x")
         plus_one = Expr("binary", "+", [Expr("ident", "x"), Expr("number", 1)])
@@ -372,7 +371,7 @@ class F3A1NativeLoweringTests(unittest.TestCase):
             os.chdir(root)
             try:
                 with patch("src.cli.main.load_project", return_value=[(Path("main.sx"), program)]):
-                    result = cmd_build_native(Namespace(cc="cc", output="native-out", strict=False))
+                    result = main(["build-native", "--output", "native-out"])
             finally:
                 os.chdir(previous)
             self.assertEqual(result, 0)
@@ -391,7 +390,9 @@ class F3A1NativeLoweringTests(unittest.TestCase):
             function = library.shera_bounded_increment
             function.argtypes = [ctypes.c_int64]
             function.restype = ctypes.c_int64
-            self.assertEqual(function(7), Interpreter(program).call("bounded_increment", [7]))
+            interpreter = Interpreter(program)
+            for value in range(101):
+                self.assertEqual(function(value), interpreter.call("bounded_increment", [value]))
 
     @unittest.skipUnless(shutil.which("cc"), "C compiler is unavailable")
     def test_a1_n3_unsupported_type_is_rejected_and_reason_is_ledgered(self):
@@ -433,6 +434,74 @@ class F3A1NativeLoweringTests(unittest.TestCase):
         self.assertEqual(report.verdict, "BREACH")
         self.assertIsNone(proof)
         self.assertIn("contract/body intermediate", report.explanation)
+
+
+    def test_a1_p1_bool_native_compiles_and_matches_interpreter(self):
+        act = ActDecl(
+            name="identity_bool", params=[Param("flag", TypeRef("Bool"))],
+            return_type=TypeRef("Bool"), body=[Stmt("give", expr=Expr("ident", "flag"))],
+        )
+        program = Program("NativeBool", [], acts=[act])
+        with tempfile.TemporaryDirectory() as directory:
+            library = self._compile_native(act, directory)
+            function = library.shera_identity_bool
+            function.argtypes = [ctypes.c_bool]
+            function.restype = ctypes.c_bool
+            interpreter = Interpreter(program)
+            for value in (False, True):
+                self.assertEqual(function(value), interpreter.call("identity_bool", [value]))
+
+    @unittest.skipUnless(shutil.which("cc"), "C compiler is unavailable")
+    def test_a1_unknown_non_strict_build_retains_ask_guard_and_ledger(self):
+        from src.cli.main import main
+        import os
+        act = ActDecl(
+            name="guarded_identity", params=[Param("x", TypeRef("Int8"))],
+            return_type=TypeRef("Int8"),
+            asks=[Expr("binary", ">=", [Expr("ident", "x"), Expr("number", 0)])],
+            body=[Stmt("give", expr=Expr("ident", "x"))],
+        )
+        program = Program("NativeUnknown", [], acts=[act])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "main.sx").write_text("realm NativeUnknown\n", encoding="utf-8")
+            previous = os.getcwd()
+            os.chdir(root)
+            try:
+                with patch("src.cli.main.load_project", return_value=[(Path("main.sx"), program)]):
+                    result = main(["build-native", "--output", "native-out"])
+            finally:
+                os.chdir(previous)
+            self.assertEqual(result, 0)
+            ledger = json.loads((root / "native-out" / "ledger.json").read_text(encoding="utf-8"))
+            self.assertEqual(ledger["acts"][0]["verdict"], "UNKNOWN")
+            self.assertTrue(ledger["acts"][0]["guards_retained"])
+            self.assertTrue((root / "native-out" / ledger["acts"][0]["binary"]).is_file())
+
+    @unittest.skipUnless(shutil.which("cc"), "C compiler is unavailable")
+    def test_a1_unknown_strict_build_rejects_and_emits_no_binary(self):
+        from src.cli.main import main
+        import os
+        act = ActDecl(
+            name="unknown_identity", params=[Param("x", TypeRef("Int8"))],
+            return_type=TypeRef("Int8"), body=[Stmt("give", expr=Expr("ident", "x"))],
+        )
+        program = Program("NativeStrictUnknown", [], acts=[act])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "main.sx").write_text("realm NativeStrictUnknown\n", encoding="utf-8")
+            previous = os.getcwd()
+            os.chdir(root)
+            try:
+                with patch("src.cli.main.load_project", return_value=[(Path("main.sx"), program)]):
+                    result = main(["build-native", "--strict", "--output", "native-out"])
+            finally:
+                os.chdir(previous)
+            self.assertEqual(result, 5)
+            ledger = json.loads((root / "native-out" / "ledger.json").read_text(encoding="utf-8"))
+            self.assertEqual(ledger["status"], "UNKNOWN")
+            self.assertFalse(ledger["artifact_emitted"])
+            self.assertFalse(list((root / "native-out").glob("*.so")))
 
 if __name__ == "__main__":
     unittest.main()
