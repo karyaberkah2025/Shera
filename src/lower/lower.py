@@ -386,7 +386,7 @@ def lower_native_foreign_stub(
 static void shera_native_panic(void) { __builtin_trap(); }
 """
     else:
-        includes = """#include <stdbool.h>
+    includes = """#include <stdbool.h>
 #include <stdint.h>
 #include <limits.h>
 #include <stdlib.h>
@@ -670,7 +670,7 @@ static int64_t shera_int_mod(int64_t a, int64_t b) {
         + "\n}\n"
     )
     return (
-        f"/* lowering_semantics={LOWERING_SEMANTICS}; source_files_hash={source_files_hash} */\n"
+        f"/* lowering_semantics={LOWERING_SEMANTICS}; target={target}; source_files_hash={source_files_hash} */\n"
         + includes
         + "\n".join(checks)
         + int_helpers
