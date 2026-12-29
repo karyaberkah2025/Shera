@@ -1702,6 +1702,8 @@ def cmd_run(args):
             selected=next((a for a in p.acts if a.name==selected_name), candidates[0] if candidates else None)
         cap_positions=[i for i,param in enumerate(selected.params if selected else []) if str(param.type)=="FileReadCap"]
         if cap_positions:
+            if "FileReadCap" not in (policy.get("capabilities") or {}):
+                raise RuntimeGuardError("FileReadCap is not registered in the active capability policy")
             if selected.name != "main":
                 raise RuntimeGuardError("FileReadCap bootstrap is restricted to entry act main; non-entry act JSON invocation denied")
             if cap_positions != [0]:
