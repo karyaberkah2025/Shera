@@ -27,6 +27,8 @@ jobs:
           clang-18 --version | grep -F "18.1.8"
       - name: Install Shera
         run: python -m pip install -e .
+      - name: B3 freestanding WASM scalar emitter acceptance
+        run: python -m unittest tests.test_b3_wasm -v
       - name: B1 capability checker acceptance
         run: python -m unittest tests.checker.test_capability_checker -v
       - name: B1-G2 runtime filesystem capability acceptance
@@ -238,8 +240,6 @@ jobs:
           path: custom-m2-pact-only-diagnostic.json
           if-no-files-found: warn
 
-      - name: B3 freestanding WASM scalar emitter acceptance
-        run: python -m unittest tests.test_b3_wasm -v
       - name: F3-A1 native scalar lowering acceptance
         run: |
           set -euo pipefail
