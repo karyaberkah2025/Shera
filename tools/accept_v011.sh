@@ -25,10 +25,13 @@ assignment_output="$(shera run tests/golden/g1_assignment.sx --act increment)"
 python -c 'import json,sys; result=json.load(sys.stdin); assert result["result"] == 10, result' <<< "$assignment_output"
 
 echo "[accept-v0.1.1] negative parser control"
+negative_fixture="$(mktemp --suffix=.sx)"
+cp tests/parser/fixtures/g1_neg_syntax.sx.invalid "$negative_fixture"
 set +e
-shera parse tests/parser/fixtures/g1_neg_syntax.sx >/dev/null 2>&1
+shera parse "$negative_fixture" >/dev/null 2>&1
 parse_status=$?
 set -e
+rm -f "$negative_fixture"
 test "$parse_status" -eq 2
 
 echo "[accept-v0.1.1] mutation calibration: strong golden suite >= tau=0.8 and vow true trap = 0"
