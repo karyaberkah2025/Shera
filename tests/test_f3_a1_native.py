@@ -397,12 +397,12 @@ class F3A1NativeLoweringTests(unittest.TestCase):
                 self.assertEqual(function(value), interpreter.call("bounded_increment", [value]))
 
     @unittest.skipUnless(shutil.which("cc"), "C compiler is unavailable")
-    def test_a1_n3_unsupported_type_is_rejected_and_reason_is_ledgered(self):
+    def test_a1_n3_unused_list_parameter_is_rejected_and_reason_is_ledgered(self):
         from argparse import Namespace
         from src.cli.main import cmd_build_native
         import os
         act = ActDecl(
-            name="unsupported_text", params=[Param("value", TypeRef("Text"))],
+            name="unsupported_list", params=[Param("xs", TypeRef("List", [TypeRef("Int")]))],
             return_type=TypeRef("Int"), body=[Stmt("give", expr=Expr("number", 1))],
         )
         program = Program("NativeUnsupported", [], acts=[act])
@@ -419,7 +419,7 @@ class F3A1NativeLoweringTests(unittest.TestCase):
             self.assertEqual(result, 3)
             ledger = json.loads((root / "native-out" / "ledger.json").read_text(encoding="utf-8"))
             self.assertEqual(ledger["status"], "REJECTED")
-            self.assertIn("unsupported native type", ledger["rejection"]["reason"])
+            self.assertIn("List<Int> parameter is not used by a DSA-proven len/index operation", ledger["rejection"]["reason"])
             self.assertFalse(list((root / "native-out").glob("*.so")))
 
     def test_a1_x1_range_proof_checks_contract_ask_intermediates_too(self):
