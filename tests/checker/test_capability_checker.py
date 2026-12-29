@@ -62,7 +62,7 @@ act main [] give Text {
 }
 """)
         result = check(program, policy=POLICY)
-        self.assertTrue(any("E-CAP-001" in error and "host-minted" in error for error in result.errors), result.errors)
+        self.assertTrue(any("E-CAP-002" in error and "host-minted" in error for error in result.errors), result.errors)
 
     def test_same_capability_can_be_passed_twice_without_move(self):
         result = check(parse(SOURCE), policy=POLICY)
@@ -108,7 +108,7 @@ act main [] give Text {
             finally:
                 os.chdir(previous)
             self.assertEqual(raised.exception.code, 3)
-            self.assertIn("E-CAP-001", stderr.getvalue())
+            self.assertIn("E-CAP-002", stderr.getvalue())
 
 
 if __name__ == "__main__":
