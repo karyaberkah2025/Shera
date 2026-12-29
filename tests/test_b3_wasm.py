@@ -280,7 +280,7 @@ class B3WasmScalarAcceptance(unittest.TestCase):
             try:
                 import os
                 os.chdir(directory)
-                fake_program = SimpleNamespace(brings=[object()], acts=[])
+                fake_program = Program("B3WeakBring", ["weak.module"], acts=[])
                 args = SimpleNamespace(file="weak.sx", link_source=[], policy="strict",
                     strict=False, tier=2, policy_file="strict.policy", target="wasm32",
                     exe=False, cc="clang-18", signing_key=None, output=".shera/wasm",
