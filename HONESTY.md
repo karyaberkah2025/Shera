@@ -999,3 +999,8 @@ Runner #353 tested commit `ac99aeaec224a7407617da2db654060cdc1b73a9`. The F2-C i
 ### Runner #354 — RED, preserved
 
 Runner #354 tested commit `a70f03c19cdc640a2215b999211fcf6b3758f0cf`. The F2-C runtime and DSA tests used a `match value { ... }` form that is not Shera syntax. The existing grammar uses `flow value | pattern -> arm`; the parser correctly rejected the invalid fixtures before type checking or runtime execution. This was an assistant-authored acceptance-fixture mistake, not evidence that the parser or runtime regressed. The tests are corrected to use the existing `flow` syntax; no EBNF change is made. Runner #354 remains RED in the audit history.
+
+
+### Runner #355 — RED, preserved
+
+Runner #355 tested commit `f88654fd089a230f23286476b81add5f337123fc`. The F2-C fixtures were changed from the invalid `match` statement to Shera's actual `flow` match construct, but placed the first pattern on the line after the opening `|`. The parser requires the first pattern immediately after that delimiter (for example, `flow value | OptionSome[x] -> ...`); it correctly rejected the newline-separated fixture. This is another assistant-authored fixture formatting error, not a reason to change the parser or EBNF. The fixtures are corrected in place. Runner #355 remains RED in the audit history.

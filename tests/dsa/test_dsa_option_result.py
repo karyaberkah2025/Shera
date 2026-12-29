@@ -26,8 +26,7 @@ act match_option [value ~ Option<Int>] give Int
     pact
         vow result == 0
 {
-    flow value |
-        OptionSome[x] -> 0
+    flow value | OptionSome[x] -> 0
         | OptionNone -> 0
     give 0
 }
@@ -41,8 +40,7 @@ act match_result [value ~ Result<Int,Int>] give Int
     pact
         vow result == 0
 {
-    flow value |
-        ResultOk[x] -> 0
+    flow value | ResultOk[x] -> 0
         | ResultErr[e] -> 0
     give 0
 }
