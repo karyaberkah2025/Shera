@@ -114,7 +114,7 @@ class B3WasmScalarAcceptance(unittest.TestCase):
         )
         for act, expected in (
             (aggregate, "scalar F3-A1"),
-            (foreign, "capability-handle ABI"),
+            (foreign, "only the registered host operation"),
         ):
             with self.subTest(act=act.name):
                 with self.assertRaisesRegex(NativeLoweringError, expected):
