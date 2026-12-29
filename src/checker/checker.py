@@ -705,8 +705,14 @@ class Checker:
                 if len(e.children)!=3:
                     self.error("map: expected an Option<Int> and a named total Int -> Int act callback")
                     return "Unknown"
-                option_type=self.infer(e.children[1],env,allow_result,allow_old)
-                if option_type!="Option<Int>":
+                option_expr=e.children[1]
+                option_type=self.infer(option_expr,env,allow_result,allow_old)
+                is_none_literal=(
+                    option_expr.kind=="ident" and option_expr.value=="OptionNone"
+                )
+                if option_type!="Option<Int>" and not (
+                    option_type=="Option<Unknown>" and is_none_literal
+                ):
                     self.error(f"map currently supports Option<Int>, got {option_type}")
                     return "Unknown"
                 callback_expr=e.children[2]

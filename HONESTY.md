@@ -1019,3 +1019,8 @@ Runner #358 tested commit `5f57f3dcd4a068c2a4da5af18ab3e35dcc2029a5`. The unifie
 ### Runner #359 — GREEN
 
 Runner #359 tested commit `8e20d73e41f414b88e38167e265190818b2d776f` and completed SUCCESS: https://github.com/karyaberkah2025/Shera/actions/runs/52483593197. The unified acceptance pack ran 352 tests and reported OK. The dedicated F2-A Runtime Collections, F2-B Symbolic List bounds/runtime agreement, F2-C Runtime Option/Result, and F2-C DSA Option/Result steps all completed successfully. The new bounded `map` runtime positive cases, callback-whitelist negative control, and DSA proof test passed. The full workflow also completed all remaining engineering, benchmark, and usability steps successfully. This closes F2-C within its documented `Option<Int>` callback whitelist; it does not close F2-D or F2 as a whole.
+
+
+### Runner #360 — RED, preserved
+
+Runner #360 tested commit `2c9cfa57f49927ffea6fce475122fbce1f5093be`. The new F2-D differential suite exposed a checker inference gap for the literal `OptionNone`: its standalone inferred type is `Option<Unknown>`, so the bounded `map` checker rejected `map[OptionNone, increment]` before DSA. The other F2-D assertions were also short-circuited by this shared checker error. This is a real, narrowly scoped type-inference gap: a bare None has no payload type, and the callback contract determines the mapped Option payload as Int. The correction accepts `Option<Unknown>` only when the source expression is exactly the reserved `OptionNone` literal; arbitrary unknown Option expressions remain rejected. Runner #360 remains RED in the audit history.
