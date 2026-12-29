@@ -237,6 +237,61 @@ def cmd_check(args):
     print(json.dumps({"status":"OK","realm":linked.entry.realm,"linked_realms":list(linked.order),"errors":r.errors,"warnings":r.warnings},indent=2))
     return 0
 
+def _format_counterexample(example):
+    if not isinstance(example,dict) or not example:
+        return "tidak tersedia"
+    parts=[]
+    shape=example.get("shape"); variant=example.get("variant")
+    if shape and variant:
+        parts.append(f"state = {variant} ({shape})")
+    for key,value in example.items():
+        if key in {"shape","variant","payload_bindings"} or key.endswith(".__tag__"):
+            continue
+        parts.append(f"{key} = {value}")
+    payloads=example.get("payload_bindings")
+    if isinstance(payloads,dict):
+        parts.extend(f"{key} = {value}" for key,value in payloads.items())
+    return "; ".join(parts) if parts else "model solver tidak memuat nilai konkret"
+
+
+def verification_summary(report):
+    verdict=report.get("verdict","UNKNOWN")
+    target=".".join(item for item in (report.get("realm"),report.get("act")) if item) or "act"
+    if verdict=="BREACH":
+        witness=_format_counterexample(report.get("counter_example"))
+        obligation=report.get("obligation")
+        suffix=f"; melanggar vow '{obligation}'" if obligation else ""
+        return f"BREACH pada {target}: counterexample {witness}{suffix}."
+    if verdict=="UNKNOWN":
+        reason=report.get("explanation") or "fragmen ini belum dapat dibuktikan oleh DSA"
+        return f"UNKNOWN pada {target}: belum terbukti ({reason})."
+    if verdict=="PROVEN":
+        return f"PROVEN pada {target}: seluruh kewajiban yang dilaporkan terbukti."
+    if verdict=="NOT_RUN":
+        return f"NOT_RUN pada {target}: verifikasi statis tidak dijalankan pada tier ini."
+    return f"{verdict} pada {target}: {report.get('explanation') or 'tidak ada penjelasan tambahan'}."
+
+
+def _policy_rejection_summary(failures):
+    details="; ".join(str(item) for item in failures) or "policy tidak menerima build"
+    return f"Ditolak oleh strict policy: {details}."
+
+
+def _persist_rejection_ledger(ledger_payload, policy, failures):
+    ledger_payload["build_outcome"]={
+        "status":"POLICY_REJECTED","policy":policy.get("name","strict"),
+        "failures":list(failures),"artifact_emitted":False,"execution_permitted":False,
+        "candidate_artifact_sha256":ledger_payload.get("audit_chain",{}).get("artifact_hash"),
+    }
+    ledger_payload["integrity"]={
+        "algorithm":"sha3-256","digest":Ledger._integrity_digest(ledger_payload)
+    }
+    path=Path(".shera/ledger.json")
+    temporary=path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(ledger_payload,indent=2,ensure_ascii=False,sort_keys=True)+"\\n",encoding="utf-8")
+    temporary.replace(path)
+
+
 def cmd_verify(args):
     try:
         linked=load_linked_project(args.file)
@@ -245,12 +300,14 @@ def cmd_verify(args):
     p=linked.program
     check_or_exit(p)
     reports,_=verify_with_auto_tier(p) if args.tier=="auto" else verify_with_cache(p,args.tier)
-    print(json.dumps(reports,indent=2,ensure_ascii=False))
+    if args.format=="text":
+        for report in reports: print(verification_summary(report))
+    else:
+        print(json.dumps(reports,indent=2,ensure_ascii=False))
     if args.tier==1: return 0
     if any(x["verdict"]=="BREACH" for x in reports): return EXIT["breach"]
     if any(x["verdict"]=="UNKNOWN" for x in reports): return EXIT["unknown"]
     return 0
-
 def cmd_build(args):
     try: loaded=load_project()
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
@@ -397,8 +454,11 @@ def cmd_build(args):
             policy=load_policy(args.policy_file)
             policy_failures=evaluate_policy(artifact,ledger_payload,policy)
             if policy_failures:
+                _persist_rejection_ledger(ledger_payload,policy,policy_failures)
                 print(json.dumps({"status":"POLICY_REJECTED","policy":policy.get("name","strict"),
-                                  "failures":policy_failures},indent=2),file=sys.stderr)
+                                  "failures":policy_failures,"summary":_policy_rejection_summary(policy_failures),
+                                  "diagnostic_ledger":".shera/ledger.json","artifact_emitted":False},
+                                 indent=2,ensure_ascii=False),file=sys.stderr)
                 return EXIT["audit"]
     except TrustArtifactError as e:
         print(f"trust policy error: {e}",file=sys.stderr); return EXIT["audit"]
@@ -459,10 +519,12 @@ def cmd_run(args):
         argv=json.loads(args.args) if args.args else []
         reports,_=verify_with_cache(p,args.tier)
         if any(item["verdict"]=="BREACH" for item in reports):
-            print(json.dumps({"status":"BREACH","tier":args.tier,"reports":reports},ensure_ascii=False),file=sys.stderr)
+            print(json.dumps({"status":"BREACH","tier":args.tier,"reports":reports,
+                              "summary":"; ".join(verification_summary(x) for x in reports if x.get("verdict")=="BREACH")},ensure_ascii=False),file=sys.stderr)
             return EXIT["breach"]
         if args.tier==3 and any(item["verdict"]!="PROVEN" for item in reports):
-            print(json.dumps({"status":"UNKNOWN","tier":3,"reports":reports},ensure_ascii=False),file=sys.stderr)
+            print(json.dumps({"status":"UNKNOWN","tier":3,"reports":reports,
+                              "summary":"; ".join(verification_summary(x) for x in reports if x.get("verdict")=="UNKNOWN")},ensure_ascii=False),file=sys.stderr)
             return EXIT["unknown"]
         value=run_program(p,args.act,argv)
         print(json.dumps({"result":value,"tier":args.tier,"verification":reports,
@@ -545,7 +607,7 @@ def make_parser():
     subs=p.add_subparsers(dest="command",required=True)
     s=subs.add_parser("parse"); s.add_argument("file"); s.set_defaults(func=cmd_parse)
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
-    s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.set_defaults(func=cmd_verify)
+    s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
