@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+
+class TrustArtifactError(ValueError):
+    pass
+
+
+def canonical_json(value: dict) -> bytes:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+
+
+def _artifact_material(artifact: dict) -> dict:
+    return {key: value for key, value in artifact.items() if key != "binding"}
+
+
+def _ledger_material(ledger: dict) -> dict:
+    return {
+        key: value for key, value in ledger.items()
+        if key not in ("binding", "integrity")
+    }
+
+
+def sha256_payload(value: dict) -> str:
+    return hashlib.sha256(canonical_json(value)).hexdigest()
+
+
+def seal_pair(artifact: dict, ledger: dict) -> tuple[dict, dict]:
+    """Bind canonical artifact and ledger payloads without a circular hash."""
+    artifact = dict(artifact)
+    ledger = dict(ledger)
+    artifact_hash = sha256_payload(_artifact_material(artifact))
+    ledger_hash = sha256_payload(_ledger_material(ledger))
+    binding = {
+        "algorithm": "sha256-canonical-payload-v1",
+        "artifact_sha256": artifact_hash,
+        "ledger_sha256": ledger_hash,
+    }
+    artifact["binding"] = dict(binding)
+    ledger["binding"] = dict(binding)
+    return artifact, ledger
+
+
+def verify_pair(artifact: dict, ledger: dict) -> list[str]:
+    failures = []
+    ab = artifact.get("binding")
+    lb = ledger.get("binding")
+    if not isinstance(ab, dict) or not isinstance(lb, dict):
+        return ["artifact/ledger binding metadata is missing"]
+    if ab != lb:
+        failures.append("artifact and ledger binding metadata disagree")
+    if ab.get("algorithm") != "sha256-canonical-payload-v1":
+        failures.append("unsupported artifact/ledger binding algorithm")
+    expected_artifact = sha256_payload(_artifact_material(artifact))
+    expected_ledger = sha256_payload(_ledger_material(ledger))
+    if ab.get("artifact_sha256") != expected_artifact:
+        failures.append("artifact_sha256 mismatch")
+    if ab.get("ledger_sha256") != expected_ledger:
+        failures.append("ledger_sha256 mismatch")
+    integrity = ledger.get("integrity")
+    if not isinstance(integrity, dict) or integrity.get("algorithm") != "sha3-256":
+        failures.append("ledger integrity metadata is missing or unsupported")
+    else:
+        material = {k: v for k, v in ledger.items() if k != "integrity"}
+        if integrity.get("digest") != hashlib.sha3_256(canonical_json(material)).hexdigest():
+            failures.append("ledger integrity checksum mismatch")
+    return failures
+
+
+def load_policy(path: str | Path) -> dict:
+    try:
+        policy = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise TrustArtifactError(f"cannot load policy {path}: {exc}") from exc
+    if not isinstance(policy, dict) or policy.get("schema_version") != 1:
+        raise TrustArtifactError("unsupported or malformed policy schema")
+    threshold = policy.get("mutation_threshold")
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not 0 <= threshold <= 1:
+        raise TrustArtifactError("policy mutation_threshold must be between 0 and 1")
+    if not isinstance(policy.get("critical_realms"), list) or not all(
+        isinstance(item, str) and item for item in policy["critical_realms"]
+    ):
+        raise TrustArtifactError("policy critical_realms must be an array of realm names")
+    for flag in ("reject_unknown", "reject_assumed_in_critical", "require_foreign_boundary_guards"):
+        if not isinstance(policy.get(flag), bool):
+            raise TrustArtifactError(f"policy {flag} must be boolean")
+    return policy
+
+
+def _realm_is_critical(realm: str, critical_realms: list[str]) -> bool:
+    return any(realm == item or realm.startswith(item + ".") for item in critical_realms)
+
+
+def evaluate_policy(artifact: dict, ledger: dict, policy: dict) -> list[str]:
+    failures = []
+    threshold = float(policy["mutation_threshold"])
+    critical = policy["critical_realms"]
+    chain = ledger.get("audit_chain")
+    if not isinstance(chain, dict):
+        return ["ledger audit_chain is missing"]
+    acts = chain.get("acts")
+    obligations = chain.get("obligations")
+    entries = ledger.get("entries")
+    if not isinstance(acts, list) or not isinstance(obligations, list) or not isinstance(entries, list):
+        return ["ledger audit_chain or entries has an invalid shape"]
+
+    for item in acts:
+        if not isinstance(item, dict):
+            failures.append("malformed act audit record")
+            continue
+        realm = item.get("realm", "")
+        score = item.get("mutation_score")
+        if _realm_is_critical(realm, critical):
+            if isinstance(score, bool) or not isinstance(score, (int, float)):
+                failures.append(f"critical realm {realm} has no reproducible mutation score")
+            elif score < threshold:
+                failures.append(
+                    f"weak specification in critical realm {realm}.{item.get('act')}: "
+                    f"mutation_score {score:.4f} < {threshold:.4f}"
+                )
+
+    if policy["reject_unknown"]:
+        for obligation in obligations:
+            if isinstance(obligation, dict) and obligation.get("verdict") == "UNKNOWN":
+                failures.append(
+                    f"UNKNOWN obligation: {obligation.get('realm')}.{obligation.get('act')} "
+                    f"({obligation.get('expression')})"
+                )
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            failures.append("malformed trust ledger entry")
+            continue
+        kind = entry.get("kind")
+        realm = entry.get("realm", "")
+        if (
+            policy["reject_assumed_in_critical"]
+            and kind == "assumed"
+            and _realm_is_critical(realm, critical)
+        ):
+            failures.append(f"assumed is forbidden in critical realm {realm}")
+        if (
+            policy["require_foreign_boundary_guards"]
+            and kind == "foreign"
+            and entry.get("boundary_guards") is not True
+        ):
+            failures.append(
+                f"foreign boundary guards are not attested for {realm}.{entry.get('act')}"
+            )
+    return failures
+
+
+def verify_trusted_execution(
+    artifact_path: str | Path,
+    ledger_path: str | Path,
+    source_path: str | Path,
+    policy_path: str | Path,
+) -> dict:
+    try:
+        artifact = json.loads(Path(artifact_path).read_text(encoding="utf-8"))
+        ledger = json.loads(Path(ledger_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise TrustArtifactError(f"trusted artifact or ledger cannot be read: {exc}") from exc
+    if not isinstance(artifact, dict) or not isinstance(ledger, dict):
+        raise TrustArtifactError("trusted artifact and ledger roots must be objects")
+    failures = verify_pair(artifact, ledger)
+    if failures:
+        raise TrustArtifactError("; ".join(failures))
+    policy = load_policy(policy_path)
+    failures = evaluate_policy(artifact, ledger, policy)
+    if failures:
+        raise TrustArtifactError("; ".join(failures))
+
+    source = Path(source_path).resolve()
+    source_records = artifact.get("source_files")
+    if not isinstance(source_records, dict):
+        raise TrustArtifactError("artifact source_files binding is missing")
+    try:
+        relative = str(source.relative_to(Path.cwd().resolve()))
+    except ValueError as exc:
+        raise TrustArtifactError("source is outside the trusted project root") from exc
+    expected = source_records.get(relative)
+    if not isinstance(expected, str):
+        raise TrustArtifactError(f"source is not part of this trusted build: {relative}")
+    actual = hashlib.sha256(source.read_bytes()).hexdigest()
+    if actual != expected:
+        raise TrustArtifactError(f"source SHA-256 mismatch: {relative}")
+    return {
+        "status": "TRUSTED",
+        "policy": policy.get("name", "strict"),
+        "artifact_sha256": artifact["binding"]["artifact_sha256"],
+        "ledger_sha256": ledger["binding"]["ledger_sha256"],
+    }

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "strict",
+  "mutation_threshold": 0.8,
+  "critical_realms": [
+    "kernel",
+    "crypto",
+    "money",
+    "security"
+  ],
+  "reject_unknown": true,
+  "reject_assumed_in_critical": true,
+  "require_foreign_boundary_guards": true
+}
