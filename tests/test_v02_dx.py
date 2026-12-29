@@ -21,7 +21,7 @@ class V02DeveloperExperienceTests(unittest.TestCase):
 
     def test_state_machine_example_is_typechecked_and_proven_at_tier2(self):
         from src.checker.checker import check
-        path = ROOT / "examples" / "state_machine.sx"
+        path = ROOT / "examples" / "interpreter" / "state_machine.sx"
         program = parse(path.read_text(encoding="utf-8"))
         self.assertEqual(check(program).errors, [])
         reports = verify_program(program, 2)
@@ -40,7 +40,7 @@ class V02DeveloperExperienceTests(unittest.TestCase):
         self.assertEqual(witness.get("result"), -1)
 
     def test_tier2_cli_proves_valid_and_breaches_illegal_state_machine(self):
-        valid = str(ROOT / "examples" / "state_machine.sx")
+        valid = str(ROOT / "examples" / "interpreter" / "state_machine.sx")
         code, stdout, stderr = self.invoke(["verify", "--tier=2", valid])
         self.assertEqual(code, 0, stderr)
         self.assertEqual(json.loads(stdout)[0]["verdict"], "PROVEN")
