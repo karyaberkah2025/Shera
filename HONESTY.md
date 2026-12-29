@@ -873,3 +873,14 @@ The exact ten-row per-task aggregate was recovered from the JSON report printed 
 | add8_safe | 4/5 | 4/5 | 5 | 3/5 |
 
 Runner #265 completed SUCCESS. The workflow uploaded the benchmark report, official paired M2 evidence (ledger/table/raw inputs), and the separate 15-response diagnostic artifact. The workflow's success is CI validation only; the M2 product comparison remains MEASURED/FAIL and release remains BLOCKED. The ten archived raw response files were not changed.
+
+
+## Historical finance acid-test closure — 29 December 2026
+
+The root-level `finance/types.sx`, `finance/ledger.sx`, and `finance/main.sx` files were temporary integration acid-test inputs. They were not a product target, a language feature, or part of the canonical Shera specification.
+
+**Historical evidence:** GitHub Actions Runner #319 (run `52452318145`) completed SUCCESS against commit `b26b23946fef3a86d8f76b7db07165c991e76451`. At that revision, the workflow's `Secure Transfer Core Tier 2 proof and interpreter execution` step successfully ran `shera verify --tier=2 finance/ledger.sx` and `shera run finance/main.sx`. This is an authentic historical integration result for those test inputs; it is not a product requirement or a claim that a finance application is part of Shera.
+
+The underlying language capabilities remain covered by domain-neutral regression tests: `tests/test_dsa_symbolic_state.py` covers symbolic state and assignment; `tests/dsa/test_dsa_records.py` covers field-wise record verification and a counterexample; and `tests/modules/test_loader.py` covers imported realms, imported form declarations, CLI verification, and interpreter execution. These tests run through the unified unit-test acceptance path.
+
+The finance-specific source files and their dedicated CI acceptance step have therefore been retired. The active specification does not define a finance product, and Packages B, C, and D must not depend on these files or on Runner #319. Runner #319 remains recorded here solely as historical engineering evidence.

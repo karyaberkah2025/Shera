@@ -5,50 +5,42 @@ from src.dsa.solver import verify_program
 from src.parser.parser import parse
 
 
-TRANSFER = """realm finance.transfer
-form Account {
-    id ~ Text,
-    balance ~ Int,
+POINT = """realm research.geometry
+form Point {
+    x ~ Int,
+    y ~ Int,
 }
-form TransferOutcome {
-    success ~ Bool,
-    new_sender_balance ~ Int,
-    new_receiver_balance ~ Int,
-}
-act transfer [sender ~ Account, receiver ~ Account, amount ~ Int] give TransferOutcome
+act translate [point ~ Point, amount ~ Int] give Point
     pact
-        ask amount > 0
-        ask sender.balance >= amount
-        vow sender.balance + receiver.balance == result.new_sender_balance + result.new_receiver_balance
-        vow result.new_sender_balance == sender.balance - amount
-        vow result.new_receiver_balance == receiver.balance + amount
-        vow result.success == true
+        ask amount >= 0
+        vow result.x == point.x + amount
+        vow result.y == point.y + amount
 {
-    hold outcome = TransferOutcome { success = true, new_sender_balance = sender.balance - amount, new_receiver_balance = receiver.balance + amount }
-    give outcome
+    hold output = Point { x = point.x + amount, y = point.y + amount }
+    give output
 }
 """
 
-BROKEN_TRANSFER = TRANSFER.replace(
-    "new_receiver_balance = receiver.balance + amount",
-    "new_receiver_balance = receiver.balance - amount",
+BROKEN_POINT = POINT.replace(
+    "y = point.y + amount",
+    "y = point.y - amount",
 )
 
 
 class DSARecordTests(unittest.TestCase):
-    def test_form_fields_are_symbolically_verified(self):
-        program=parse(TRANSFER)
-        self.assertEqual(check(program).errors,[])
-        report=verify_program(program,2)[0]
-        self.assertEqual(report.verdict,"PROVEN",report.explanation)
+    def test_point_fields_are_symbolically_verified(self):
+        program = parse(POINT)
+        self.assertEqual(check(program).errors, [])
+        report = verify_program(program, 2)[0]
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
 
-    def test_incorrect_record_field_is_a_breach(self):
-        program=parse(BROKEN_TRANSFER)
-        self.assertEqual(check(program).errors,[])
-        report=verify_program(program,2)[0]
-        self.assertEqual(report.verdict,"BREACH",report.explanation)
+    def test_incorrect_point_field_is_a_breach(self):
+        program = parse(BROKEN_POINT)
+        self.assertEqual(check(program).errors, [])
+        report = verify_program(program, 2)[0]
+        self.assertEqual(report.verdict, "BREACH", report.explanation)
         self.assertTrue(report.counter_example)
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     unittest.main()

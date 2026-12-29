@@ -88,11 +88,6 @@ jobs:
           test "$status" -eq 5
       - name: Tiered compiler behavior acceptance
         run: python -m unittest tests.test_tiers -v
-      - name: Secure Transfer Core Tier 2 proof and interpreter execution
-        run: |
-          set -euo pipefail
-          shera verify --tier=2 finance/ledger.sx
-          shera run finance/main.sx
       - name: Interpreter, SGR, mutation, ledger and build
         run: |
           set -euo pipefail
