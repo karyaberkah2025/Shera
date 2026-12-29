@@ -157,5 +157,37 @@ act main [] give Int { give 0 }
             load_linked_project(entry, self.root)
 
 
+    def test_cli_verify_resolves_imported_form_declarations(self):
+        import contextlib
+        import io
+        import json
+        from unittest.mock import patch
+        from src.cli.main import main
+
+        self.write("app/types.sx", """realm app.types
+form Point {
+    x ~ Int,
+}
+""")
+        self.write("app/ledger.sx", """realm app.ledger
+bring app.types.{Point}
+act identity [point ~ Point] give Point
+    pact
+        vow result.x == point.x
+{
+    hold output = Point { x = point.x }
+    give output
+}
+""")
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with patch("src.modules.loader.Path.cwd", return_value=self.root):
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                status = main(["verify", "--tier=2", "app/ledger.sx"])
+        self.assertEqual(status, 0, stderr.getvalue())
+        reports = json.loads(stdout.getvalue())
+        self.assertEqual(reports[0]["verdict"], "PROVEN", reports)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -56,7 +56,7 @@ def verify_with_cache(program,tier=2,cache=None):
     for act in program.acts:
         h=essence_hash(act,{s.name:s for s in program.seals})
         context_hash=act_context_hash(program,act)
-        key=cache.key(h,tier,solver_version(),"0.1.1",{"dsa_semantics":"g2-integrity-1","act_context":context_hash})
+        key=cache.key(h,tier,solver_version(),"0.1.2",{"dsa_semantics":"g3-symbolic-state-records-1","act_context":context_hash})
         if tier>=2 and act.foreign:
             from src.dsa.solver import verify_act
             report=verify_act(program,act,tier,h,_validated=True).to_dict()
@@ -91,7 +91,12 @@ def cmd_check(args):
     return 0
 
 def cmd_verify(args):
-    p=read_program(args.file); check_or_exit(p)
+    try:
+        linked=load_linked_project(args.file)
+    except ModuleResolutionError as e:
+        print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
+    p=linked.program
+    check_or_exit(p)
     reports,_=verify_with_cache(p,args.tier); print(json.dumps(reports,indent=2,ensure_ascii=False))
     if args.tier==1: return 0
     if any(x["verdict"]=="BREACH" for x in reports): return EXIT["breach"]

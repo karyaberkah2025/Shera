@@ -117,8 +117,10 @@ class Z3Ctypes:
             pass
 
 class SMTEncoder:
-    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000):
-        self.act=act; self.constants=constants or {}; self.timeout_ms=timeout_ms; self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
+    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000,forms=None):
+        self.act=act; self.constants=constants or {}; self.timeout_ms=timeout_ms
+        self.forms={f.name:{field.name:str(field.type) for field in f.fields} for f in (forms or [])}
+        self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
         self._init()
     def _init(self):
         P=self.backend.P; cfg=self.backend.cfg(); ctx=self.backend.ctxf(cfg); self.backend.del_cfg(cfg); self.ctx=ctx
@@ -156,12 +158,45 @@ class SMTEncoder:
         if e.kind=="text": return "Text"
         if e.kind in ("ident","old"): return env.get(e.value,fallback)
         if e.kind=="result": return env.get("result",fallback)
+        if e.kind=="form": return e.value
+        if e.kind=="member":
+            base=self.expr_type(e.children[0],env,fallback)
+            return self.forms.get(base,{}).get(e.value,"Unknown")
         if e.kind=="unary": return "Bool" if e.value=="!" else self.expr_type(e.children[0],env,fallback)
         if e.kind=="ite": return self.expr_type(e.children[1],env,fallback)
         if e.kind=="binary":
             if e.value in ("&&","||","implies","==","!=","<","<=",">",">="): return "Bool"
             return self.expr_type(e.children[0],env,fallback)
         return fallback
+
+    def symbolic_value(self,name,typ,strict=False,seen=None):
+        """Create a symbolic scalar or field-wise record value."""
+        if typ in self.forms:
+            seen=set() if seen is None else set(seen)
+            if typ in seen:
+                raise UnsupportedFragment(f"recursive form {typ} is outside the DSA record fragment")
+            seen.add(typ)
+            return {
+                field_name:self.symbolic_value(f"{name}.{field_name}",field_type,strict,seen)
+                for field_name,field_type in self.forms[typ].items()
+            }
+        try:
+            return self.var(name,typ)
+        except UnsupportedFragment:
+            if strict: raise
+            # Opaque, unused fields such as Text identifiers are not encoded.
+            # Reading one fails closed in translate().
+            return None
+
+    def typed_symbols(self,prefix,value):
+        if isinstance(value,dict):
+            out=[]
+            for field_name,field_value in value.items():
+                out.extend(self.typed_symbols(f"{prefix}.{field_name}",field_value))
+            return out
+        if value is None:
+            return []
+        return [(prefix,self.sorts[prefix],self.widths[prefix])]
     def translate(self,e,env,t_hint="Int",symbolic_env=None,old_env=None):
         """Translate an expression using the symbolic state at its program point.
 
@@ -190,7 +225,26 @@ class SMTEncoder:
         if k=="result":
             if symbolic_env is not None and "result" in symbolic_env:
                 return symbolic_env["result"]
-            return self.var("result",str(self.act.return_type))
+            return self.symbolic_value("result",str(self.act.return_type),strict=True)
+        if k=="member":
+            base=self.translate(e.children[0],env,"Int",symbolic_env,old_env)
+            if not isinstance(base,dict) or e.value not in base:
+                raise UnsupportedFragment(f"record field {e.value} is not symbolically available")
+            value=base[e.value]
+            if value is None:
+                raise UnsupportedFragment(f"field {e.value} has an unsupported DSA type")
+            return value
+        if k=="form":
+            fields=self.forms.get(e.value)
+            if fields is None:
+                raise UnsupportedFragment(f"form {e.value} is unavailable to DSA")
+            provided={child.value:child.children[0] for child in e.children}
+            if set(provided)!=set(fields):
+                raise UnsupportedFragment(f"form {e.value} field set does not match its declaration")
+            return {
+                field_name:self.translate(provided[field_name],env,field_type,symbolic_env,old_env)
+                for field_name,field_type in fields.items()
+            }
         if k=="unary":
             operand_type=self.expr_type(e.children[0],env,t_hint)
             x=self.translate(e.children[0],env,operand_type,symbolic_env,old_env)
@@ -241,11 +295,12 @@ class SMTEncoder:
 
     def verify(self,realm,tier,essence=None):
         # The checker has already validated declarations, types, and binding
-        # mutability. This environment models only straight-line hold/assign/give.
+        # mutability. The DSA fragment models straight-line scalar/record values.
         type_env={p.name:str(p.type) for p in self.act.params}
-        initial_terms={}
-        for p in self.act.params:
-            initial_terms[p.name]=self.var(p.name,str(p.type))
+        initial_terms={
+            p.name:self.symbolic_value(p.name,str(p.type),strict=False)
+            for p in self.act.params
+        }
 
         division_sites=[]
         def collect_divisions(root,types,state):
@@ -278,7 +333,6 @@ class SMTEncoder:
                 body_value=self.translate(
                     stmt.expr,state_types,rt,state_terms,initial_terms
                 )
-                # give terminates execution; following statements are unreachable.
                 break
 
             if stmt.kind=="hold":
@@ -287,7 +341,8 @@ class SMTEncoder:
                 local_type=str(stmt.type) if stmt.type else self.expr_type(stmt.expr,state_types,"Int")
                 if not local_type or local_type=="Unknown":
                     raise UnsupportedFragment(f"cannot infer symbolic type for hold {stmt.name}")
-                self.sort_for(local_type)
+                if local_type not in self.forms:
+                    self.sort_for(local_type)
                 collect_divisions(stmt.expr,state_types,state_terms)
                 value=self.translate(
                     stmt.expr,state_types,local_type,state_terms,initial_terms
@@ -307,7 +362,6 @@ class SMTEncoder:
                 value=self.translate(
                     stmt.expr,state_types,local_type,state_terms,initial_terms
                 )
-                # RHS was translated against the pre-assignment state.
                 state_terms[stmt.name]=value
                 continue
 
@@ -322,7 +376,7 @@ class SMTEncoder:
         if body_value is None:
             raise UnsupportedFragment("no reachable give in the supported straight-line DSA fragment")
 
-        result=self.var("result",rt)
+        result=self.symbolic_value("result",rt,strict=True)
         final_types=dict(state_types)
         final_types["result"]=rt
         final_terms=dict(state_terms)
@@ -331,17 +385,10 @@ class SMTEncoder:
         for vow in self.act.vows:
             collect_divisions(vow,final_types,final_terms)
 
-        # SMT division is total, while Shera division requires a nonzero divisor.
-        # Check every divisor after substituting the symbolic state at its source
-        # location. Only asks that do not themselves divide may justify safety.
-        typed_inputs=[
-            (
-                p.name,
-                "BV" if str(p.type).startswith("Int") and str(p.type)!="Int" else str(p.type),
-                int(str(p.type)[3:]) if str(p.type).startswith("Int") and str(p.type)!="Int" else None
-            )
-            for p in self.act.params
-        ]
+        typed_inputs=[]
+        for parameter in self.act.params:
+            typed_inputs.extend(self.typed_symbols(parameter.name,initial_terms[parameter.name]))
+
         for denominator,site_types,site_terms in division_sites:
             dt=self.expr_type(denominator,site_types,"Int")
             if dt not in ("Int","Int8","Int16","Int32","Int64"):
@@ -369,7 +416,21 @@ class SMTEncoder:
                     "solver tidak dapat membuktikan pembagi bukan nol",None,essence,version
                 )
 
-        assumptions.append(self.backend.mk_eq(self.ctx,result,body_value))
+        def record_equalities(left,right,path="result"):
+            if isinstance(left,dict) or isinstance(right,dict):
+                if not isinstance(left,dict) or not isinstance(right,dict) or set(left)!=set(right):
+                    raise UnsupportedFragment(f"record shape mismatch at {path}")
+                terms=[]
+                for field_name in left:
+                    terms.extend(record_equalities(
+                        left[field_name],right[field_name],f"{path}.{field_name}"
+                    ))
+                return terms
+            if left is None or right is None:
+                raise UnsupportedFragment(f"unsupported opaque field in returned record at {path}")
+            return [self.backend.mk_eq(self.ctx,left,right)]
+
+        assumptions.extend(record_equalities(result,body_value))
         if not self.act.vows:
             return VerificationReport(
                 "UNKNOWN",self.act.name,realm,tier,
@@ -377,11 +438,7 @@ class SMTEncoder:
                 solver=self.backend.version().decode()
             )
 
-        typed=typed_inputs+[(
-            "result",
-            "BV" if rt.startswith("Int") and rt!="Int" else rt,
-            int(rt[3:]) if rt.startswith("Int") and rt!="Int" else None
-        )]
+        typed=typed_inputs+self.typed_symbols("result",result)
         for vow in self.act.vows:
             goal=self.translate(vow,final_types,"Bool",final_terms,initial_terms)
             not_goal=self.backend.mk_not(self.ctx,goal)
@@ -451,7 +508,7 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
             from src.cache.essence import essence_hash
             essence=essence_hash(act,{s.name:s for s in program.seals})
         timeout_ms=5000 if tier==2 else 30000
-        enc=SMTEncoder(act,{s.name:s.value for s in program.seals},timeout_ms=timeout_ms)
+        enc=SMTEncoder(act,{s.name:s.value for s in program.seals},timeout_ms=timeout_ms,forms=program.forms)
         try: report=enc.verify(program.realm,tier,essence)
         finally: enc.close()
         report.timeout_ms=timeout_ms
