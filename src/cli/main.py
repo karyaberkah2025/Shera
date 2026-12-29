@@ -538,7 +538,18 @@ def cmd_build(args):
         r=check(p, policy=capability_policy)
         if r.errors:
             print(json.dumps({"file":str(path),"realm":p.realm,"errors":r.errors},indent=2),file=sys.stderr); return EXIT["type"]
-        reports,_=verify_with_auto_tier(p,checker_policy=capability_policy) if auto_mode else verify_with_cache(p,args.tier,checker_policy=capability_policy)
+        if auto_mode:
+            reports,_=(
+                verify_with_auto_tier(p,checker_policy=capability_policy)
+                if capability_policy.get("capabilities")
+                else verify_with_auto_tier(p)
+            )
+        else:
+            reports,_=(
+                verify_with_cache(p,args.tier,checker_policy=capability_policy)
+                if capability_policy.get("capabilities")
+                else verify_with_cache(p,args.tier)
+            )
         for a,report in zip(p.acts,reports):
             used_tier=report.get("tier_used",report.get("tier",args.tier if not auto_mode else 2))
             tiers[a.name]=used_tier; reportmap[(p.realm,a.name)]=report
