@@ -34,15 +34,18 @@ class AccessControlDogfoodingTests(unittest.TestCase):
         self.assertEqual(result["runtime_guards"], "ACTIVE")
         self.assertEqual(result["linked_realms"], checked["linked_realms"])
 
-    def test_claim_that_every_role_can_access_admin_is_breached_for_user(self):
+    def test_false_universal_authorization_claim_breaches_for_user(self):
         status, stdout, stderr = self.invoke([
             "verify", "--tier=2", "examples/access_control/logic.sx"
         ])
         self.assertEqual(status, 4)
         reports = json.loads(stdout)
-        self.assertEqual(len(reports), 1)
-        self.assertEqual(reports[0]["verdict"], "BREACH")
-        counterexample = reports[0]["counter_example"] or {}
+        report = next(
+            item for item in reports
+            if item["act"] == "claim_every_role_is_admin"
+        )
+        self.assertEqual(report["verdict"], "BREACH")
+        counterexample = report["counter_example"] or {}
         self.assertEqual(counterexample.get("variant"), "User")
 
 

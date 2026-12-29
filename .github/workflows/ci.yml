@@ -168,5 +168,5 @@ jobs:
           status=$?
           set -e
           test "$status" -eq 4
-          python -c 'import json; from pathlib import Path; d=json.loads(Path("/tmp/access-control-verification.json").read_text()); assert d[0]["verdict"] == "BREACH", d; assert d[0]["counter_example"]["variant"] == "User", d'
+          python -c 'import json; from pathlib import Path; d=json.loads(Path("/tmp/access-control-verification.json").read_text()); r=next(x for x in d if x["act"] == "claim_every_role_is_admin"); assert r["verdict"] == "BREACH", r; assert r["counter_example"]["variant"] == "User", r'
           shera run examples/access_control/main.sx | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] is False, d; assert d["linked_realms"] == ["examples.access_control.types","examples.access_control.logic","examples.access_control.main"], d'

@@ -81,14 +81,14 @@ Check their contracts:
 shera verify --tier=2 stdlib/safe_primitives.sx
 ```
 
-Both acts are designed for the current scalar Int DSA fragment. Runtime pact guards remain active. These examples do not prove list indexing safety: DSA does not currently model `List.len` or symbolic list indexing.
+Both acts target the current scalar Int DSA fragment. Runtime pact guards remain active. These examples do not prove list indexing safety: DSA does not currently model `List.len` or symbolic list indexing.
 
 ## 5. Three-file access-control dogfooding
 
 The access-control example exercises the module loader using three realms:
 
 - `examples/access_control/types.sx`: declares `Role` with `User` and `Admin`.
-- `logic.sx`: matches on the role and only grants the Admin path.
+- `logic.sx`: matches on the role; User is denied and Admin is allowed.
 - `main.sx`: imports the policy and attempts access as `User`.
 
 Run the entry program:
@@ -98,13 +98,13 @@ shera check examples/access_control/main.sx
 shera run examples/access_control/main.sx
 ```
 
-The result is `false`. The logic module intentionally states the false universal claim `vow result == true` as a negative control. Verify it:
+The result is `false`. The logic module also contains a separate negative-control act, `claim_every_role_is_admin`, with the deliberately false claim `vow result == true`. Verify the logic module:
 
 ```sh
 shera verify --tier=2 examples/access_control/logic.sx
 ```
 
-The expected result is `BREACH`, with a counterexample identifying `Role.User`. This demonstrates that the solver rejects the claim that every role is authorized. It does not claim interprocedural proof across the imported act call.
+The expected command status is 4 (`BREACH`); the report identifies `Role.User` as the counterexample. The negative-control act is not executed by the application entry point, so its deliberately false vow does not disable or bypass runtime guards. This demonstrates rejection of a false universal authorization claim. It does not claim interprocedural proof across the imported act call.
 
 ## 6. Anatomy of a BREACH
 
