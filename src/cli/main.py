@@ -477,10 +477,13 @@ def cmd_build(args):
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
     if not loaded: print("no .sx source files found",file=sys.stderr); return EXIT["syntax"]
     auto_mode=args.tier=="auto"
-    try:
-        capability_policy=load_policy(args.policy_file)
-    except (OSError,ValueError,TrustArtifactError) as exc:
-        print(f"policy error: {exc}",file=sys.stderr); return EXIT["audit"]
+    if hasattr(args, "policy_file"):
+        try:
+            capability_policy=load_policy(args.policy_file)
+        except (OSError,ValueError,TrustArtifactError) as exc:
+            print(f"policy error: {exc}",file=sys.stderr); return EXIT["audit"]
+    else:
+        capability_policy={}
     strict_policy = None
     module_ledgers = {}
     if args.policy == "strict":
