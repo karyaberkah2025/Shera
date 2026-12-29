@@ -76,6 +76,10 @@ def _realm_for_path(path: Path, root: Path) -> str:
 
 
 def _parse_source(path: Path) -> Program:
+    if path.suffix != ".sx":
+        raise ModuleResolutionError(
+            f"source domain error: Shera parser accepts only .sx files, got {path.name}"
+        )
     try:
         return parse(path.read_text(encoding="utf-8"))
     except (OSError, ParseError, LexError) as exc:

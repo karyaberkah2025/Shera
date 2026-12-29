@@ -173,11 +173,11 @@ jobs:
           shera verify --tier=2 examples/verified_algorithm.sx
           shera build-native examples/verified_algorithm.sx
           python -m unittest tests.test_f3_b_differential -v
-      - name: F4 verified FFI boundary acceptance
+      - name: F4 hygiene and verified FFI trust acceptance
         run: |
           set -euo pipefail
-          shera build-native examples/ffi_demo.sx --link-source examples/ffi_impl.c --output .shera/ffi
-          python -m unittest tests.test_f4_verified_ffi -v
+          shera build-native examples/ffi_demo.sx --link-source native/ffi_impl.c --output .shera/ffi
+          python -m unittest tests.test_f4_verified_ffi tests.test_f4_hygiene_trust -v
       - name: Verified Core usability acceptance
         run: |
           set -euo pipefail

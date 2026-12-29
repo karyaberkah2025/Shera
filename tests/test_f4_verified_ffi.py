@@ -16,7 +16,7 @@ from src.parser.parser import parse
 
 
 EXAMPLE = Path("examples/ffi_demo.sx")
-IMPLEMENTATION = Path("examples/ffi_impl.c")
+IMPLEMENTATION = Path("native/ffi_impl.c")
 COMMAND = shutil.which("shera") or "shera"
 
 
@@ -50,7 +50,11 @@ class F4VerifiedFFIBoundaryTests(unittest.TestCase):
         self.assertEqual(self.ledger["status"], "BUILT")
         self.assertTrue(self.ledger["artifact_emitted"])
         self.assertTrue(self.entry["ffi_boundary"])
+        self.assertEqual(self.entry["kind"], "foreign")
         self.assertEqual(self.entry["foreign_symbol"], "ffi_external_hash")
+        self.assertEqual(self.entry["boundary_guards"]["status"], "ACTIVE")
+        self.assertEqual(self.entry["boundary_guards"]["vow_semantics"], "ASSUMED_RUNTIME_ASSERTION")
+        self.assertTrue(self.entry["assumption_recorded"])
         self.assertEqual(self.entry["verdict"], "UNKNOWN")
         self.assertEqual(self.entry["semantic_proof"], "NOT_ISSUED")
         self.assertEqual(self.entry["guard_decision"], "retained")
@@ -58,9 +62,9 @@ class F4VerifiedFFIBoundaryTests(unittest.TestCase):
         self.assertFalse(self.entry["guards_removed"])
         self.assertEqual(self.entry["ask_boundary_guards"], 1)
         self.assertEqual(self.entry["vow_boundary_guards"], 1)
-        self.assertIn("examples/ffi_impl.c", self.ledger["link_sources"])
+        self.assertIn("native/ffi_impl.c", self.ledger["link_sources"])
         self.assertEqual(
-            self.ledger["link_source_hashes"]["examples/ffi_impl.c"],
+            self.ledger["link_source_hashes"]["native/ffi_impl.c"],
             hashlib.sha256(IMPLEMENTATION.read_bytes()).hexdigest(),
         )
         generated = next(self.output.glob("*.c")).read_text(encoding="utf-8")

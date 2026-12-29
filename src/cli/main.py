@@ -20,7 +20,11 @@ COMPILER_VERSION="0.1.0"
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9}
 
 def read_program(path):
-    try: return parse(Path(path).read_text(encoding="utf-8"))
+    source_path=Path(path)
+    if source_path.suffix != ".sx":
+        print(f"source domain error: Shera parser accepts only .sx files, got {source_path.name}", file=sys.stderr)
+        raise SystemExit(EXIT["syntax"])
+    try: return parse(source_path.read_text(encoding="utf-8"))
     except (ParseError,LexError) as e: print(f"syntax error: {e}",file=sys.stderr); raise SystemExit(EXIT["syntax"])
 
 def act_dict(a):
@@ -34,7 +38,10 @@ def load_project(paths=None):
     files=paths if paths is not None else project_files()
     programs=[]
     for path in files:
-        try: programs.append((Path(path),parse(Path(path).read_text(encoding="utf-8"))))
+        source_path=Path(path)
+        if source_path.suffix != ".sx":
+            raise ValueError(f"source domain error: Shera parser accepts only .sx files, got {source_path.name}")
+        try: programs.append((source_path,parse(source_path.read_text(encoding="utf-8"))))
         except (ParseError,LexError) as e: raise ValueError(f"{path}: {e}")
     return programs
 
@@ -66,9 +73,15 @@ def verify_with_cache(program,tier=2,cache=None,tier_policy="manual-v1"):
             "tier_policy":tier_policy,
             "act_context":context_hash
         })
-        if tier>=2 and act.foreign:
+        from src.dsa.native_proof import act_calls_foreign
+        foreign_dependency=act_calls_foreign(program,act)
+        if tier>=2 and (act.foreign or foreign_dependency):
             from src.dsa.solver import verify_act
             report=verify_act(program,act,tier,h,_validated=True).to_dict()
+            if foreign_dependency and report.get("verdict") != "BREACH":
+                report.update({"verdict":"UNKNOWN","solver":"foreign-boundary-dependency",
+                               "explanation":"act depends on a foreign boundary; dependent obligations cannot authorize guard elision",
+                               "guard_decision":"retained","foreign_dependency":True})
             report.update({"tier_policy":tier_policy,"tier_used":tier,"tiers_attempted":[tier]})
             cache.put(key,report); reports.append(report); continue
         cached=cache.get(key)
@@ -98,7 +111,8 @@ def _auto_tier_can_resolve(report):
     if report.get("verdict")!="UNKNOWN":
         return False
     if report.get("solver") in {
-        "checker-gate","foreign-boundary","unavailable-or-unsupported","runtime-guard"
+        "checker-gate","foreign-boundary","foreign-boundary-dependency",
+        "unavailable-or-unsupported","runtime-guard"
     }:
         return False
     explanation=(report.get("explanation") or "").lower()
@@ -125,14 +139,19 @@ def _verify_auto_obligation(program,act,vow,index,tier,cache):
     cached=cache.get(key)
     if cached:
         report=dict(cached); report["elapsed_ms"]=0
-        return report,1
-    report=verify_act(program,candidate,tier,h,_validated=True).to_dict()
-    report.update({
-        "obligation_id":obligation_id,"obligation_expression":expression,
-        "tier_policy":AUTO_TIER_POLICY,"tier_used":tier,"tiers_attempted":[tier]
-    })
+        cache_hit=1
+    else:
+        report=verify_act(program,candidate,tier,h,_validated=True).to_dict()
+        cache_hit=0
+    from src.dsa.native_proof import act_calls_foreign
+    if act_calls_foreign(program,act) and report.get("verdict") != "BREACH":
+        report.update({"verdict":"UNKNOWN","solver":"foreign-boundary-dependency",
+                       "explanation":"act depends on a foreign boundary; dependent obligations cannot authorize guard elision",
+                       "guard_decision":"retained","foreign_dependency":True})
+    report.update({"obligation_id":obligation_id,"obligation_expression":expression,
+                   "tier_policy":AUTO_TIER_POLICY,"tier_used":tier,"tiers_attempted":[tier]})
     cache.put(key,report)
-    return report,0
+    return report,cache_hit
 
 
 def verify_with_auto_tier(program,cache=None):
@@ -506,6 +525,20 @@ def _native_contains_int(act):
     return any(stmt.type is not None and str(stmt.type) == "Int" for stmt in act.body)
 
 
+def _foreign_boundary_record(act):
+    if not act.foreign:
+        return None
+    ask_status = "ACTIVE" if act.asks else "MISSING"
+    vow_status = "ACTIVE" if act.vows else "MISSING"
+    return {
+        "status": "ACTIVE" if act.asks and act.vows else "MISSING",
+        "ask": ask_status,
+        "vow": vow_status,
+        "vow_semantics": "ASSUMED_RUNTIME_ASSERTION",
+        "assumption": "external C implementation and its vow are not DSA-proven",
+    }
+
+
 def cmd_build_native(args):
     from src.dsa.range_proof import verify_int_range
     from src.dsa.native_proof import verify_native_semantics
@@ -523,10 +556,31 @@ def cmd_build_native(args):
         return EXIT["syntax"]
 
     link_sources = [Path(value) for value in (getattr(args, "link_source", None) or [])]
+    native_root = Path("native").resolve()
     for link_source in link_sources:
-        if not link_source.is_file() or link_source.suffix.lower() != ".c":
-            print(f"native link source must be an existing .c file: {link_source}", file=sys.stderr)
+        try:
+            link_source.resolve().relative_to(native_root)
+        except ValueError:
+            print(f"source domain error: hand-written C implementations must be under native/: {link_source}", file=sys.stderr)
             return EXIT["syntax"]
+        if (
+            link_source.is_absolute()
+            or not link_source.is_file()
+            or link_source.suffix.lower() != ".c"
+            or link_source.name.endswith(".gen.c")
+            or ".." in link_source.parts
+        ):
+            print(f"source domain error: --link-source accepts only existing hand-written .c files under native/: {link_source}", file=sys.stderr)
+            return EXIT["syntax"]
+        if link_source.with_suffix(".sx").exists():
+            print(f"source domain error: .sx/.c basename collision is forbidden: {link_source}", file=sys.stderr)
+            return EXIT["syntax"]
+    if link_sources and not any(
+        act.foreign for _, source_program in loaded for act in source_program.acts
+    ):
+        print("source domain error: native C sources may only be linked for foreign acts", file=sys.stderr)
+        return EXIT["syntax"]
+    native_headers = sorted(Path("native").rglob("*.h")) if native_root.exists() else []
 
     compiler = shutil.which(args.cc)
     if not compiler:
@@ -544,13 +598,18 @@ def cmd_build_native(args):
         path.as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in link_sources
     }
+    header_hashes = {
+        path.as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in native_headers
+    }
     shera_source_hash = source_files_hash(source_files)
+    native_implementation_hashes = {**link_source_hashes, **header_hashes}
     aggregate_hash = (
         sha256_payload({
             "shera_source_files_hash": shera_source_hash,
-            "native_link_sources": dict(sorted(link_source_hashes.items())),
+            "native_implementation_files": dict(sorted(native_implementation_hashes.items())),
         })
-        if link_source_hashes else shera_source_hash
+        if native_implementation_hashes else shera_source_hash
     )
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -568,14 +627,26 @@ def cmd_build_native(args):
         "flags": flags,
         "link_sources": [path.as_posix() for path in link_sources],
         "link_source_hashes": link_source_hashes,
+        "header_hashes": header_hashes,
         "shera_source_files_hash": shera_source_hash,
+        "compiler_invocations": [],
         "acts": [],
         "artifact_emitted": False,
     }
 
     def reject(status, act_name, reason, exit_code):
         ledger["status"] = status
-        ledger["rejection"] = {"act": act_name, "reason": reason}
+        rejection = {"act": act_name, "reason": reason}
+        candidate = next(
+            (act for _, source_program in loaded for act in source_program.acts if act.name == act_name),
+            None,
+        )
+        if candidate is not None:
+            rejection["kind"] = "foreign" if candidate.foreign else "shera"
+            if candidate.foreign:
+                rejection["boundary_guards"] = _foreign_boundary_record(candidate)
+                rejection["assumption_recorded"] = True
+        ledger["rejection"] = rejection
         (temporary / "ledger.json").write_text(
             json.dumps(ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
@@ -594,7 +665,9 @@ def cmd_build_native(args):
                 return reject("REJECTED", str(path), str(exc), EXIT["module"])
         checked = check(program)
         if checked.errors:
-            return reject("REJECTED", str(path), "; ".join(checked.errors), EXIT["type"])
+            invalid_foreign = next((act for act in program.acts if act.foreign), None)
+            failed_act = invalid_foreign.name if invalid_foreign is not None else str(path)
+            return reject("REJECTED", failed_act, "; ".join(checked.errors), EXIT["type"])
 
         for act in program.acts:
             semantic_report, semantic_proof = verify_native_semantics(
@@ -639,14 +712,21 @@ def cmd_build_native(args):
                 return reject("REJECTED", act.name, str(exc), EXIT["type"])
 
             safe_name = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in f"{program.realm}_{act.name}")
-            c_path = temporary / f"{safe_name}.c"
+            c_name = f"{safe_name}.gen.c"
+            c_path = temporary / c_name
             binary_path = temporary / f"{safe_name}.so"
             c_path.write_text(c_source, encoding="utf-8")
             compile_inputs = [str(c_path)]
             if act.foreign:
                 compile_inputs.extend(str(path) for path in link_sources)
+            compiler_argv = [compiler, *flags, *compile_inputs, "-o", str(binary_path)]
+            ledger["compiler_invocations"].append({
+                "act": act.name,
+                "inputs": compile_inputs,
+                "output": str(binary_path),
+            })
             compiled = subprocess.run(
-                [compiler, *flags, *compile_inputs, "-o", str(binary_path)],
+                compiler_argv,
                 capture_output=True, text=True
             )
             if compiled.returncode != 0:
@@ -669,14 +749,38 @@ def cmd_build_native(args):
                 "binary": binary_path.name,
                 "binary_sha256": binary_hash,
                 "guards_retained": not elide_guards,
+                "kind": "foreign" if act.foreign else "shera",
                 "ffi_boundary": bool(act.foreign),
                 "foreign_symbol": act.foreign,
+                "boundary_guards": _foreign_boundary_record(act),
+                "assumption_recorded": bool(act.foreign),
                 "ask_boundary_guards": len(act.asks) if act.foreign else 0,
                 "vow_boundary_guards": len(act.vows) if act.foreign else 0,
             })
 
     ledger["status"] = "BUILT"
     ledger["artifact_emitted"] = True
+    file_domains = {
+        "verified_shera_sources": [
+            {"path": path, "sha256": digest} for path, digest in sorted(source_files.items())
+        ],
+        "parser_inputs": sorted(source_files),
+        "handwritten_c_sources": [
+            {"path": path, "sha256": digest} for path, digest in sorted(link_source_hashes.items())
+        ],
+        "handwritten_c_headers": [
+            {"path": path, "sha256": digest} for path, digest in sorted(header_hashes.items())
+        ],
+        "generated_c_sources": [
+            (output / Path(item["inputs"][0]).name).as_posix()
+            for item in ledger["compiler_invocations"]
+        ],
+        "compiler_inputs": [
+            {"act": item["act"], "files": item["inputs"]}
+            for item in ledger["compiler_invocations"]
+        ],
+    }
+    ledger["file_domains"] = file_domains
     manifest = {
         "source_files_hash": aggregate_hash,
         "dsa_semantics": DSA_SEMANTICS,
@@ -685,7 +789,10 @@ def cmd_build_native(args):
         "flags": flags,
         "link_sources": [path.as_posix() for path in link_sources],
         "link_source_hashes": link_source_hashes,
+        "header_hashes": header_hashes,
         "shera_source_files_hash": shera_source_hash,
+        "compiler_invocations": ledger["compiler_invocations"],
+        "file_domains": file_domains,
         "acts": ledger["acts"],
     }
     (temporary / "manifest.json").write_text(

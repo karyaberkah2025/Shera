@@ -59,10 +59,10 @@ class F3BDifferentialZeroCostTests(unittest.TestCase):
             hashlib.sha256(self.library_path.read_bytes()).hexdigest(),
             self.entry["binary_sha256"],
         )
-        self.assertTrue((OUTPUT / self.entry["binary"].replace(".so", ".c")).is_file())
+        self.assertTrue((OUTPUT / self.entry["binary"].replace(".so", ".gen.c")).is_file())
 
     def test_generated_native_act_contains_no_ask_or_vow_runtime_guard(self):
-        c_path = OUTPUT / self.entry["binary"].replace(".so", ".c")
+        c_path = OUTPUT / self.entry["binary"].replace(".so", ".gen.c")
         source = c_path.read_text(encoding="utf-8")
         start = source.index("int32_t shera_checksum(")
         body = source[start:source.index("\n}", start) + 2]

@@ -167,3 +167,15 @@ complete matrix is not F3-A1 completion.
 
 Do not open F3-B, F3-C, F3-D, or F4 from this document. Do not modify EBNF.
 Preserve all previous RED and GREEN Runner history.
+
+
+## 10. File Domain Rules
+
+The file extension is a trust-domain boundary, not a naming preference.
+
+- `.sx` is Shera source. It is the only file type accepted by the Shera parser and by project/module source loading.
+- `.c` and `.h` are hand-written native implementation files. They belong under the repository `native/` directory and may be linked only to satisfy a declared `foreign` boundary. A demo implementation uses the `<name>_impl.c` naming form.
+- `.gen.c` is compiler-generated C. It is written only inside the native build output directory, is never accepted as a hand-written link source, and must never be committed.
+- A directory must not contain both `<name>.sx` and `<name>.c`. The same basename in the same directory would blur the verified-source and assumed-implementation domains and is forbidden.
+- `build-native` sends only `.sx` paths through Shera source loading and sends only generated `.gen.c` plus explicitly declared `native/*.c` implementation files to the C compiler. Hand-written headers remain in `native/` and are recorded as native implementation inputs.
+- The native manifest and ledger record parser inputs, verified Shera sources, hand-written C sources and headers, generated C sources, and compiler input groups separately. A C implementation and its foreign `vow` remain assumptions; the `vow` is a runtime assertion after the external call, never a DSA proof.
