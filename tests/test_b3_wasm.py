@@ -290,7 +290,6 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                         with patch("src.cli.main._resolve_bring_module_ledgers", return_value=({}, [{"module": "weak", "reason": "weak mutation evidence"}])) as gate:
                             self.assertEqual(cmd_build_native(args), EXIT["audit"])
                             gate.assert_called_once()
-                    gate.assert_called_once()
                 self.assertFalse(Path(".shera/wasm").exists())
                 self.assertFalse(Path(".shera/wasm.tmp").exists())
             finally:
@@ -313,13 +312,13 @@ class B3WasmScalarAcceptance(unittest.TestCase):
             breach = SimpleNamespace(to_dict=lambda: {"verdict": "BREACH", "explanation": "fixture breach"})
             with patch("src.cli.main.load_project", return_value=[(source, program)]):
                 with patch("src.dsa.native_proof.verify_native_semantics", return_value=(breach, None)):
-                previous = Path.cwd()
-                try:
-                    import os
-                    os.chdir(root)
-                    self.assertEqual(cmd_build_native(args), EXIT["breach"])
-                    self.assertFalse((root / "wasm").exists())
-                    self.assertFalse((root / "wasm.tmp" / "breach.wasm").exists())
+                    previous = Path.cwd()
+                    try:
+                        import os
+                        os.chdir(root)
+                        self.assertEqual(cmd_build_native(args), EXIT["breach"])
+                        self.assertFalse((root / "wasm").exists())
+                        self.assertFalse((root / "wasm.tmp" / "breach.wasm").exists())
                 finally:
                     os.chdir(previous)
 
