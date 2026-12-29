@@ -637,7 +637,9 @@ class Checker:
 
     def _bond_consume_call(self, expr, live, types, act):
         if not expr.children or expr.children[0].kind != "ident" or expr.children[0].value not in self.acts:
-            self._bond_check_reads(expr, live, types, act); return "Unknown"
+            for child in expr.children:
+                self._bond_check_reads(child, live, types, act)
+            return "Unknown"
         callee = self.acts[expr.children[0].value]
         args = expr.children[1:]
         for arg, param in zip(args, callee.params):
@@ -656,6 +658,9 @@ class Checker:
 
     def _bond_check_reads(self, expr, live, types, act):
         if expr is None: return
+        if expr.kind == "call":
+            self._bond_consume_call(expr, live, types, act)
+            return
         if expr.kind == "ident" and types.get(expr.value) in self.capability_bonds:
             self.error(f"E-CAP-001: {act}: capability {expr.value} may only be passed directly to a matching capability parameter")
             return
