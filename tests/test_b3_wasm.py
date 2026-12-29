@@ -9,6 +9,7 @@ from pathlib import Path
 from src.ast.nodes import ActDecl, Expr, Param, Program, Stmt, TypeRef
 from src.interp.interpreter import Interpreter, RuntimeGuardError
 from src.lower.lower import NativeLoweringError, lower_native_act
+from src.ledger.native_auth import NativeAuthenticationError, verify_native_manifest
 
 try:
     import wasmtime
@@ -124,6 +125,52 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                         program=Program("B3Reject", [], acts=[act]),
                         target="wasm32",
                     )
+
+
+    def test_cli_build_signs_wasm_and_tampering_is_rejected(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            private_key = Ed25519PrivateKey.generate()
+            private_path = root / "signing.pem"
+            public_path = root / "trust.pem"
+            private_path.write_bytes(private_key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            ))
+            public_path.write_bytes(private_key.public_key().public_bytes(
+                serialization.Encoding.PEM,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            ))
+            output = root / "wasm-build"
+            built = subprocess.run(
+                [
+                    "shera", "build-native", "examples/native_exe/verified_algorithm.sx",
+                    "--target=wasm32", "--cc", self.clang, "--policy=strict",
+                    "--signing-key", str(private_path), "--output", str(output),
+                ],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(built.returncode, 0, built.stderr)
+            manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["artifact_kind"], "wasm-module")
+            self.assertEqual(manifest["lowering_semantics"].split("+target=")[-1], "wasm32")
+            self.assertIn("module_ledgers", manifest)
+            entry = manifest["artifacts"][0]
+            artifact = output / entry["binary"]
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            verify_native_manifest(manifest, public_path, artifact.name, digest)
+            damaged = bytearray(artifact.read_bytes())
+            damaged[-1] ^= 0x01
+            artifact.write_bytes(damaged)
+            with self.assertRaises(NativeAuthenticationError):
+                verify_native_manifest(
+                    manifest, public_path, artifact.name,
+                    hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                )
 
     def test_wasm_build_target_is_exposed_by_cli(self):
         completed = subprocess.run(
