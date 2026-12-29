@@ -85,13 +85,22 @@ class F2DBoundedDifferentialTests(unittest.TestCase):
 
     def test_non_whitelisted_generic_instantiations_fail_closed(self):
         source = """realm tests.f2d.unsupported
-act option_text [value ~ Option<Text>] give Int {
+act option_text [value ~ Option<Text>] give Int
+    pact
+        vow result == 0
+{
     give 0
 }
-act result_text [value ~ Result<Int,Text>] give Int {
+act result_text [value ~ Result<Int,Text>] give Int
+    pact
+        vow result == 0
+{
     give 0
 }
-act list_text [value ~ List<Text>] give Int {
+act list_text [value ~ List<Text>] give Int
+    pact
+        vow result == 0
+{
     give 0
 }
 """
@@ -99,6 +108,7 @@ act list_text [value ~ List<Text>] give Int {
         for name in ("option_text", "result_text", "list_text"):
             with self.subTest(act=name):
                 self.assertEqual(reports[name].verdict, "UNKNOWN", reports[name].explanation)
+                self.assertNotIn("act has no vow", reports[name].explanation or "")
                 print({"f2d_fixture": name, "dsa": reports[name].verdict, "reason": reports[name].explanation})
 
 

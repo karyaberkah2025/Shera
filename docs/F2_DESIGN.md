@@ -1,6 +1,6 @@
 # F2 — Verified Data and Error Handling: Technical Design
 
-Status: F2-A GREEN; F2-B GREEN; F2-C GREEN; F2-D differential acceptance in progress. F2 as a whole is not complete.
+Status: F2-A GREEN; F2-B GREEN; F2-C GREEN; F2-D differential acceptance undergoing negative-control strengthening. F2 as a whole is not complete.
 Target branch: `main`.
 Constraints: no EBNF changes; Packages A–D remain closed; no native backend in F2.
 F2 closes only when every gate has its own passing CI acceptance and its limitations are recorded in `HONESTY.md`.
@@ -91,7 +91,7 @@ The current language does not declare generic functions or generic user-defined 
 
 Acceptance:
 1. Each whitelisted built-in instantiation passes parser, checker, runtime, and applicable DSA tests.
-2. Non-whitelisted or unsupported instantiations fail closed as UNKNOWN or a clear checker rejection; they never inherit a PROVEN result from another type.
+2. Non-whitelisted or unsupported instantiations carry an actual pact/vow and fail closed as UNKNOWN or a clear checker rejection for the unsupported-type reason; a missing-vow NOT_RUN/UNKNOWN result does not satisfy this control.
 3. The same fixture corpus runs through interpreter execution and DSA; the report records both outcomes and their relationship.
 4. DSA BREACH counterexamples are replayed against the interpreter and produce the corresponding runtime guard failure where the obligation is a runtime safety guard.
 5. No native backend, concurrency, registry, or EBNF change is part of F2.
