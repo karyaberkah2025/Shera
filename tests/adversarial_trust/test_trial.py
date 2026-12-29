@@ -154,7 +154,14 @@ class AdversarialTrustTrial(unittest.TestCase):
                 self.assertEqual(rejection["status"], "POLICY_REJECTED")
                 self.assertTrue(any("UNKNOWN obligation" in item for item in rejection["failures"]))
                 self.assertFalse((root / ".shera" / "build" / "manifest.json").exists())
-                self.assertFalse((root / ".shera" / "ledger.json").exists())
+                rejected_ledger_path = root / ".shera" / "ledger.json"
+                self.assertTrue(rejected_ledger_path.exists())
+                rejected_ledger = json.loads(rejected_ledger_path.read_text(encoding="utf-8"))
+                self.assertTrue(any(
+                    item.get("verdict") == "UNKNOWN"
+                    for item in rejected_ledger["audit_chain"]["obligations"]
+                ))
+                self.assertFalse((root / ".shera" / "build" / "artifact.json").exists())
             finally:
                 os.chdir(previous)
 
