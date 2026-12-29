@@ -162,31 +162,54 @@ class SMTEncoder:
             if e.value in ("&&","||","implies","==","!=","<","<=",">",">="): return "Bool"
             return self.expr_type(e.children[0],env,fallback)
         return fallback
-    def translate(self,e,env,t_hint="Int"):
+    def translate(self,e,env,t_hint="Int",symbolic_env=None,old_env=None):
+        """Translate an expression using the symbolic state at its program point.
+
+        symbolic_env maps each live binding to an immutable Z3 term. Replacing a
+        binding after an assignment therefore creates an SSA-like new value:
+        later expressions see the new term while earlier terms remain unchanged.
+        old_env is the act-entry snapshot and is never updated.
+        """
         k=e.kind; b=self.backend; c=self.ctx
         if k=="number": return self.num(e.value,t_hint)
         if k=="bool": return b.mk_true(c) if e.value else b.mk_false(c)
-        if k=="ident" and e.value in self.constants and e.value not in env:
-            return self.translate(self.constants[e.value],env,t_hint)
-        if k in ("ident","old"):
+        if k=="ident":
+            if symbolic_env is not None and e.value in symbolic_env:
+                return symbolic_env[e.value]
+            if e.value in self.constants and e.value not in env:
+                return self.translate(self.constants[e.value],env,t_hint,symbolic_env,old_env)
             return self.var(e.value,env.get(e.value,t_hint))
-        if k=="result": return self.var("result",str(self.act.return_type))
+        if k=="old":
+            if old_env is not None:
+                if e.value in old_env:
+                    return old_env[e.value]
+                if e.value in self.constants and e.value not in env:
+                    return self.translate(self.constants[e.value],env,t_hint,symbolic_env,old_env)
+                raise UnsupportedFragment(f"old({e.value}) has no act-entry snapshot")
+            return self.var(e.value,env.get(e.value,t_hint))
+        if k=="result":
+            if symbolic_env is not None and "result" in symbolic_env:
+                return symbolic_env["result"]
+            return self.var("result",str(self.act.return_type))
         if k=="unary":
             operand_type=self.expr_type(e.children[0],env,t_hint)
-            x=self.translate(e.children[0],env,operand_type)
+            x=self.translate(e.children[0],env,operand_type,symbolic_env,old_env)
             if e.value=="!": return b.mk_not(c,x)
             if operand_type.startswith("Int") and operand_type!="Int":
                 return b.mk_bvneg(c,x)
             return b.mk_unary_minus(c,x)
         if k=="ite":
-            cond=self.translate(e.children[0],env,"Bool"); a=self.translate(e.children[1],env,t_hint); d=self.translate(e.children[2],env,t_hint)
+            cond=self.translate(e.children[0],env,"Bool",symbolic_env,old_env)
+            a=self.translate(e.children[1],env,t_hint,symbolic_env,old_env)
+            d=self.translate(e.children[2],env,t_hint,symbolic_env,old_env)
             return b.mk_ite(c,cond,a,d)
         if k=="binary":
             op=e.value; lhs,rhs=e.children
             lt=self.expr_type(lhs,env,t_hint)
             rt=self.expr_type(rhs,env,lt)
             typ=lt if lt not in ("Unknown","Bool") or op in ("&&","||","implies") else rt
-            a=self.translate(lhs,env,typ); d=self.translate(rhs,env,typ)
+            a=self.translate(lhs,env,typ,symbolic_env,old_env)
+            d=self.translate(rhs,env,typ,symbolic_env,old_env)
             is_bv=typ.startswith("Int") and typ!="Int"
             if op=="+": return b.mk_bvadd(c,a,d) if is_bv else self.args(b.mk_add,[a,d])
             if op=="-": return b.mk_bvsub(c,a,d) if is_bv else self.args(b.mk_sub,[a,d])
@@ -194,7 +217,8 @@ class SMTEncoder:
             if op=="/": return self.trunc_div(a,d,typ)
             if op=="%":
                 if is_bv: return b.mk_bvsrem(c,a,d)
-                q=self.trunc_div(a,d,typ); prod=self.args(b.mk_mul,[q,d]); return self.args(b.mk_sub,[a,prod])
+                q=self.trunc_div(a,d,typ); prod=self.args(b.mk_mul,[q,d])
+                return self.args(b.mk_sub,[a,prod])
             if op in ("&&","||","implies"):
                 return self.args(b.mk_and if op=="&&" else b.mk_or,[a,d]) if op!="implies" else b.mk_implies(c,a,d)
             if op=="==": return b.mk_eq(c,a,d)
@@ -216,70 +240,173 @@ class SMTEncoder:
                    for node in SMTEncoder._walk_expr(expr))
 
     def verify(self,realm,tier,essence=None):
-        env={p.name:str(p.type) for p in self.act.params}
-        # Inputs are unconstrained symbolic values; ask clauses are assumptions.
-        assumptions=[]
-        for p in self.act.params: self.var(p.name,str(p.type))
-        for e in self.act.asks: assumptions.append(self.translate(e,env,"Bool"))
-        body=self.find_return(self.act.body)
-        if body is None: raise UnsupportedFragment("non-expression return path is not supported by this DSA fragment")
-        rt=str(self.act.return_type); env["result"]=rt; result=self.var("result",rt); body_value=self.translate(body,env,rt)
+        # The checker has already validated declarations, types, and binding
+        # mutability. This environment models only straight-line hold/assign/give.
+        type_env={p.name:str(p.type) for p in self.act.params}
+        initial_terms={}
+        for p in self.act.params:
+            initial_terms[p.name]=self.var(p.name,str(p.type))
+
+        division_sites=[]
+        def collect_divisions(root,types,state):
+            for node in self._walk_expr(root):
+                if node.kind=="binary" and node.value in ("/","%"):
+                    division_sites.append((node.children[1],dict(types),dict(state)))
+
+        assumptions=[
+            self.translate(e,type_env,"Bool",initial_terms,initial_terms)
+            for e in self.act.asks
+        ]
+        safety_asks=[
+            self.translate(e,type_env,"Bool",initial_terms,initial_terms)
+            for e in self.act.asks if not self._contains_division(e)
+        ]
+        for ask in self.act.asks:
+            collect_divisions(ask,type_env,initial_terms)
+
+        state_types=dict(type_env)
+        state_terms=dict(initial_terms)
+        mutable=set()
+        body_value=None
+        rt=str(self.act.return_type)
+
+        for stmt in self.act.body:
+            if stmt.kind=="give":
+                if stmt.expr is None:
+                    raise UnsupportedFragment("give without an expression is outside the v0.1 SMT fragment")
+                collect_divisions(stmt.expr,state_types,state_terms)
+                body_value=self.translate(
+                    stmt.expr,state_types,rt,state_terms,initial_terms
+                )
+                # give terminates execution; following statements are unreachable.
+                break
+
+            if stmt.kind=="hold":
+                if stmt.name in state_terms:
+                    raise UnsupportedFragment(f"duplicate symbolic binding {stmt.name}")
+                local_type=str(stmt.type) if stmt.type else self.expr_type(stmt.expr,state_types,"Int")
+                if not local_type or local_type=="Unknown":
+                    raise UnsupportedFragment(f"cannot infer symbolic type for hold {stmt.name}")
+                self.sort_for(local_type)
+                collect_divisions(stmt.expr,state_types,state_terms)
+                value=self.translate(
+                    stmt.expr,state_types,local_type,state_terms,initial_terms
+                )
+                state_types[stmt.name]=local_type
+                state_terms[stmt.name]=value
+                mutable.add(stmt.name)
+                continue
+
+            if stmt.kind=="assign":
+                if stmt.name not in mutable or stmt.name not in state_terms:
+                    raise UnsupportedFragment(
+                        f"assignment target {stmt.name} is not a mutable local in the supported DSA fragment"
+                    )
+                local_type=state_types[stmt.name]
+                collect_divisions(stmt.expr,state_types,state_terms)
+                value=self.translate(
+                    stmt.expr,state_types,local_type,state_terms,initial_terms
+                )
+                # RHS was translated against the pre-assignment state.
+                state_terms[stmt.name]=value
+                continue
+
+            if stmt.kind in ("loop","iter","match","flow_expr"):
+                raise UnsupportedFragment(
+                    "control flow fragment (loop/iter/match/flow) not yet supported in DSA v0.1"
+                )
+            raise UnsupportedFragment(
+                f"statement {stmt.kind} is not yet supported in the straight-line DSA fragment"
+            )
+
+        if body_value is None:
+            raise UnsupportedFragment("no reachable give in the supported straight-line DSA fragment")
+
+        result=self.var("result",rt)
+        final_types=dict(state_types)
+        final_types["result"]=rt
+        final_terms=dict(state_terms)
+        final_terms["result"]=result
+
+        for vow in self.act.vows:
+            collect_divisions(vow,final_types,final_terms)
 
         # SMT division is total, while Shera division requires a nonzero divisor.
-        # Prove this precondition from asks that do not themselves use division;
-        # otherwise an SMT div-by-zero interpretation could circularly justify it.
-        safety_asks=[self.translate(e,env,"Bool") for e in self.act.asks if not self._contains_division(e)]
-        division_sites=[]
-        for root in [*self.act.asks, *self.act.vows, body]:
-            for node in self._walk_expr(root):
-                if node.kind == "binary" and node.value in ("/", "%"):
-                    division_sites.append(node.children[1])
-        for denominator in division_sites:
-            dt=self.expr_type(denominator,env,"Int")
+        # Check every divisor after substituting the symbolic state at its source
+        # location. Only asks that do not themselves divide may justify safety.
+        typed_inputs=[
+            (
+                p.name,
+                "BV" if str(p.type).startswith("Int") and str(p.type)!="Int" else str(p.type),
+                int(str(p.type)[3:]) if str(p.type).startswith("Int") and str(p.type)!="Int" else None
+            )
+            for p in self.act.params
+        ]
+        for denominator,site_types,site_terms in division_sites:
+            dt=self.expr_type(denominator,site_types,"Int")
             if dt not in ("Int","Int8","Int16","Int32","Int64"):
                 raise UnsupportedFragment("divisor type is outside the v0.1 SMT integer fragment")
-            divisor=self.translate(denominator,env,dt)
+            divisor=self.translate(
+                denominator,site_types,dt,site_terms,initial_terms
+            )
             zero=self.num(0,dt)
             is_zero=self.backend.mk_eq(self.ctx,divisor,zero)
-            typed=[(p.name,"BV" if str(p.type).startswith("Int") and str(p.type)!="Int" else str(p.type),int(str(p.type)[3:]) if str(p.type).startswith("Int") and str(p.type)!="Int" else None) for p in self.act.params]
             solver=self.backend.mk_solver(self.ctx); self.backend.solver_inc(self.ctx,solver)
             try:
                 self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
-                safe,cx,version=self.backend.check(self.ctx,solver,safety_asks,is_zero,typed)
+                safe,cx,version=self.backend.check(self.ctx,solver,safety_asks,is_zero,typed_inputs)
             finally:
                 self.backend.solver_dec(self.ctx,solver)
-            if safe == "BREACH":
-                return VerificationReport("BREACH",self.act.name,realm,tier,"division/modulo divisor != 0",cx,
-                    "ask tidak menjamin pembagi/modulus bukan nol", "tambahkan ask yang membuktikan pembagi != 0",essence,version)
-            if safe == "UNKNOWN":
-                return VerificationReport("UNKNOWN",self.act.name,realm,tier,"division/modulo divisor != 0",None,
-                    "solver tidak dapat membuktikan pembagi bukan nol",None,essence,version)
+            if safe=="BREACH":
+                return VerificationReport(
+                    "BREACH",self.act.name,realm,tier,"division/modulo divisor != 0",cx,
+                    "ask tidak menjamin pembagi/modulus bukan nol",
+                    "tambahkan ask yang membuktikan pembagi != 0",essence,version
+                )
+            if safe=="UNKNOWN":
+                return VerificationReport(
+                    "UNKNOWN",self.act.name,realm,tier,"division/modulo divisor != 0",None,
+                    "solver tidak dapat membuktikan pembagi bukan nol",None,essence,version
+                )
 
         assumptions.append(self.backend.mk_eq(self.ctx,result,body_value))
-        if not self.act.vows: return VerificationReport("UNKNOWN",self.act.name,realm,tier,explanation="act has no vow",essence=essence,solver=self.backend.version().decode())
+        if not self.act.vows:
+            return VerificationReport(
+                "UNKNOWN",self.act.name,realm,tier,
+                explanation="act has no vow",essence=essence,
+                solver=self.backend.version().decode()
+            )
+
+        typed=typed_inputs+[(
+            "result",
+            "BV" if rt.startswith("Int") and rt!="Int" else rt,
+            int(rt[3:]) if rt.startswith("Int") and rt!="Int" else None
+        )]
         for vow in self.act.vows:
-            goal=self.translate(vow,env,"Bool"); not_goal=self.backend.mk_not(self.ctx,goal)
-            typed=[(p.name,"BV" if str(p.type).startswith("Int") and str(p.type)!="Int" else str(p.type),int(str(p.type)[3:]) if str(p.type).startswith("Int") and str(p.type)!="Int" else None) for p in self.act.params]
-            typed.append(("result","BV" if rt.startswith("Int") and rt!="Int" else rt,int(rt[3:]) if rt.startswith("Int") and rt!="Int" else None))
+            goal=self.translate(vow,final_types,"Bool",final_terms,initial_terms)
+            not_goal=self.backend.mk_not(self.ctx,goal)
             solver=self.backend.mk_solver(self.ctx); self.backend.solver_inc(self.ctx,solver)
             try:
                 self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
                 verdict,cx,version=self.backend.check(self.ctx,solver,assumptions,not_goal,typed)
-            finally: self.backend.solver_dec(self.ctx,solver)
+            finally:
+                self.backend.solver_dec(self.ctx,solver)
             if verdict=="BREACH":
-                return VerificationReport("BREACH",self.act.name,realm,tier,str_expr(vow),cx,
-                    f"counter-example melanggar vow {str_expr(vow)}", "periksa ask/vow dan jalur hasil",essence,version)
+                return VerificationReport(
+                    "BREACH",self.act.name,realm,tier,str_expr(vow),cx,
+                    f"counter-example melanggar vow {str_expr(vow)}",
+                    "periksa ask/vow dan jalur hasil",essence,version
+                )
             if verdict=="UNKNOWN":
-                return VerificationReport("UNKNOWN",self.act.name,realm,tier,str_expr(vow),None,"solver tidak memutuskan kewajiban",None,essence,version)
-        return VerificationReport("PROVEN",self.act.name,realm,tier,explanation="semua vow terbukti terhadap ask dan tubuh act",essence=essence,solver=self.backend.version().decode())
-    @staticmethod
-    def find_return(body):
-        # This DSA fragment models only a single direct return expression.
-        # Never skip preceding holds/flows: ignoring executed statements could
-        # incorrectly certify a body whose semantics the encoder did not model.
-        if len(body) == 1 and body[0].kind == "give":
-            return body[0].expr
-        return None
+                return VerificationReport(
+                    "UNKNOWN",self.act.name,realm,tier,str_expr(vow),None,
+                    "solver tidak memutuskan kewajiban",None,essence,version
+                )
+        return VerificationReport(
+            "PROVEN",self.act.name,realm,tier,
+            explanation="semua vow terbukti terhadap ask dan tubuh act",
+            essence=essence,solver=self.backend.version().decode()
+        )
     def close(self):
         if self.ctx:
             try: self.backend.del_ctx(self.ctx)
