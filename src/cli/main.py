@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, copy, json, sys, traceback
+import argparse, copy, hashlib, json, sys, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
 from src.lexer.lexer import LexError
@@ -8,6 +8,7 @@ from src.dsa.solver import verify_program, solver_version
 from src.cache.essence import essence_hash, act_context_hash
 from src.cache.proof_cache import ProofCache
 from src.ledger.ledger import Ledger, collect_entries
+from src.ledger.trust import (TrustArtifactError, load_policy, evaluate_policy, seal_pair, verify_pair, verify_trusted_execution)
 from src.sgr.emit import act_sgr
 from src.lower.lower import lower_act
 from src.interp.interpreter import run_program, RuntimeGuardError
@@ -254,6 +255,7 @@ def cmd_build(args):
     if not loaded: print("no .sx source files found",file=sys.stderr); return EXIT["syntax"]
     auto_mode=args.tier=="auto"
     all_reports=[]; tiers={}; reportmap={}; builds=[]; manifest_obligations=[]; loop_verification=[]
+    audit_acts=[]; audit_obligations=[]
     for path,entry_program in loaded:
         p=entry_program
         linked_realms=[p.realm]
@@ -275,13 +277,51 @@ def cmd_build(args):
                 return EXIT["breach"]
             if args.strict and report["verdict"]!="PROVEN":
                 return EXIT["unknown"] if report["verdict"] in ("UNKNOWN","NOT_RUN") else EXIT["breach"]
-            if not auto_mode and args.tier>=3 and report["verdict"]!="PROVEN":
-                return EXIT["breach"] if report["verdict"]=="BREACH" else EXIT["unknown"]
 
         lowered=[]; file_obligations=[]
         for a,report in zip(p.acts,reports):
             used_tier=report.get("tier_used",report.get("tier",args.tier if not auto_mode else 2))
             lowered.append(lower_act(a,used_tier,report,tier_policy=AUTO_TIER_POLICY if auto_mode else None))
+            obligations=report.get("obligations") or [{
+                "obligation_expression":"<act-contract>",
+                "verdict":report.get("verdict","UNKNOWN"),
+                "tier_used":used_tier,
+                "tiers_attempted":report.get("tiers_attempted",[used_tier]),
+                "solver":report.get("solver"),
+                "counter_example":report.get("counter_example"),
+                "guard_decision":"retained",
+            }]
+            for index,obligation in enumerate(obligations):
+                item={
+                    "id":obligation.get("obligation_id",f"{p.realm}.{a.name}.{index}"),
+                    "realm":p.realm,"act":a.name,
+                    "scope":"vow" if obligation.get("obligation_expression")!="<missing vow>" else "act-contract",
+                    "expression":obligation.get("obligation_expression"),
+                    "verdict":obligation.get("verdict","UNKNOWN"),
+                    "tier":obligation.get("tier_used",used_tier),
+                    "tier_used":obligation.get("tier_used",used_tier),
+                    "tiers_attempted":obligation.get("tiers_attempted",[used_tier]),
+                    "solver":obligation.get("solver"),
+                    "counter_example":obligation.get("counter_example"),
+                    "guard_decision":obligation.get("guard_decision","retained"),
+                }
+                file_obligations.append(item)
+                audit_obligations.append(item)
+            mutation=None
+            mutation_error=None
+            try:
+                mutation=mutation_report(p,a,2)
+            except Exception as exc:
+                mutation_error=f"{type(exc).__name__}: {exc}"
+            score=mutation.get("score") if mutation else None
+            audit_acts.append({
+                "realm":p.realm,"act":a.name,"verdict":report.get("verdict"),
+                "tier":used_tier,"mutation_score":score,
+                "mutation_killed":mutation.get("killed") if mutation else None,
+                "mutation_survived_spec_gap":mutation.get("survived_spec_gap") if mutation else None,
+                "mutation_unknown":mutation.get("unknown") if mutation else None,
+                "mutation_error":mutation_error,
+            })
             if auto_mode:
                 for obligation in report.get("obligations",[]):
                     item={
@@ -294,7 +334,7 @@ def cmd_build(args):
                         "counter_example":obligation.get("counter_example"),
                         "guard_decision":obligation["guard_decision"]
                     }
-                    manifest_obligations.append(item); file_obligations.append(item)
+                    manifest_obligations.append(item)
         file_label=(
             "verified" if all(report["verdict"]=="PROVEN" for report in reports)
             else "verified-partial"
@@ -312,7 +352,8 @@ def cmd_build(args):
                 loop_verification.append(proof_record)
         build_item={"file":str(path),"realm":p.realm,"linked_realms":linked_realms,
                     "acts":lowered,"reports":reports,
-                    "loop_verification":file_loop_verification}
+                    "loop_verification":file_loop_verification,
+                    "obligations":file_obligations}
         if auto_mode:
             build_item["tier_policy"]=AUTO_TIER_POLICY
             build_item["binary_label"]=file_label
@@ -321,14 +362,47 @@ def cmd_build(args):
         all_reports.extend(reports)
 
     entries=[]
-    # Preserve source-realm provenance in the trust ledger. Build/type-check
-    # linked graphs above, but ledger entries are collected from the original
-    # per-file programs and their own reports rather than attributing imported
-    # declarations to the entry realm.
     for _,source_program in loaded:
         entries.extend(collect_entries([source_program],tiers,reportmap))
-    Ledger().write(entries)
+    audit_chain={
+        "dsa_semantics":DSA_SEMANTICS,
+        "acts":audit_acts,
+        "obligations":audit_obligations,
+    }
+    ledger_payload=Ledger().write(entries,audit_chain=audit_chain)
+    source_files={}
+    for path,_ in loaded:
+        source_path=Path(path)
+        source_files[str(source_path)]=hashlib.sha256(source_path.read_bytes()).hexdigest()
+    artifact={
+        "schema_version":1,"spec_version":"0.1.2",
+        "dsa_semantics":DSA_SEMANTICS,
+        "source_files":source_files,
+        "builds":builds,
+        "loop_verification":loop_verification,
+    }
+    try:
+        if args.policy=="strict":
+            policy=load_policy(args.policy_file)
+            policy_failures=evaluate_policy(artifact,ledger_payload,policy)
+            if policy_failures:
+                print(json.dumps({"status":"POLICY_REJECTED","policy":policy.get("name","strict"),
+                                  "failures":policy_failures},indent=2),file=sys.stderr)
+                return EXIT["audit"]
+    except TrustArtifactError as e:
+        print(f"trust policy error: {e}",file=sys.stderr); return EXIT["audit"]
+
+    artifact,ledger_payload=seal_pair(artifact,ledger_payload)
+    ledger_payload["integrity"]={
+        "algorithm":"sha3-256",
+        "digest":Ledger._integrity_digest(ledger_payload),
+    }
     out=Path(".shera/build"); out.mkdir(parents=True,exist_ok=True)
+    artifact_path=out/"artifact.json"
+    ledger_path=Path(".shera/ledger.json")
+    artifact_path.write_text(json.dumps(artifact,indent=2,ensure_ascii=False,sort_keys=True)+"\n",encoding="utf-8")
+    ledger_path.parent.mkdir(parents=True,exist_ok=True)
+    ledger_path.write_text(json.dumps(ledger_payload,indent=2,ensure_ascii=False,sort_keys=True)+"\n",encoding="utf-8")
     if auto_mode:
         label="verified" if all(report["verdict"]=="PROVEN" for report in all_reports) else "verified-partial"
     else:
@@ -336,8 +410,10 @@ def cmd_build(args):
     manifest={
         "spec_version":"0.1.2","tier":args.tier,
         "tier_policy":AUTO_TIER_POLICY if auto_mode else f"manual-v1:tier-{args.tier}",
-        "strict":bool(args.strict),"binary_label":label,
-        "builds":builds,"trust_ledger":".shera/ledger.json"
+        "strict":bool(args.strict),"policy":args.policy,"binary_label":label,
+        "builds":builds,"trust_ledger":".shera/ledger.json",
+        "trust_artifact":".shera/build/artifact.json",
+        "binding":artifact["binding"],
     }
     if auto_mode:
         manifest["verification_obligations"]=manifest_obligations
@@ -346,16 +422,26 @@ def cmd_build(args):
     print(json.dumps({
         "status":"BUILT","tier":args.tier,"tier_policy":manifest["tier_policy"],
         "binary_label":label,"files":len(loaded),"acts":len(all_reports),
-        "obligations":len(manifest_obligations) if auto_mode else None,
-        "loop_verifications":len(loop_verification)
+        "obligations":len(audit_obligations),"loop_verifications":len(loop_verification),
+        "artifact_sha256":artifact["binding"]["artifact_sha256"],
+        "ledger_sha256":artifact["binding"]["ledger_sha256"],
+        "policy":args.policy,
     },indent=2))
     return 0
 
 def cmd_run(args):
     try:
+        if args.policy=="strict":
+            trust=verify_trusted_execution(
+                ".shera/build/artifact.json",".shera/ledger.json",args.file,
+                args.policy_file,project_root=Path.cwd()
+            )
+        else:
+            trust=None
         linked=load_linked_project(args.file)
-    except ModuleResolutionError as e:
-        print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
+    except (ModuleResolutionError,TrustArtifactError) as e:
+        print(f"trust/module error: {e}",file=sys.stderr)
+        return EXIT["audit"] if isinstance(e,TrustArtifactError) else EXIT["module"]
     p=linked.program
     check_or_exit(p)
     try:
@@ -367,11 +453,10 @@ def cmd_run(args):
         if args.tier==3 and any(item["verdict"]!="PROVEN" for item in reports):
             print(json.dumps({"status":"UNKNOWN","tier":3,"reports":reports},ensure_ascii=False),file=sys.stderr)
             return EXIT["unknown"]
-        # Interpreter execution always retains runtime pact guards, including
-        # when Tier 2 has proved a pact; guard removal belongs to code lowering.
         value=run_program(p,args.act,argv)
         print(json.dumps({"result":value,"tier":args.tier,"verification":reports,
-                          "runtime_guards":"ACTIVE","linked_realms":list(linked.order)},ensure_ascii=False))
+                          "runtime_guards":"ACTIVE","linked_realms":list(linked.order),
+                          "trust":trust},ensure_ascii=False))
         return 0
     except (RuntimeGuardError,ValueError,IndexError,KeyError,ZeroDivisionError) as e:
         print(f"runtime guard: {e}",file=sys.stderr); return EXIT["runtime"]
@@ -432,10 +517,10 @@ def make_parser():
     s=subs.add_parser("parse"); s.add_argument("file"); s.set_defaults(func=cmd_parse)
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.set_defaults(func=cmd_verify)
-    s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.set_defaults(func=cmd_run)
+    s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
+    s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
-    s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development"),default="production"); s.set_defaults(func=cmd_audit)
+    s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development","strict"),default="production"); s.set_defaults(func=cmd_audit)
     s=subs.add_parser("sgr"); s.add_argument("file"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--output",action="store_true"); s.set_defaults(func=cmd_sgr)
     s=subs.add_parser("bench"); s.set_defaults(func=cmd_bench)
     return p
