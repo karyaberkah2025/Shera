@@ -692,7 +692,7 @@ def _native_exe_wrapper(act):
         "    return 0;",
         "}",
     ]
-    return "\\n" + "\\n".join(lines) + "\\n"
+    return "\n" + "\n".join(lines) + "\n"
 
 
 def cmd_build_native(args):
