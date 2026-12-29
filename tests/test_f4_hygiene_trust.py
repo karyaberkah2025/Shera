@@ -103,7 +103,7 @@ class F4HygieneTrustTests(unittest.TestCase):
                 contextlib.redirect_stdout(stdout),
             ):
                 result = cli.main([
-                    "build-native", "examples/ffi_demo.sx",
+                    "build-native", "examples/shared_object/ffi_demo.sx",
                     "--link-source", "native/ffi_impl.c",
                     "--output", str(output),
                 ])
@@ -123,7 +123,7 @@ class F4HygieneTrustTests(unittest.TestCase):
 
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
             domains = manifest["file_domains"]
-            self.assertEqual(domains["parser_inputs"], ["examples/ffi_demo.sx"])
+            self.assertEqual(domains["parser_inputs"], ["examples/shared_object/ffi_demo.sx"])
             self.assertEqual(
                 [item["path"] for item in domains["handwritten_c_sources"]],
                 ["native/ffi_impl.c"],

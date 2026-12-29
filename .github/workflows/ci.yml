@@ -74,23 +74,74 @@ jobs:
           fi
       - name: M2 v2 optional benchmark protocol integrity tests
         run: python -m unittest tests.test_bench_m2_protocol_status -v
-      - name: Parse and type-check examples
+      - name: Parse, type-check, and Tier 2 verify every example
         run: |
           set -euo pipefail
-          for file in examples/*.sx examples/access_control/*.sx; do
+          mapfile -d '' example_files < <(find examples -type f -name '*.sx' -print0 | sort -z)
+          test "${#example_files[@]}" -gt 0
+          for file in "${example_files[@]}"; do
+            echo "=== $file ==="
             shera parse "$file" >/dev/null
             shera check "$file" >/dev/null
+            set +e
+            shera verify --tier=2 "$file" > /tmp/shera-example-verification.json
+            status=$?
+            set -e
+            case "$status" in
+              0|4|5) ;;
+              *) echo "Unexpected verify exit $status for $file" >&2; cat /tmp/shera-example-verification.json >&2; exit "$status" ;;
+            esac
+            python -m json.tool /tmp/shera-example-verification.json >/dev/null
           done
+      - name: Interpreter smoke tests for categorized examples
+        run: |
+          set -euo pipefail
+          run_ok() {
+            echo "RUN: $*"
+            output="$(shera run --tier=1 "$@")"
+            printf '%s\n' "$output" | python -m json.tool >/dev/null
+          }
+          run_guard_failure() {
+            local output_file status
+            output_file="$(mktemp)"
+            set +e
+            shera run --tier=1 "$@" > /dev/null 2>"$output_file"
+            status=$?
+            set -e
+            test "$status" -eq 6
+            grep -q "runtime guard:" "$output_file"
+            rm -f "$output_file"
+          }
+
+          run_ok examples/hello.sx
+          run_ok examples/shape_match.sx
+          run_ok examples/max.sx --act max --args '[8,3]'
+          run_ok examples/clamp.sx --act clamp10 --args '[7]'
+          run_ok examples/diskon.sx --act diskon --args '[1200]'
+          run_ok examples/safe_div.sx --act safe_div --args '[10,2]'
+          run_ok examples/native_exe/verified_algorithm.sx --act checksum --args '[15]'
+          run_ok examples/interpreter/state_machine.sx --act transition --args '[{"tag":"Locked"},0]'
+          run_ok examples/real_world_demo/types.sx --act amount_is_valid --args '[5]'
+          run_ok examples/real_world_demo/logic.sx --act discounted_total --args '[10000,15]'
+          run_ok examples/real_world_demo/main.sx --act discounted_total --args '[10000,15]'
+          run_ok examples/access_control/logic.sx --act authorize_admin --args '[{"tag":"User"}]'
+          run_ok examples/access_control/main.sx
+
+          # Deliberate negative runtime controls: pact guards must remain active.
+          run_guard_failure examples/inc_overflow.sx --act inc --args '[127]'
+          # Foreign interpreter execution requires a registered host binding.
+          # Its real C implementation is exercised by the shared-object tests.
+          run_guard_failure examples/shared_object/ffi_demo.sx --act external_hash --args '[7]'
       - name: Verified example interpreter and signed standalone executable
         run: |
           set -euo pipefail
-          interpreter_output="$(shera run --tier=1 examples/verified_algorithm.sx --act checksum --args '[15]')"
+          interpreter_output="$(shera run --tier=1 examples/native_exe/verified_algorithm.sx --act checksum --args '[15]')"
           python -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["result"] == 472, d' "$interpreter_output"
           key_dir="$(mktemp -d)"
           trap 'rm -rf "$key_dir"' EXIT
           openssl genpkey -algorithm ED25519 -out "$key_dir/native-private.pem"
           openssl pkey -in "$key_dir/native-private.pem" -pubout -out "$key_dir/native-public.pem"
-          shera build-native examples/verified_algorithm.sx --exe --output "$key_dir/native" --signing-key "$key_dir/native-private.pem"
+          shera build-native examples/native_exe/verified_algorithm.sx --exe --output "$key_dir/native" --signing-key "$key_dir/native-private.pem"
           artifact="$(python -c 'import json,sys; from pathlib import Path; m=json.loads(Path(sys.argv[1]).read_text()); print(next(x["binary"] for x in m["artifacts"] if x["kind"] == "standalone-executable"))' "$key_dir/native/manifest.json")"
           native_output="$(shera exec-native "$key_dir/native/$artifact" --policy strict --trust-key "$key_dir/native-public.pem" --args '[15]')"
           python -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["result"] == 472, d' "$native_output"
@@ -188,8 +239,8 @@ jobs:
       - name: F3-B differential and zero-cost proof acceptance
         run: |
           set -euo pipefail
-          shera verify --tier=2 examples/verified_algorithm.sx
-          shera build-native examples/verified_algorithm.sx
+          shera verify --tier=2 examples/native_exe/verified_algorithm.sx
+          shera build-native examples/native_exe/verified_algorithm.sx
           python -m unittest tests.test_f3_b_differential -v
       - name: F3-C authenticity and fd-safe execution; F3-D reproducibility
         run: |
@@ -198,7 +249,7 @@ jobs:
       - name: F4 hygiene and verified FFI trust acceptance
         run: |
           set -euo pipefail
-          shera build-native examples/ffi_demo.sx --link-source native/ffi_impl.c --output .shera/ffi
+          shera build-native examples/shared_object/ffi_demo.sx --link-source native/ffi_impl.c --output .shera/ffi
           python -m unittest tests.test_f4_verified_ffi tests.test_f4_hygiene_trust -v
       - name: Verified Core usability acceptance
         run: |

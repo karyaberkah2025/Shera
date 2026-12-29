@@ -15,7 +15,7 @@ from src.checker.checker import check
 from src.parser.parser import parse
 
 
-EXAMPLE = Path("examples/ffi_demo.sx")
+EXAMPLE = Path("examples/shared_object/ffi_demo.sx")
 IMPLEMENTATION = Path("native/ffi_impl.c")
 COMMAND = shutil.which("shera") or "shera"
 

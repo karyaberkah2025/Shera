@@ -12,7 +12,7 @@ from src.interp.interpreter import Interpreter
 from src.parser.parser import parse
 
 
-EXAMPLE = Path("examples/verified_algorithm.sx")
+EXAMPLE = Path("examples/native_exe/verified_algorithm.sx")
 OUTPUT = Path(".shera/native")
 
 

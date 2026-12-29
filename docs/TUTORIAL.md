@@ -105,7 +105,7 @@ Other useful statuses:
 
 ## 6. Build a standalone native executable
 
-The executable example `examples/verified_algorithm.sx` has a scalar `Int32` parameter and return value, which fit the currently admitted executable ABI.
+The executable example `examples/native_exe/verified_algorithm.sx` has a scalar `Int32` parameter and return value, which fit the currently admitted executable ABI.
 
 First, create a signing key and a separate public trust key. Keep the private key outside source control:
 
@@ -118,7 +118,7 @@ openssl pkey -in .shera/keys/native-private.pem -pubout -out .shera/keys/native-
 Run the same act through the interpreter:
 
 ```sh
-shera run --tier=1 examples/verified_algorithm.sx --act checksum --args '[15]'
+shera run --tier=1 examples/native_exe/verified_algorithm.sx --act checksum --args '[15]'
 ```
 
 Its result is `472` (`15 * 31 + 7`).
@@ -126,7 +126,7 @@ Its result is `472` (`15 * 31 + 7`).
 Build the executable:
 
 ```sh
-shera build-native examples/verified_algorithm.sx \
+shera build-native examples/native_exe/verified_algorithm.sx \
   --exe \
   --output .shera/native \
   --signing-key .shera/keys/native-private.pem
@@ -157,10 +157,10 @@ The current executable ABI rejects aggregate/shape parameters or returns and for
 
 ## 7. Native shared objects and FFI
 
-Without `--exe`, `shera build-native` builds shared objects by default. Foreign acts require an existing hand-written C implementation under `native/`, supplied with `--link-source`. For example, the repository acceptance workflow builds `examples/ffi_demo.sx` with `native/ffi_impl.c`.
+Without `--exe`, `shera build-native` builds shared objects by default. Foreign acts require an existing hand-written C implementation under `native/`, supplied with `--link-source`. For example, the repository acceptance workflow builds `examples/shared_object/ffi_demo.sx` with `native/ffi_impl.c`.
 
 ```sh
-shera build-native examples/ffi_demo.sx \
+shera build-native examples/shared_object/ffi_demo.sx \
   --link-source native/ffi_impl.c \
   --output .shera/ffi
 ```
@@ -177,6 +177,16 @@ The repository's examples demonstrate different capabilities and are not all val
 - Multi-realm examples such as `real_world_demo/` and `access_control/` exercise module linking and interpreter behavior; their imported or aggregate constructs must be checked against the native lowerer's admitted subset before requesting native output.
 
 CI runs the repository's unit, differential, native-authentication, FFI, and example parser/check acceptance. A successful check of an example is not, by itself, proof that it is executable through every backend.
+
+### Example folders and backend selection
+
+Choose the example folder according to the backend:
+
+- `examples/native_exe/` contains examples admitted by the current standalone scalar ABI. Build these with `shera build-native --exe`.
+- `examples/interpreter/` contains interpreter-first programs, including custom shapes and state-machine matches. Run and verify them; do not pass them to `--exe`.
+- `examples/shared_object/` contains foreign/native integration examples. Build them as shared objects with `shera build-native` and the required `--link-source`; foreign acts are not accepted by `--exe`.
+
+**Only examples in `native_exe/` are declared compatible with standalone `.exe` output. Examples in the other folders are intended for the interpreter or shared-object backend and are rejected by `--exe` when their ABI is non-scalar or they contain foreign acts.** CI requests Tier 2 verification for every source file and runs interpreter smoke tests for runnable acts. Declaration-only modules are tested through importing programs. A foreign act needs a registered interpreter host binding; without one, its interpreter run correctly ends in a runtime guard failure, while the linked C implementation is tested via `.so`.
 
 ## 9. Exit codes and further references
 

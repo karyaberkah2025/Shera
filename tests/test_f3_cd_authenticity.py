@@ -19,7 +19,7 @@ from src.ledger.native_auth import NativeAuthenticationError
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMAND = shutil.which("shera") or sys.executable
-SOURCE = "examples/verified_algorithm.sx"
+SOURCE = "examples/native_exe/verified_algorithm.sx"
 
 
 def cli_prefix():
@@ -105,7 +105,7 @@ class F3CDAuthenticityAndReproducibilityTests(unittest.TestCase):
     def test_signed_sidecar_covers_handwritten_ffi_implementation_hashes(self):
         output = self.root / "signed-ffi"
         command = [
-            *cli_prefix(), "build-native", "examples/ffi_demo.sx",
+            *cli_prefix(), "build-native", "examples/shared_object/ffi_demo.sx",
             "--link-source", "native/ffi_impl.c",
             "--output", str(output),
             "--signing-key", str(self.private_path),

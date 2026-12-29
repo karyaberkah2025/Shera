@@ -17,7 +17,7 @@ This section is the current quick-reference boundary. The detailed historical Ru
 | Auto-Tier | Implemented | `verify --tier=auto` and `build --tier=auto`; bounded Tier 2 → Tier 3 escalation only |
 | Trust Ledger | Implemented | Source/toolchain/verification/artifact binding; native signing uses external Ed25519 keys |
 | Native shared object | Implemented | `.so` output by default; foreign C integration is a declared trust boundary |
-| Standalone native executable | Implemented for a restricted ABI | `build-native --exe`; scalar CLI parameters and scalar return only; foreign acts and aggregate ABI rejected |
+| Standalone native executable (`--exe`) | Implemented for a restricted ABI | Parameters and return type are currently limited to scalar acts. Custom shapes and foreign acts require the shared-object (`.so`) backend. |
 | Complete standard library | Not implemented | v0.3+ roadmap |
 | Garbage collector / general memory-management model | Not implemented | No production GC; ownership/borrowing and resource-lifetime guarantees are not complete |
 | Production concurrency | Not implemented | No production-grade task/thread/async runtime |
@@ -28,7 +28,7 @@ This section is the current quick-reference boundary. The detailed historical Ru
 
 ### Example/backend compatibility
 
-The source examples demonstrate different capabilities and are not all valid inputs to every backend. `examples/verified_algorithm.sx` is the scalar executable example. `examples/state_machine.sx` uses a shape-typed parameter and match construct, which are outside the standalone executable ABI. `examples/ffi_demo.sx` is a foreign act and is intentionally built through the shared-object FFI path; the `--exe` backend explicitly rejects foreign acts. Therefore, no claim is made that every current example can be built with `--exe`. CI must test each example against the backend it is designed for and must retain negative tests for unsupported backend combinations.
+The source examples demonstrate different capabilities and are not all valid inputs to every backend. `examples/native_exe/verified_algorithm.sx` is the scalar executable example. `examples/interpreter/state_machine.sx` uses a shape-typed parameter and match construct, which are outside the standalone executable ABI. `examples/shared_object/ffi_demo.sx` is a foreign act and is intentionally built through the shared-object FFI path; the `--exe` backend explicitly rejects foreign acts. Therefore, no claim is made that every current example can be built with `--exe`. CI must test each example against the backend it is designed for and must retain negative tests for unsupported backend combinations.
 
 ## F3-A2 native parity: current implementation boundary
 
@@ -950,7 +950,7 @@ This is a diagnostic Rejection Ledger, not a trusted artifact/ledger pair and no
 
 The CLI preserves JSON as the default machine-readable verification format and adds `shera verify --format=text` for human-readable PROVEN/BREACH/UNKNOWN summaries. BREACH includes the available counterexample; UNKNOWN is described as not proven, never as a proven violation. Strict build rejection JSON includes a human-readable summary and diagnostic-ledger path. EBNF, DSA semantics, solver, and Package A-D core algorithms are unchanged.
 
-`examples/state_machine.sx` is a bounded DoorState transition-decision example: command 0 locks, command 1 unlocks, and result -1 means rejected. Tier 2 proves the output classification remains in [-1, 1]. A paired negative fixture claims every transition is accepted; DSA must return BREACH with the Locked + unlock counterexample. This is not a persistent state store or concurrent controller.
+`examples/interpreter/state_machine.sx` is a bounded DoorState transition-decision example: command 0 locks, command 1 unlocks, and result -1 means rejected. Tier 2 proves the output classification remains in [-1, 1]. A paired negative fixture claims every transition is accepted; DSA must return BREACH with the Locked + unlock counterexample. This is not a persistent state store or concurrent controller.
 
 
 ## 2026-12-29 — Verified Core usability and standard-library boundary
@@ -1106,7 +1106,7 @@ descriptor, verifies the sidecar against that digest, and loads the shared
 object through `/proc/self/fd/<fd>`; it does not reopen the original artifact
 pathname after verification.
 
-**Native artifact boundary:** Shera currently emits a native shared object (`.so`) that exports callable functions. It does not emit a standalone native program with its own `main()` entry point. Strict execution authenticates the shared object, loads it through `/proc/self/fd/<fd>`, and performs a verified function call into the loaded object. This capability is specifically a native shared object with verified function invocation, not a standalone program.
+**Native artifact boundary — corrected 29 December 2026:** Shera emits both native shared objects (`.so`) and standalone native executables (`.exe`) for the admitted scalar ABI. The standalone executable has a `main()` entry point and is authenticated by its signed manifest. Strict execution authenticates the artifact through an already-open file descriptor and launches it via `/proc/self/fd/<fd>`. Shared-object execution authenticates and loads the shared object through the same descriptor-based boundary. Custom shapes and foreign acts remain shared-object/interpreter territory, not standalone `--exe`.
 
 The reproducibility claim is **same-environment reproducibility only**:
 repeated builds with the same compiler/toolchain identity, flags, source bytes,
@@ -1114,3 +1114,12 @@ relative paths, sorted inputs, and `SOURCE_DATE_EPOCH` are expected to produce
 identical artifact hashes. This is **not cross-environment reproducibility**.
 No claim is made that different operating systems, compiler versions, linkers,
 architectures, or system libraries produce identical binaries.
+
+
+## Example directory and backend contract — 29 December 2026
+
+- `examples/native_exe/` is the standalone scalar executable set; `verified_algorithm.sx` is the current accepted example.
+- `examples/interpreter/` contains interpreter-first examples such as `state_machine.sx`, which uses a custom shape.
+- `examples/shared_object/` contains foreign integration examples such as `ffi_demo.sx`, which is linked with the explicit C implementation.
+- Every example source is parsed, type-checked, and sent through Tier 2 verification in CI. Semantic negative controls may correctly return BREACH (exit 4) or UNKNOWN (exit 5); these are reported statuses, not silently treated as PROVEN.
+- Interpreter smoke tests cover runnable acts. Type-only modules are consumed by importing examples. A foreign act without a registered interpreter host binding is expected to fail its runtime guard; the actual foreign implementation is exercised through the shared-object build and FFI acceptance tests.

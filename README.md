@@ -28,6 +28,16 @@ Shera already has a real lexer, parser, checker, DSA verification path, interpre
 
 The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. This list describes implementation components, not a claim that every specification feature is complete. Exact implementation boundaries and verified evidence are recorded in [HONESTY.md](HONESTY.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
+### Example layout and backend compatibility
+
+Shera examples are organized by the backend they demonstrate:
+
+- `examples/native_exe/`: scalar-ABI examples intended for standalone `shera build-native --exe`. The current accepted executable example is `verified_algorithm.sx`.
+- `examples/interpreter/`: interpreter-first examples, including custom-shape state-machine behavior. These are not standalone executables under the current scalar ABI.
+- `examples/shared_object/`: foreign/native integration examples intended for the shared-object (`.so`) backend. Foreign acts are not admitted by `--exe`; the interpreter requires an explicitly registered host binding.
+
+CI parses, type-checks, and requests Tier 2 verification for every `.sx` example. Runtime smoke tests cover runnable acts and deliberate negative controls. Type-only modules are exercised through importing entry programs. A foreign act without a registered interpreter host binding is expected to fail its runtime guard, while its actual C integration is tested through the shared-object backend.
+
 ## Getting started
 
 See [the five-minute tutorial](docs/TUTORIAL.md) for installation, pact verification, error interpretation, and a three-module `bring` example. The current `Option`/`Result` boundary is documented in [stdlib readiness](stdlib/README.md).
@@ -44,7 +54,7 @@ shera run --tier=1 examples/hello.sx
 shera run --policy=strict examples/hello.sx
 shera run --tier=2 examples/hello.sx
 shera run examples/shape_match.sx
-shera build-native --exe --signing-key /outside/repo/signing-private.pem examples/verified_algorithm.sx
+shera build-native --exe --signing-key /outside/repo/signing-private.pem examples/native_exe/verified_algorithm.sx
 shera exec-native .shera/native/<artifact>.exe --policy strict --trust-key /outside/repo/trust-public.pem --args '[15]'
 shera mutate --suggest
 shera audit --policy=production
