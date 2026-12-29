@@ -1,8 +1,14 @@
 # HONESTY
 
+## Project identity and implementation stage
+
+Shera is a **Formally Verified Systems Programming Language**: a real programming language being engineered for secure, dependable systems and deployable software, with formal verification integrated into its compiler/toolchain. It is not an academic-only research language or a lab-only proof experiment. The project is in its **early core-implementation phase (v0.2 roadmap)**; this describes the engineering phase, while the binding language specification currently remains v0.1.2. The target is production systems software, but production readiness is earned per capability through implementation and reproducible acceptance—not asserted from the project identity.
+
+A complete standard library, production-grade concurrency, package/registry ecosystem, broad platform support, and standalone native executable output remain roadmap work (v0.3+ or later unless a gate explicitly advances them). Their absence does not make Shera a non-language; it means those capabilities are not yet claimed as implemented. The current native backend emits authenticated shared objects and verified function calls; it must not be described as standalone executable output until the separate executable gate passes. Unsupported lowering constructs remain explicit rejections, never placeholders.
+
 ## Normative specification and evidence separation
 
-The canonical language contract is `spec/SHERA-SPEC-v0.1.2.md`. The former v0.1.1 specification is archived at `spec/archive/SHERA-SPEC-v0.1.1.md` as an immutable historical snapshot; it is not an active contract. v0.1.2 is the sole canonical specification for current changes. Application experiments, including the interpreter-hosted web task manager, are tracked separately in `docs/ENGINEERING-CAPABILITY-LEDGER.md`; they are evidence of a use case, not definitions of Shera's language identity. No OS capability is claimed.
+The canonical language contract is `spec/SHERA-SPEC-v0.1.2.md`. The former v0.1.1 specification is archived at `spec/archive/SHERA-SPEC-v0.1.1.md` as an immutable historical snapshot; it is not an active contract. v0.1.2 is the sole canonical specification for current changes. Application prototypes, including the interpreter-hosted web task manager, are tracked separately in `docs/ENGINEERING-CAPABILITY-LEDGER.md`; they are evidence of a use case, not definitions of Shera's language identity. No OS capability is claimed.
 
 
 ## Current product-quality policy — 28 December 2026
