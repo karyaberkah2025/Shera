@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 import ctypes
 import json
 import shutil
@@ -252,6 +253,171 @@ class F3A1NativeLoweringTests(unittest.TestCase):
             ledger = json.loads((output / "ledger.json").read_text(encoding="utf-8"))
             self.assertFalse(ledger["artifact_emitted"])
             self.assertEqual(ledger["status"], "BREACH")
+
+
+    def test_a1_x1_real_dsa_proof_is_bound_to_exact_act_identity(self):
+        act = ActDecl(
+            name="bounded", params=[Param("x", TypeRef("Int"))],
+            return_type=TypeRef("Int"),
+            asks=[Expr("binary", "&&", [
+                Expr("binary", ">=", [Expr("ident", "x"), Expr("number", 0)]),
+                Expr("binary", "<=", [Expr("ident", "x"), Expr("number", 10)]),
+            ])],
+            body=[Stmt("give", expr=Expr("ident", "x"))],
+        )
+        program = Program("RangeIdentity", [], acts=[act])
+        report, proof = verify_int_range(program, act, self.SOURCE_HASH)
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
+        other = ActDecl(
+            name="different_act", params=act.params, return_type=act.return_type,
+            asks=act.asks, body=act.body,
+        )
+        with self.assertRaisesRegex(NativeLoweringError, "obligation identity"):
+            lower_native_act(
+                other, source_files_hash=self.SOURCE_HASH,
+                dsa_semantics=self.DSA_SEMANTICS, range_proof=proof,
+            )
+
+    def test_a1_x1_real_dsa_proof_rejects_stale_source_and_semantics(self):
+        act = ActDecl(
+            name="bounded", params=[Param("x", TypeRef("Int"))],
+            return_type=TypeRef("Int"),
+            asks=[Expr("binary", "&&", [
+                Expr("binary", ">=", [Expr("ident", "x"), Expr("number", 0)]),
+                Expr("binary", "<=", [Expr("ident", "x"), Expr("number", 10)]),
+            ])],
+            body=[Stmt("give", expr=Expr("ident", "x"))],
+        )
+        program = Program("RangeStale", [], acts=[act])
+        report, proof = verify_int_range(program, act, self.SOURCE_HASH)
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
+        for stale, kwargs, message in [
+            (replace(proof, source_files_hash="stale"), {"source_files_hash": self.SOURCE_HASH}, "source_files_hash mismatch"),
+            (replace(proof, dsa_semantics="stale-dsa"), {"source_files_hash": self.SOURCE_HASH}, "dsa_semantics mismatch"),
+            (replace(proof, lowering_semantics="stale-lowering"), {"source_files_hash": self.SOURCE_HASH}, "lowering_semantics mismatch"),
+        ]:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(NativeLoweringError, message):
+                    lower_native_act(
+                        act, source_files_hash=kwargs["source_files_hash"],
+                        dsa_semantics=self.DSA_SEMANTICS, range_proof=stale,
+                    )
+
+    def test_a1_x2_wrap_boundaries_all_supported_integer_widths(self):
+        widths = [
+            (8, ctypes.c_int8, -(1 << 7), (1 << 7) - 1),
+            (16, ctypes.c_int16, -(1 << 15), (1 << 15) - 1),
+            (32, ctypes.c_int32, -(1 << 31), (1 << 31) - 1),
+            (64, ctypes.c_int64, -(1 << 63), (1 << 63) - 1),
+        ]
+        for width, ctype, minimum, maximum in widths:
+            with self.subTest(width=width), tempfile.TemporaryDirectory() as directory:
+                typ = TypeRef(f"Int{width}")
+                act = ActDecl(
+                    name=f"wrap{width}", params=[Param("x", typ)], return_type=typ,
+                    body=[Stmt("give", expr=Expr("binary", "+", [Expr("ident", "x"), Expr("number", 1)]))],
+                )
+                program = Program(f"NativeWrap{width}", [], acts=[act])
+                library = self._compile_native(act, directory)
+                function = getattr(library, f"shera_wrap{width}")
+                function.argtypes = [ctype]
+                function.restype = ctype
+                self.assertEqual(function(maximum), minimum)
+                self.assertEqual(function(minimum), Interpreter(program).call(f"wrap{width}", [minimum]))
+
+    def test_a1_x3_division_and_remainder_by_zero_abort_in_native_code(self):
+        compiler = shutil.which("cc")
+        if not compiler:
+            self.skipTest("C compiler is unavailable")
+        for operator, name in [("/", "divide_zero"), ("%", "modulo_zero")]:
+            with self.subTest(operator=operator), tempfile.TemporaryDirectory() as directory:
+                act = ActDecl(
+                    name=name, params=[Param("x", TypeRef("Int8")), Param("y", TypeRef("Int8"))],
+                    return_type=TypeRef("Int8"),
+                    body=[Stmt("give", expr=Expr("binary", operator, [Expr("ident", "x"), Expr("ident", "y")]))],
+                )
+                generated = lower_native_act(
+                    act, source_files_hash=self.SOURCE_HASH, dsa_semantics=self.DSA_SEMANTICS
+                )
+                c_file = Path(directory) / "panic.c"
+                executable = Path(directory) / "panic"
+                c_file.write_text(generated + f"\nint main(void) {{ return shera_{name}(7, 0); }}\n", encoding="utf-8")
+                built = subprocess.run([compiler, "-std=c11", str(c_file), "-o", str(executable)], capture_output=True, text=True)
+                self.assertEqual(built.returncode, 0, built.stderr)
+                result = subprocess.run([str(executable)], capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0, f"{operator} by zero did not trap")
+
+    @unittest.skipUnless(shutil.which("cc"), "C compiler is unavailable")
+    def test_a1_p1_build_native_emits_binary_and_bound_sidecar(self):
+        from argparse import Namespace
+        from src.cli.main import cmd_build_native
+        import os
+        x = Expr("ident", "x")
+        plus_one = Expr("binary", "+", [Expr("ident", "x"), Expr("number", 1)])
+        act = ActDecl(
+            name="bounded_increment", params=[Param("x", TypeRef("Int"))],
+            return_type=TypeRef("Int"),
+            asks=[Expr("binary", "&&", [
+                Expr("binary", ">=", [x, Expr("number", 0)]),
+                Expr("binary", "<=", [Expr("ident", "x"), Expr("number", 100)]),
+            ])],
+            vows=[Expr("binary", "==", [Expr("result"), plus_one])],
+            body=[Stmt("give", expr=plus_one)],
+        )
+        program = Program("NativeSidecar", [], acts=[act])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "main.sx").write_text("realm NativeSidecar\n", encoding="utf-8")
+            previous = os.getcwd()
+            os.chdir(root)
+            try:
+                with patch("src.cli.main.load_project", return_value=[(Path("main.sx"), program)]):
+                    result = cmd_build_native(Namespace(cc="cc", output="native-out", strict=False))
+            finally:
+                os.chdir(previous)
+            self.assertEqual(result, 0)
+            output = root / "native-out"
+            manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            ledger = json.loads((output / "ledger.json").read_text(encoding="utf-8"))
+            entry = manifest["acts"][0]
+            self.assertEqual(entry["verdict"], "PROVEN")
+            self.assertEqual(entry["range_verdict"], "PROVEN")
+            self.assertEqual(entry["lowering_semantics"], LOWERING_SEMANTICS)
+            self.assertTrue(entry["guards_retained"])
+            self.assertEqual(len(entry["binary_sha256"]), 64)
+            self.assertTrue((output / entry["binary"]).is_file())
+            self.assertTrue(ledger["artifact_emitted"])
+            library = ctypes.CDLL(str(output / entry["binary"]))
+            function = library.shera_bounded_increment
+            function.argtypes = [ctypes.c_int64]
+            function.restype = ctypes.c_int64
+            self.assertEqual(function(7), Interpreter(program).call("bounded_increment", [7]))
+
+    @unittest.skipUnless(shutil.which("cc"), "C compiler is unavailable")
+    def test_a1_n3_unsupported_type_is_rejected_and_reason_is_ledgered(self):
+        from argparse import Namespace
+        from src.cli.main import cmd_build_native
+        import os
+        act = ActDecl(
+            name="unsupported_list", params=[Param("xs", TypeRef("List", [TypeRef("Int")]))],
+            return_type=TypeRef("Int"), body=[Stmt("give", expr=Expr("number", 1))],
+        )
+        program = Program("NativeUnsupported", [], acts=[act])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "main.sx").write_text("realm NativeUnsupported\n", encoding="utf-8")
+            previous = os.getcwd()
+            os.chdir(root)
+            try:
+                with patch("src.cli.main.load_project", return_value=[(Path("main.sx"), program)]):
+                    result = cmd_build_native(Namespace(cc="cc", output="native-out", strict=False))
+            finally:
+                os.chdir(previous)
+            self.assertEqual(result, 3)
+            ledger = json.loads((root / "native-out" / "ledger.json").read_text(encoding="utf-8"))
+            self.assertEqual(ledger["status"], "REJECTED")
+            self.assertIn("unsupported native type", ledger["rejection"]["reason"])
+            self.assertFalse(list((root / "native-out").glob("*.so")))
 
 if __name__ == "__main__":
     unittest.main()
