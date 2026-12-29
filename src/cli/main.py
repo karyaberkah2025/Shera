@@ -1008,23 +1008,15 @@ def cmd_build_native(args):
             print(str(exc), file=sys.stderr)
             return EXIT["audit"]
 
+    exe_mode = bool(getattr(args, "exe", False))
     target = getattr(args, "target", "native")
     if target not in ("native", "wasm32"):
         print(f"unsupported build target: {target}", file=sys.stderr)
         return EXIT["syntax"]
     if target == "wasm32":
-        if exe_mode if "exe_mode" in locals() else bool(getattr(args, "exe", False)):
+        if exe_mode:
             print("wasm32 does not support --exe", file=sys.stderr)
             return EXIT["type"]
-        if link_sources:
-            print("wasm32 currently rejects hand-written C link sources; no unverified imports are admitted", file=sys.stderr)
-            return EXIT["type"]
-        scalar_types = {"Bool", "Int8", "Int16", "Int32", "Int64"}
-        for _, candidate_program in loaded:
-            for candidate_act in candidate_program.acts:
-                if candidate_act.foreign or any(str(p.type) not in scalar_types for p in candidate_act.params) or str(candidate_act.return_type) not in scalar_types:
-                    print(f"wasm32 scalar subset rejection: {candidate_act.name} has a foreign boundary or non-IntN/Bool ABI", file=sys.stderr)
-                    return EXIT["type"]
     compiler = shutil.which(args.cc)
     if not compiler:
         print(f"native C compiler not found: {args.cc}", file=sys.stderr)
@@ -1168,6 +1160,12 @@ def cmd_build_native(args):
                     "F3-A2 native parity requires the exact act's DSA verdict to be PROVEN; got "
                     + str(semantic.get("verdict")),
                     EXIT["unknown"],
+                )
+            if target == "wasm32" and act.foreign:
+                return reject(
+                    "REJECTED", act.name,
+                    "WASM capability-gated host import is excluded: the capability-handle ABI and Wasmtime host broker are not implemented; foreign act is not stubbed",
+                    EXIT["type"],
                 )
             if act.foreign and not link_sources:
                 return reject(
@@ -1356,7 +1354,7 @@ def cmd_build_native(args):
         "status": "BUILT",
         "acts": len(ledger["acts"]),
         "source_files_hash": aggregate_hash,
-        "lowering_semantics": LOWERING_SEMANTICS,
+        "lowering_semantics": lowering_semantics,
         "output": str(output),
         "ledger": str(output / "ledger.json"),
     }, indent=2))
