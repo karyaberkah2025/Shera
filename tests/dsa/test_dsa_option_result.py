@@ -32,8 +32,8 @@ act map_increment [value ~ Option<Int>] give Option<Int>
     give map[value, increment]
 }
 """
-        report = self.verify(source)
-        self.assertEqual(report.act, "map_increment")
+        reports = verify_program(parse(source), 2)
+        report = next(item for item in reports if item.act == "map_increment")
         self.assertEqual(report.verdict, "PROVEN", report.explanation)
 
     def test_option_exhaustive_match_is_proven(self):

@@ -1009,3 +1009,8 @@ Runner #355 tested commit `f88654fd089a230f23286476b81add5f337123fc`. The F2-C f
 ### Runner #356 — RED, preserved
 
 Runner #356 tested commit `0af2b2915d2006c4623ea0684819be0c38585143`. The parser fixtures now used valid `flow` syntax, and the unified suite narrowed to one runtime failure: `Interpreter.match_pattern()` expects shape field metadata as a list of `(field_name, field_type)` tuples, while the new built-in Option/Result helper supplied a dictionary. This is an assistant-authored runtime representation mismatch. The fix makes built-in variant metadata use the interpreter's existing tuple-list contract; checker and DSA retain their own dictionary representation. Runner #356 remains RED in the audit history.
+
+
+### Runner #358 — RED, preserved
+
+Runner #358 tested commit `5f57f3dcd4a068c2a4da5af18ab3e35dcc2029a5`. The unified acceptance suite ran 352 tests and had one failure in the new bounded-map DSA test. The test helper returned the first report from `verify_program`, which corresponds to the earlier callback act `increment`, then incorrectly asserted that the report belonged to `map_increment`. This is an acceptance-test selection defect; it does not establish a failure or success of the map proof itself. The test is corrected to select the report by act name. Runner #358 remains RED in the audit history.
