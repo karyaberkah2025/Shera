@@ -1686,6 +1686,9 @@ def cmd_exec_wasm(args):
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
         print(f"WASM trust/runtime error: {exc}", file=sys.stderr)
         return EXIT["audit"]
+    except Exception as exc:
+        print(f"WASM runtime failure: {exc}", file=sys.stderr)
+        return EXIT["runtime"]
 
 
 def cmd_exec_native(args):
