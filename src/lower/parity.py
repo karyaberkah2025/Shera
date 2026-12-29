@@ -1,0 +1,416 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from src.ast.nodes import ActDecl, Expr, Program, Stmt
+from src.lower.lower import (
+    LOWERING_SEMANTICS, NativeLoweringError, RangeProof, _INT_TYPES,
+    _emit_expr, _infer_expr_type, _safe_c_identifier, c_type,
+    require_int_range_proof,
+)
+
+_SCALAR = {"Bool", "Int8", "Int16", "Int32", "Int64", "Int"}
+_INTN = {"Int8", "Int16", "Int32", "Int64"}
+
+
+def _shape_index(program: Program):
+    result = {}
+    owners = {}
+    for shape in program.shapes:
+        variants = {}
+        for index, (variant, fields) in enumerate(shape.variants):
+            variants[variant] = (index, fields)
+            owners[variant] = shape.name
+        result[shape.name] = variants
+    return result, owners
+
+
+def _ctype(typ: str, shapes: dict[str, Any], source_hash: str, dsa_semantics: str,
+           range_proof: RangeProof | None) -> str:
+    if typ in _SCALAR:
+        return c_type(typ, range_proof, source_files_hash=source_hash,
+                      dsa_semantics=dsa_semantics)
+    if typ == "List<Int>":
+        return "shera_list_int"
+    if typ in shapes:
+        return f"shera_shape_{_safe_c_identifier(typ)}"
+    raise NativeLoweringError(f"unsupported F3-A2 native type: {typ}")
+
+
+def _infer(expr: Expr, env: dict[str, str], shapes: dict[str, Any],
+           owners: dict[str, str], expected: str | None = None) -> str:
+    if expr.kind in ("number", "bool"):
+        return expected or ("Bool" if expr.kind == "bool" else "Int")
+    if expr.kind == "ident":
+        if expr.value in env:
+            return env[expr.value]
+        if expr.value in owners:
+            owner = owners[expr.value]
+            index, fields = shapes[owner][expr.value]
+            if fields:
+                raise NativeLoweringError(f"variant {expr.value} requires payload arguments")
+            return owner
+        raise NativeLoweringError(f"unknown native identifier: {expr.value}")
+    if expr.kind in ("old", "result"):
+        return _infer_expr_type(expr, env, expected)
+    if expr.kind == "list":
+        if not expr.children:
+            if expected != "List<Int>":
+                raise NativeLoweringError("empty native list literal requires List<Int> context")
+            return "List<Int>"
+        if any(_infer(child, env, shapes, owners, "Int") != "Int" for child in expr.children):
+            raise NativeLoweringError("native list literals are limited to List<Int>")
+        return "List<Int>"
+    if expr.kind == "member":
+        base = _infer(expr.children[0], env, shapes, owners)
+        if base == "List<Int>" and expr.value == "len":
+            return "Int"
+        raise NativeLoweringError(f"unsupported native member access: {base}.{expr.value}")
+    if expr.kind == "call":
+        target = expr.children[0]
+        if target.kind == "ident" and target.value in owners:
+            owner = owners[target.value]
+            _, fields = shapes[owner][target.value]
+            if len(expr.children) - 1 != len(fields):
+                raise NativeLoweringError(
+                    f"variant {target.value} expects {len(fields)} payload argument(s)"
+                )
+            for child, field in zip(expr.children[1:], fields):
+                field_type = str(field.type)
+                if field_type not in _INTN | {"Bool"}:
+                    raise NativeLoweringError(
+                        f"native shape payload {owner}.{target.value}.{field.name} "
+                        f"has unsupported type {field_type}"
+                    )
+                if _infer(child, env, shapes, owners, field_type) != field_type:
+                    raise NativeLoweringError(f"variant payload type mismatch: {target.value}.{field.name}")
+            return owner
+        if target.kind == "ident" and target.value in env and env[target.value] == "List<Int>" and len(expr.children) == 2:
+            if _infer(expr.children[1], env, shapes, owners, "Int") != "Int":
+                raise NativeLoweringError("List<Int> index must be mathematical Int")
+            return "Int"
+        raise NativeLoweringError("unsupported native call; Option/Result/map callbacks are not admitted by F3-A2")
+    if expr.kind == "unary":
+        operand = _infer(expr.children[0], env, shapes, owners, expected)
+        if expr.value == "!" and operand == "Bool":
+            return "Bool"
+        if expr.value == "-" and operand in _INTN | {"Int"}:
+            return operand
+        raise NativeLoweringError(f"unsupported native unary operation {expr.value}")
+    if expr.kind == "binary":
+        left = _infer(expr.children[0], env, shapes, owners, expected)
+        right = _infer(expr.children[1], env, shapes, owners, left)
+        if expr.value in ("&&", "||", "implies"):
+            if left != "Bool" or right != "Bool":
+                raise NativeLoweringError(f"{expr.value} requires Bool operands")
+            return "Bool"
+        if expr.value in ("==", "!=", "<", "<=", ">", ">="):
+            if left != right or left not in _SCALAR:
+                raise NativeLoweringError("native comparisons require matching scalar operands")
+            return "Bool"
+        if expr.value in ("+", "-", "*", "/", "%") and left == right and left in _INTN | {"Int"}:
+            return left
+        raise NativeLoweringError(f"unsupported native binary operation {expr.value}")
+    if expr.kind == "ite":
+        condition, yes, no = expr.children
+        if _infer(condition, env, shapes, owners, "Bool") != "Bool":
+            raise NativeLoweringError("flow condition must be Bool")
+        yes_type = _infer(yes, env, shapes, owners, expected)
+        no_type = _infer(no, env, shapes, owners, yes_type)
+        if yes_type != no_type:
+            raise NativeLoweringError("flow branches must have identical native types")
+        return yes_type
+    raise NativeLoweringError(f"unsupported F3-A2 native expression: {expr.kind}")
+
+
+def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any],
+          owners: dict[str, str]) -> str:
+    if expr.kind == "list":
+        values = ", ".join(_emit(child, env, "Int", shapes, owners) for child in expr.children)
+        data = f"(const int64_t[]){{{values}}}" if values else "NULL"
+        return f"((shera_list_int){{.data={data}, .len={len(expr.children)}}})"
+    if expr.kind == "member" and expr.value == "len":
+        base = _emit(expr.children[0], env, "List<Int>", shapes, owners)
+        return f"({base}).len"
+    if expr.kind == "call":
+        target = expr.children[0]
+        if target.kind == "ident" and target.value in owners:
+            owner = owners[target.value]
+            tag, fields = shapes[owner][target.value]
+            c_owner = f"shera_shape_{_safe_c_identifier(owner)}"
+            payloads = []
+            for child, field in zip(expr.children[1:], fields):
+                payloads.append(
+                    f".{_safe_c_identifier(field.name)}="
+                    f"{_emit(child, env, str(field.type), shapes, owners)}"
+                )
+            union = (
+                f".payload.v{tag}={{" + ", ".join(payloads) + "}"
+                if payloads else ""
+            )
+            return f"(({c_owner}){{.tag={tag}{', ' + union if union else ''}}})"
+        if target.kind == "ident" and target.value in env and env[target.value] == "List<Int>":
+            collection = _emit(target, env, "List<Int>", shapes, owners)
+            index = _emit(expr.children[1], env, "Int", shapes, owners)
+            return f"shera_list_at(({collection}), ({index}))"
+    if expr.kind == "ident" and expr.value in owners:
+        owner = owners[expr.value]
+        tag, fields = shapes[owner][expr.value]
+        if fields:
+            raise NativeLoweringError(f"variant {expr.value} requires payload arguments")
+        return f"((shera_shape_{_safe_c_identifier(owner)}){{.tag={tag}}})"
+    if expr.kind == "ident" and expr.value in env and env[expr.value] in shapes:
+        return _safe_c_identifier(expr.value)
+    if expr.kind == "old" and env.get(expr.value) in shapes:
+        raise NativeLoweringError("old(shape) is outside the F3-A2 native fragment")
+    if expr.kind == "result" and expected in shapes:
+        raise NativeLoweringError("shape-valued result references are outside the F3-A2 native fragment")
+    if expr.kind == "member" or expr.kind == "call":
+        raise NativeLoweringError("unsupported aggregate expression in native lowering")
+    return _emit_expr(expr, env, expected)
+
+
+def _shape_declarations(program: Program, shapes: dict[str, Any]) -> str:
+    blocks = []
+    for shape in program.shapes:
+        members = []
+        for variant, (tag, fields) in shapes[shape.name].items():
+            if any(str(field.type) not in _INTN | {"Bool"} for field in fields):
+                raise NativeLoweringError(
+                    f"shape {shape.name}.{variant} has payload outside Bool/IntN native fragment"
+                )
+            field_decls = " ".join(
+                f"{_ctype(str(field.type), shapes, 'range-not-needed', 'dsa', None)} "
+                f"{_safe_c_identifier(field.name)};"
+                for field in fields
+            )
+            members.append(f"struct {{ {field_decls} }} v{tag};")
+        union = " union { " + " ".join(members) + " } payload;" if members else ""
+        blocks.append(
+            f"typedef struct {{ int tag;{union} }} shera_shape_{_safe_c_identifier(shape.name)};"
+        )
+    return "\n".join(blocks)
+
+
+def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
+                owners: dict[str, str], serial: int) -> tuple[list[str], int]:
+    scrutinee_type = _infer(stmt.expr, env, shapes, owners)
+    if scrutinee_type not in shapes:
+        raise NativeLoweringError("native match requires a declared closed shape")
+    temp = f"_shera_match_{serial}"
+    ctype = f"shera_shape_{_safe_c_identifier(scrutinee_type)}"
+    code = [f"    {ctype} {temp} = {_emit(stmt.expr, env, scrutinee_type, shapes, owners)};",
+            f"    switch ({temp}.tag) {{"]
+    selected = set()
+    for pattern, arm in stmt.arms:
+        if isinstance(pattern, str):
+            raise NativeLoweringError("wildcard/string match patterns are not admitted by native closed-shape lowering")
+        if pattern.kind == "binding":
+            variant = pattern.value
+            bindings = []
+        elif pattern.kind == "variant":
+            variant = pattern.value
+            bindings = pattern.children
+        else:
+            raise NativeLoweringError("unsupported native match pattern kind")
+        if variant not in shapes[scrutinee_type]:
+            raise NativeLoweringError(f"match references unknown variant {variant}")
+        if variant in selected:
+            raise NativeLoweringError(f"duplicate match arm for {variant}")
+        selected.add(variant)
+        tag, fields = shapes[scrutinee_type][variant]
+        if len(bindings) != len(fields):
+            raise NativeLoweringError(
+                f"match arm {variant} binds {len(bindings)} payload(s), expected {len(fields)}"
+            )
+        branch_env = dict(env)
+        code.append(f"    case {tag}: {{")
+        for binding, field in zip(bindings, fields):
+            if binding.kind != "binding":
+                raise NativeLoweringError("nested match payload patterns are outside F3-A2")
+            name = binding.value
+            if name in branch_env:
+                raise NativeLoweringError(f"match payload binding shadows {name}")
+            typ = str(field.type)
+            branch_env[name] = typ
+            code.append(
+                f"        {_ctype(typ, shapes, 'range-not-needed', 'dsa', None)} "
+                f"{_safe_c_identifier(name)} = {temp}.payload.v{tag}.{_safe_c_identifier(field.name)};"
+            )
+        if isinstance(arm, Expr):
+            _infer(arm, branch_env, shapes, owners, "Int")
+            code.append(f"        (void)({_emit(arm, branch_env, 'Int', shapes, owners)});")
+        elif isinstance(arm, list):
+            nested, _ = _block(arm, branch_env, shapes, owners, "Int", None, serial + 1)
+            code.extend("        " + line.strip() for line in nested)
+        else:
+            raise NativeLoweringError("unsupported native match arm body")
+        code.extend(["        break;", "    }"])
+    if selected != set(shapes[scrutinee_type]):
+        missing = sorted(set(shapes[scrutinee_type]) - selected)
+        raise NativeLoweringError(f"native match is not exhaustive; missing {missing}")
+    code.extend(["    default: shera_native_panic();", "    }"])
+    return code, serial + 1
+
+
+def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
+           owners: dict[str, str], return_type: str, source_hash: str | None,
+           serial: int = 0) -> tuple[list[str], int]:
+    code = []
+    gave = False
+    for stmt in statements:
+        if gave:
+            raise NativeLoweringError("statements after give are not supported")
+        if stmt.kind == "hold":
+            if not stmt.name or stmt.name in env or stmt.expr is None:
+                raise NativeLoweringError("hold must declare a new local")
+            typ = str(stmt.type) if stmt.type else _infer(stmt.expr, env, shapes, owners)
+            inferred = _infer(stmt.expr, env, shapes, owners, typ)
+            if inferred != typ:
+                raise NativeLoweringError(f"hold {stmt.name} type mismatch: {inferred} != {typ}")
+            ctyp = _ctype(typ, shapes, source_hash or "", "dsa", None)
+            code.append(f"    {ctyp} {_safe_c_identifier(stmt.name)} = {_emit(stmt.expr, env, typ, shapes, owners)};")
+            env[stmt.name] = typ
+        elif stmt.kind == "assign":
+            if stmt.name not in env:
+                raise NativeLoweringError(f"assignment target is not a held local: {stmt.name}")
+            typ = env[stmt.name]
+            if _infer(stmt.expr, env, shapes, owners, typ) != typ:
+                raise NativeLoweringError(f"assignment type mismatch: {stmt.name}")
+            code.append(f"    {_safe_c_identifier(stmt.name)} = {_emit(stmt.expr, env, typ, shapes, owners)};")
+        elif stmt.kind == "match":
+            nested, serial = _match_stmt(stmt, env, shapes, owners, serial)
+            code.extend(nested)
+        elif stmt.kind == "give":
+            typ = _infer(stmt.expr, env, shapes, owners, return_type)
+            if typ != return_type:
+                raise NativeLoweringError(f"give type mismatch: {typ} != {return_type}")
+            code.append(f"    {_ctype(return_type, shapes, source_hash or '', 'dsa', None)} shera_result = {_emit(stmt.expr, env, return_type, shapes, owners)};")
+            code.extend(["    return shera_result;"])
+            gave = True
+        elif stmt.kind == "expr" and stmt.expr is not None:
+            typ = _infer(stmt.expr, env, shapes, owners)
+            code.append(f"    (void)({_emit(stmt.expr, env, typ, shapes, owners)});")
+        else:
+            raise NativeLoweringError(
+                f"unsupported F3-A2 native statement {stmt.kind}; loops, iterators, and Option/Result remain excluded"
+            )
+    return code, serial
+
+
+def lower_native_parity_act(
+    act: ActDecl,
+    program: Program,
+    *,
+    source_files_hash: str,
+    dsa_semantics: str,
+    range_proof: RangeProof | None,
+    semantic_proof,
+    elide_guards: bool,
+) -> str:
+    from src.lower.lower import require_native_semantic_proof
+
+    shapes, owners = _shape_index(program)
+    if act.foreign:
+        raise NativeLoweringError("F3-A2 native parity does not lower foreign acts")
+    if any(stmt.kind == "loop" for stmt in act.body):
+        raise NativeLoweringError(
+            "loop lowering excluded: DSA proves INVARIANT/BOUNDED control flow, but the current Int64 range proof does not yet cover loop-carried values and intermediates"
+        )
+    if any(
+        str(param.type) in ("Option<Int>", "Result<Int,Int>")
+        or str(param.type).startswith("Option<") or str(param.type).startswith("Result<")
+        for param in act.params
+    ) or str(act.return_type).startswith(("Option<", "Result<")):
+        raise NativeLoweringError(
+            "Option/Result/map lowering excluded: current concrete DSA instances use mathematical Int payloads, while native ABI is signed Int64 and no aggregate-payload range certificate is issued"
+        )
+    if elide_guards or semantic_proof is not None:
+        require_native_semantic_proof(
+            semantic_proof, act, source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+        )
+    if range_proof is not None:
+        require_int_range_proof(
+            range_proof, source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+        )
+        if range_proof.act_name != act.name:
+            raise NativeLoweringError("Int range proof obligation identity does not match this act")
+
+    env = {}
+    params = []
+    widths = set()
+    for param in act.params:
+        typ = str(param.type)
+        if typ not in _SCALAR | {"List<Int>"} | set(shapes):
+            raise NativeLoweringError(f"unsupported native parameter type: {typ}")
+        if typ in _INTN:
+            widths.add(_INT_TYPES[typ][5])
+        if typ == "List<Int>":
+            # The list's elements and every indexed value are checked by the real
+            # mathematical-Int range proof before the C ABI narrows them to int64_t.
+            if range_proof is None:
+                raise NativeLoweringError("List<Int> native ABI requires a DSA Int64 range proof")
+        params.append(f"{_ctype(typ, shapes, source_files_hash, dsa_semantics, range_proof)} {_safe_c_identifier(param.name)}")
+        env[param.name] = typ
+    return_type = str(act.return_type)
+    if return_type not in _SCALAR | {"List<Int>"} | set(shapes):
+        raise NativeLoweringError(f"unsupported native return type: {return_type}")
+    if return_type == "List<Int>":
+        raise NativeLoweringError("List-valued act returns are outside the DSA F2-B proof fragment")
+    if return_type == "Int" and range_proof is None:
+        raise NativeLoweringError("Int return requires a DSA PROVEN range proof")
+    for shape in program.shapes:
+        for _, fields in shape.variants:
+            for field in fields:
+                if str(field.type) in _INTN:
+                    widths.add(_INT_TYPES[str(field.type)][5])
+
+    code = []
+    for param in act.params:
+        if str(param.type) in _SCALAR:
+            code.append(f"    {_ctype(str(param.type), shapes, source_files_hash, dsa_semantics, range_proof)} _old_{_safe_c_identifier(param.name)} = {_safe_c_identifier(param.name)};")
+    if not elide_guards:
+        for ask in act.asks:
+            if _infer(ask, env, shapes, owners, "Bool") != "Bool":
+                raise NativeLoweringError("ask contract must be Bool")
+            code.append(f"    if (!({_emit(ask, env, 'Bool', shapes, owners)})) shera_native_panic();")
+    body, _ = _block(act.body, env, shapes, owners, return_type, source_files_hash)
+    code.extend(body)
+    if not any(stmt.kind == "give" for stmt in act.body):
+        raise NativeLoweringError("native act must end with give")
+    if not elide_guards and act.vows:
+        # F3-A2 deliberately rejects aggregate results in vows until the aggregate
+        # equality lowering is independently implemented.
+        if return_type not in _SCALAR:
+            raise NativeLoweringError("aggregate return vows are outside the F3-A2 native fragment")
+    includes = """#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <limits.h>
+#include <stdlib.h>
+static void shera_native_panic(void) { abort(); }
+typedef struct { const int64_t *data; size_t len; } shera_list_int;
+static int64_t shera_list_at(shera_list_int xs, int64_t i) {
+    if (i < 0 || (uint64_t)i >= xs.len || xs.data == NULL) shera_native_panic();
+    return xs.data[i];
+}
+"""
+    shape_defs = _shape_declarations(program, shapes)
+    checks = [
+        f'_Static_assert(sizeof(int{width}_t) * CHAR_BIT == {width}, "Int{width} width");'
+        for width in sorted(widths)
+    ]
+    signature = ", ".join(params) if params else "void"
+    function = (
+        f"{_ctype(return_type, shapes, source_files_hash, dsa_semantics, range_proof)} "
+        f"shera_{_safe_c_identifier(act.name)}({signature}) {{\n"
+        + "\n".join(code) + "\n}\n"
+    )
+    return (
+        f"/* lowering_semantics={LOWERING_SEMANTICS}; source_files_hash={source_files_hash} */\n"
+        + includes + shape_defs + "\n" + "\n".join(checks) + "\n"
+        + function
+    )
