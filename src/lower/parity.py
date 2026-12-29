@@ -244,7 +244,8 @@ def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
             _infer(arm, branch_env, shapes, owners, "Int")
             code.append(f"        (void)({_emit(arm, branch_env, 'Int', shapes, owners)});")
         elif isinstance(arm, list):
-            nested, _ = _block(arm, branch_env, shapes, owners, "Int", None, serial + 1, allow_give=False)
+            nested, _ = _block(arm, branch_env, shapes, owners, "Int", None, serial + 1,
+                              allow_give=False, range_proof=range_proof)
             code.extend("        " + line.strip() for line in nested)
         else:
             raise NativeLoweringError("unsupported native match arm body")
@@ -258,7 +259,8 @@ def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
 
 def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
            owners: dict[str, str], return_type: str, source_hash: str | None,
-           serial: int = 0, *, vows=(), elide_guards=False, allow_give=True) -> tuple[list[str], int]:
+           serial: int = 0, *, vows=(), elide_guards=False, allow_give=True,
+           range_proof: RangeProof | None = None) -> tuple[list[str], int]:
     code = []
     gave = False
     for stmt in statements:
@@ -290,7 +292,7 @@ def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
             typ = _infer(stmt.expr, env, shapes, owners, return_type)
             if typ != return_type:
                 raise NativeLoweringError(f"give type mismatch: {typ} != {return_type}")
-            code.append(f"    {_ctype(return_type, shapes, source_hash or '', 'dsa', None)} shera_result = {_emit(stmt.expr, env, return_type, shapes, owners)};")
+            code.append(f"    {_ctype(return_type, shapes, source_hash or '', 'dsa', range_proof)} shera_result = {_emit(stmt.expr, env, return_type, shapes, owners)};")
             env["result"] = return_type
             if not elide_guards:
                 if return_type not in _SCALAR and vows:
@@ -430,7 +432,8 @@ def lower_native_parity_act(
                 raise NativeLoweringError("ask contract must be Bool")
             code.append(f"    if (!({_emit(ask, env, 'Bool', shapes, owners)})) shera_native_panic();")
     body, _ = _block(act.body, env, shapes, owners, return_type, source_files_hash,
-                     vows=act.vows, elide_guards=elide_guards)
+                     vows=act.vows, elide_guards=elide_guards,
+                     range_proof=range_proof)
     code.extend(body)
     if not any(stmt.kind == "give" for stmt in act.body):
         raise NativeLoweringError("native act must end with give")
