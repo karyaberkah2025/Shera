@@ -262,26 +262,27 @@ identifier are stale and MUST NOT authorize guard removal.
   extraction must preserve interpreter matching, nested payload restrictions,
   and arm-local scope. An unsupported nested pattern, field type, or open/
   non-exhaustive match is rejected.
-- **Loop:** admit at most one top-level loop per act. The DSA report must identify
-  either `proof_mode=INVARIANT` with proven initiation and preservation
-  obligations, or `proof_mode=BOUNDED=N` with the exact bounded execution
-  metadata. The native manifest records that exact mode and N. The current DSA
-  loop verifier limits bounded unrolling to at most eight iterations and
-  restricts the body to its accepted straight-line fragment; native lowering
-  MUST enforce the same limits. Nested loops, iterators, multiple loops, and
-  unsupported control flow are rejected.
-- **List<Int>:** admit list literals, `.len`, and indexing only when the
-  native representation preserves the list length and element values. Every
-  dynamic index retains an equivalent non-negative and strictly-less-than-
-  length guard unless an identity-bound DSA proof justifies its removal.
-  Native out-of-bounds behavior must map to the same deterministic guard-failure
-  category as the interpreter. No other list element type is admitted.
-- **Option/Result:** admit only concrete instantiations in the current DSA
-  fragment, initially `Option<Int>` and `Result<Int,Int>`, with explicit
-  tagged native representations and exact payload arity. Bounded `map` is
-  admitted only for callbacks that satisfy the interpreter's total-callback
-  rules and the DSA inlining rules; callback effects, contracts, unsupported
-  operations, and other generic instantiations are rejected.
+- **Loop:** the DSA can report `proof_mode=INVARIANT` or
+  `proof_mode=BOUNDED=N` for its own accepted loop fragment (bounded unrolling
+  is at most eight iterations). The current native lowerer deliberately rejects
+  both modes: the separate mathematical-Int-to-Int64 range certificate does not
+  cover loop-carried values and intermediates. Until that range obligation is
+  implemented and differentially tested, the DSA loop result alone is not
+  sufficient authority to emit native code. This is an explicit exclusion, not
+  a claim that DSA loop verification is absent.
+- **List<Int>:** the current lowerer admits list literals, `.len`, and
+  indexing when the real mathematical-Int range proof covers all literal,
+  indexed, and intermediate values. Dynamic indexing retains a native
+  non-negative and strictly-less-than-length guard. List-valued act returns
+  and other element types are rejected. Parameter-list support is not admitted
+  unless the range certificate can cover the actual accessed values; the
+  current strict CLI executor does not yet claim aggregate ABI marshalling.
+- **Option/Result:** the current DSA proves concrete instances including
+  `Option<Int>` and `Result<Int,Int>`, and its bounded `map` inlines only
+  callbacks satisfying its total-callback rules. The native lowerer currently
+  rejects these instances because their payloads are mathematical `Int`, while
+  the native ABI is signed Int64 and no aggregate-payload range certificate is
+  issued. No tagged native ABI or `map` callback is claimed yet.
 
 The current DSA does not compose arbitrary match, loop, and collection control
 flow. Therefore an act combining constructs is admitted only if the verifier
