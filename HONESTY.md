@@ -1177,8 +1177,16 @@ The top-level build artifact embeds validated imported-module ledger snapshots. 
 
 
 
-## B1-G2 runtime filesystem capability — implementation submitted, CI pending
+## B1 — CLOSED; B1-G2 runtime capability accepted
 
-The B1-G2 branch adds an opaque host-minted `FileReadCap`, a filesystem broker rooted at the process project directory, and a single registered foreign operation `fs.read_text`. The broker resolves the target path before checking containment, so parent traversal and symlink escapes are rejected. The CLI bootstraps the capability only into the first parameter of the entry act `main`; it does not inject into non-entry acts. JSON-shaped values cannot satisfy the runtime capability type, and CLI argument forgery attempts are rejected.
+B1-G2 adds an opaque host-minted `FileReadCap`, a filesystem broker rooted at the process project directory, and one registered foreign operation: UTF-8 `fs.read_text`. The broker canonicalizes the target path before checking root containment. Parent traversal and symlink escapes fail closed with runtime exit 6. No other filesystem operation is registered.
 
-The only filesystem operation registered by this implementation is UTF-8 `read_text`. Other filesystem operations remain unavailable. This implementation record is not a closure claim: B1 remains OPEN until the complete B1 acceptance set, including the B1-G2 runtime cases and the legacy suite, passes on one exact GitHub Actions commit. No Runner result is claimed in this section until Actions reports it.
+The CLI injects the capability only into the first parameter of the entry act `main`. It does not inject into a non-entry act. A downstream act receives the capability only when the caller explicitly forwards its capability parameter. If `main` has no capability parameter, no capability is injected. JSON-shaped values cannot satisfy the runtime capability type; JSON forgery against the entry or a non-entry capability parameter is rejected.
+
+**Same-commit acceptance evidence:**
+- PR #25 head commit `51ba6b911ece179d77c33e842973dd2213bc509d`: Runner #455, GitHub Actions run [52577066886](https://github.com/karyaberkah2025/Shera/actions/runs/52577066886), GREEN.
+- Merged main commit `54732a04e4b3aab1fb4b36f18c34fe0d5819abb4`: Runner #456, GitHub Actions run [52577451398](https://github.com/karyaberkah2025/Shera/actions/runs/52577451398), GREEN.
+- On Runner #455, B1 capability checker acceptance, B1-G2 runtime filesystem capability acceptance, unified v0.1.1 acceptance, and the complete CI workflow all passed.
+- Runtime acceptance covers two distinct file reads using one capability (including explicit downstream forwarding), no injection without a capability parameter, parent traversal rejection, symlink escape rejection, entry JSON forgery rejection, and non-entry JSON forgery rejection.
+
+B1 is CLOSED against the stated same-Runner acceptance condition. B3 remains BLOCKED. The capability scope is limited to the project-root filesystem and `read_text`; this is not general filesystem access.
