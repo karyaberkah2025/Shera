@@ -960,3 +960,12 @@ This closes F2-A only. The interpreter's existing List behavior is now regressio
 ### Runner #348 — RED, preserved
 
 Runner #348 tested commit `2f3f4f82f904818834339b30e4eb4886a5f8c568` and failed because `tests/dsa/test_dsa.py::test_unsupported_fragment_is_unknown` still expected `UNKNOWN` for `tests/golden/unknown_case.sx`. That fixture has `ask items.len >= 0` and reads `items[0]`; the ask permits an empty list and does not prove `0 < items.len`. With F2-B symbolic List semantics, the correct result is BREACH with the concrete empty-list counterexample. This is a stale expected verdict exposed by the new soundness obligation, not a reason to weaken the index guard. The test expectation is corrected to assert BREACH and list length zero. Runner #348 remains RED in the audit history.
+
+
+### Runner #349 — RED, preserved
+
+Runner #349 tested commit `9461751d31dcec90daf646d15bbee4ac297e36b1` and repeated the same stale unit-test expectation as Runner #348: `unknown_case.sx` was now correctly BREACH, while the old test still expected UNKNOWN. The repeated RED is retained; the corrected expectation was committed immediately afterward.
+
+### Runner #350 — RED, preserved
+
+Runner #350 tested commit `a4a6c6145e30fda327f8f9d9cde4e94c9a11a9ed`. The unified acceptance pack passed, including all five new F2-B DSA List tests and the corrected BREACH expectation. The workflow then failed in the older shell-level “Positive and negative DSA golden cases” step because it still expected `unknown_case.sx` at Tier 3 to exit 5 (UNKNOWN). Under the new sound List semantics the correct result is Tier 2 BREACH, exit 4, with `list_length == 0`. The workflow expectation is being corrected to assert that concrete negative result. Runner #350 remains RED in the audit history.

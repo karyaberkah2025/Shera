@@ -23,6 +23,10 @@ jobs:
         run: python -m pip install -e .
       - name: Unified v0.1.1 acceptance pack
         run: bash tools/accept_v011.sh
+      - name: F2-A Runtime Collections acceptance
+        run: python -m unittest tests.interp.test_interpreter -v
+      - name: F2-B Symbolic List bounds and runtime agreement acceptance
+        run: python -m unittest tests.dsa.test_dsa_lists -v
       - name: G3 incremental verification and trust integrity acceptance
         run: python -m unittest discover -s tests -p 'test_g3_incremental_trust.py' -v
       - name: Proof-Carrying Trust Ledger and strict loader acceptance
@@ -86,10 +90,11 @@ jobs:
             test "$status" -eq 4
           done
           set +e
-          shera verify --tier=3 tests/golden/unknown_case.sx >/dev/null
+          shera verify --tier=2 tests/golden/unknown_case.sx > /tmp/f2-list-negative.json
           status=$?
           set -e
-          test "$status" -eq 5
+          test "$status" -eq 4
+          python -c 'import json; d=json.load(open("/tmp/f2-list-negative.json")); r=next(x for x in d if x["act"] == "first"); assert r["verdict"] == "BREACH", r; assert r["counter_example"]["list_length"] == 0, r'
       - name: Tiered compiler behavior acceptance
         run: python -m unittest tests.test_tiers -v
       - name: Interpreter, SGR, mutation, ledger and build
