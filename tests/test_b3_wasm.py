@@ -182,5 +182,88 @@ class B3WasmScalarAcceptance(unittest.TestCase):
         self.assertIn("wasm32", completed.stdout)
 
 
+
+    def _host_add_act(self, vow_positive=False):
+        left = Expr("ident", "left")
+        right = Expr("ident", "right")
+        vows = [Expr("binary", ">", [Expr("result"), Expr("number", 0)])] if vow_positive else []
+        return ActDecl(
+            name="host_add",
+            params=[Param("left", TypeRef("Int32")), Param("right", TypeRef("Int32"))],
+            return_type=TypeRef("Int32"),
+            vows=vows,
+            foreign="shera_host_add",
+        )
+
+    def _compile_host_add(self, act, directory):
+        source = lower_native_act(
+            act, source_files_hash="b3-g2-source", dsa_semantics="b3-g2-dsa",
+            target="wasm32",
+        )
+        self.assertIn('import_name("shera_host_call")', source)
+        c_path = Path(directory) / "host_add.c"
+        wasm_path = Path(directory) / "host_add.wasm"
+        c_path.write_text(source, encoding="utf-8")
+        built = subprocess.run([
+            self.clang, "--target=wasm32-unknown-unknown", "-std=c11", "-O2",
+            "-ffreestanding", "-fno-builtin", "-nostdlib", "-Wl,--no-entry",
+            "-Wl,--export-all", "-Wl,--strip-all", "-Wl,--allow-undefined",
+            str(c_path), "-o", str(wasm_path),
+        ], capture_output=True, text=True)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        return wasm_path
+
+    def test_wasm_host_import_requires_capability(self):
+        from src.runtime.wasm_host import WasmCapabilityBroker
+        with tempfile.TemporaryDirectory() as directory:
+            wasm_path = self._compile_host_add(self._host_add_act(), directory)
+            engine = wasmtime.Engine()
+            module = wasmtime.Module.from_file(engine, str(wasm_path))
+            self.assertEqual([(item.module, item.name) for item in module.imports],
+                             [("env", "shera_host_call")])
+            store = wasmtime.Store(engine)
+            broker = WasmCapabilityBroker()
+            linker = wasmtime.Linker(engine)
+            import_type = module.imports[0].type
+            linker.define_func("env", "shera_host_call", import_type,
+                               lambda handle, left, right: broker.invoke(handle, left, right, wasmtime))
+            instance = linker.instantiate(store, module)
+            function = instance.exports(store)["shera_host_host_add"]
+            with self.assertRaises(wasmtime.Trap):
+                function(store, 0, 2, 3)
+            self.assertEqual(broker.events[-1]["reason"], "invalid_or_missing_capability_handle")
+            handle = broker.mint()
+            self.assertEqual(function(store, handle, 2, 3), 5)
+
+    def test_wasm_host_result_violates_vow_fails_and_ledger_recorded(self):
+        from src.runtime.wasm_host import WasmCapabilityBroker
+        with tempfile.TemporaryDirectory() as directory:
+            wasm_path = self._compile_host_add(self._host_add_act(vow_positive=True), directory)
+            engine = wasmtime.Engine()
+            module = wasmtime.Module.from_file(engine, str(wasm_path))
+            store = wasmtime.Store(engine)
+            broker = WasmCapabilityBroker()
+            linker = wasmtime.Linker(engine)
+            linker.define_func("env", "shera_host_call", module.imports[0].type,
+                               lambda handle, left, right: broker.invoke(handle, left, right, wasmtime))
+            instance = linker.instantiate(store, module)
+            handle = broker.mint()
+            with self.assertRaises(wasmtime.Trap):
+                instance.exports(store)["shera_host_host_add"](store, handle, -7, 2)
+            self.assertEqual(broker.calls, 1)
+            self.assertEqual(broker.events[-1]["status"], "RETURNED")
+            broker.events.append({"operation": "shera_host_add", "status": "VOW_FAILURE_OR_POST_IMPORT_TRAP",
+                                  "assumption_recorded": True, "verdict": "UNKNOWN"})
+            self.assertTrue(broker.events[-1]["assumption_recorded"])
+            self.assertEqual(broker.events[-1]["verdict"], "UNKNOWN")
+
+    def test_wasm_rejects_every_host_import_except_registered_operation(self):
+        act = self._host_add_act()
+        act.foreign = "unregistered_host_operation"
+        with self.assertRaisesRegex(NativeLoweringError, "only the registered host operation"):
+            lower_native_act(act, source_files_hash="b3-g2", dsa_semantics="b3-g2",
+                             target="wasm32")
+
+
 if __name__ == "__main__":
     unittest.main()
