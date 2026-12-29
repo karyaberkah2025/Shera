@@ -1,6 +1,379 @@
 from __future__ import annotations
-from src.ast.nodes import *
 
+import re
+from dataclasses import dataclass
+
+from src.ast.nodes import ActDecl, Expr, Stmt, TypeRef
+
+
+LOWERING_SEMANTICS = "f3-a1-scalar-c-v1"
+SUPPORTED_INT_WIDTHS = (8, 16, 32, 64)
+
+_INT_TYPES = {
+    "Int8": ("int8_t", "uint8_t", "INT8_MIN", "INT8_MAX", "UINT8_MAX", 8),
+    "Int16": ("int16_t", "uint16_t", "INT16_MIN", "INT16_MAX", "UINT16_MAX", 16),
+    "Int32": ("int32_t", "uint32_t", "INT32_MIN", "INT32_MAX", "UINT32_MAX", 32),
+    "Int64": ("int64_t", "uint64_t", "INT64_MIN", "INT64_MAX", "UINT64_MAX", 64),
+}
+
+
+class NativeLoweringError(ValueError):
+    """The act is outside the explicitly supported F3-A1 native subset."""
+
+
+@dataclass(frozen=True)
+class RangeProof:
+    verdict: str
+    source_files_hash: str
+    dsa_semantics: str
+    lowering_semantics: str
+    all_values_and_intermediates_in_range: bool
+
+
+def require_int_range_proof(
+    proof: RangeProof | None,
+    *,
+    source_files_hash: str,
+    dsa_semantics: str,
+    lowering_semantics: str = LOWERING_SEMANTICS,
+) -> RangeProof:
+    if proof is None:
+        raise NativeLoweringError("Int requires a DSA PROVEN range proof; no proof was supplied")
+    if proof.verdict != "PROVEN":
+        raise NativeLoweringError(f"Int range proof must be PROVEN, got {proof.verdict!r}")
+    if not proof.all_values_and_intermediates_in_range:
+        raise NativeLoweringError("Int range proof does not cover every value and intermediate")
+    expected = {
+        "source_files_hash": source_files_hash,
+        "dsa_semantics": dsa_semantics,
+        "lowering_semantics": lowering_semantics,
+    }
+    for field, value in expected.items():
+        if getattr(proof, field) != value:
+            raise NativeLoweringError(
+                f"stale Int range proof: {field} mismatch "
+                f"(expected {value!r}, got {getattr(proof, field)!r})"
+            )
+    return proof
+
+
+def c_type(
+    type_ref: TypeRef | str,
+    range_proof: RangeProof | None = None,
+    *,
+    source_files_hash: str | None = None,
+    dsa_semantics: str | None = None,
+) -> str:
+    name = type_ref if isinstance(type_ref, str) else str(type_ref)
+    if name == "Bool":
+        return "bool"
+    if name in _INT_TYPES:
+        return _INT_TYPES[name][0]
+    if name == "Int":
+        if source_files_hash is None or dsa_semantics is None:
+            raise NativeLoweringError("Int lowering requires source hash and DSA semantics")
+        require_int_range_proof(
+            range_proof,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+        )
+        return "int64_t"
+    raise NativeLoweringError(f"unsupported native type: {name}")
+
+
+def _safe_c_identifier(name: str) -> str:
+    value = re.sub(r"[^A-Za-z0-9_]", "_", name)
+    if not value or value[0].isdigit():
+        value = "shera_" + value
+    return value
+
+
+def _intn_helpers(widths: set[int]) -> str:
+    blocks: list[str] = []
+    for width in sorted(widths):
+        signed, unsigned, min_macro, max_macro, max_unsigned, _ = _INT_TYPES[f"Int{width}"]
+        suffix = f"i{width}"
+        blocks.append(
+            f"""
+static {signed} shera_{suffix}_from_bits({unsigned} bits) {{
+    if (bits <= ({unsigned}){max_macro}) return ({signed})bits;
+    return ({signed})(-1 - ({signed})({max_unsigned} - bits));
+}}
+static {signed} shera_{suffix}_add({signed} a, {signed} b) {{
+    return shera_{suffix}_from_bits(({unsigned})(({unsigned})a + ({unsigned})b));
+}}
+static {signed} shera_{suffix}_sub({signed} a, {signed} b) {{
+    return shera_{suffix}_from_bits(({unsigned})(({unsigned})a - ({unsigned})b));
+}}
+static {signed} shera_{suffix}_mul({signed} a, {signed} b) {{
+    return shera_{suffix}_from_bits(({unsigned})(({unsigned})a * ({unsigned})b));
+}}
+static {signed} shera_{suffix}_neg({signed} a) {{
+    return shera_{suffix}_from_bits(({unsigned})0 - ({unsigned})a);
+}}
+static {signed} shera_{suffix}_div({signed} a, {signed} b) {{
+    if (b == 0) shera_native_panic();
+    if (a == {min_macro} && b == -1) return {min_macro};
+    return ({signed})(a / b);
+}}
+static {signed} shera_{suffix}_mod({signed} a, {signed} b) {{
+    if (b == 0) shera_native_panic();
+    if (a == {min_macro} && b == -1) return 0;
+    return ({signed})(a % b);
+}}
+"""
+        )
+    return "\n".join(blocks)
+
+
+def _infer_expr_type(
+    expr: Expr,
+    env: dict[str, str],
+    expected: str | None = None,
+) -> str:
+    if expr.kind == "number":
+        return expected or "Int"
+    if expr.kind == "bool":
+        return "Bool"
+    if expr.kind == "ident":
+        try:
+            return env[expr.value]
+        except KeyError as exc:
+            raise NativeLoweringError(f"unknown native identifier: {expr.value}") from exc
+    if expr.kind == "unary":
+        op = expr.value
+        child = _infer_expr_type(expr.children[0], env, expected)
+        if op == "!":
+            if child != "Bool":
+                raise NativeLoweringError("Boolean negation requires Bool")
+            return "Bool"
+        if op == "-" and child != "Bool":
+            return child
+        raise NativeLoweringError(f"unsupported unary operator: {op}")
+    if expr.kind == "binary":
+        op = expr.value
+        left = _infer_expr_type(expr.children[0], env, expected)
+        right = _infer_expr_type(expr.children[1], env, left)
+        if op in ("==", "!=", "<", "<=", ">", ">="):
+            if left != right:
+                raise NativeLoweringError("comparison operands must have the same scalar type")
+            return "Bool"
+        if op in ("&&", "||", "implies"):
+            if left != "Bool" or right != "Bool":
+                raise NativeLoweringError(f"{op} requires Bool operands")
+            return "Bool"
+        if op in ("+", "-", "*", "/", "%"):
+            if left != right or left == "Bool":
+                raise NativeLoweringError("arithmetic operands must have the same integer type")
+            return left
+        raise NativeLoweringError(f"unsupported binary operator: {op}")
+    if expr.kind == "ite":
+        condition, yes, no = expr.children
+        if _infer_expr_type(condition, env, "Bool") != "Bool":
+            raise NativeLoweringError("flow condition must be Bool")
+        yes_type = _infer_expr_type(yes, env, expected)
+        no_type = _infer_expr_type(no, env, yes_type)
+        if yes_type != no_type:
+            raise NativeLoweringError("flow branches must have the same native type")
+        return yes_type
+    raise NativeLoweringError(f"unsupported native expression: {expr.kind}")
+
+
+def _emit_expr(expr: Expr, env: dict[str, str], expected: str) -> str:
+    kind = expr.kind
+    if kind == "number":
+        value = int(expr.value)
+        if expected in _INT_TYPES:
+            width = _INT_TYPES[expected][5]
+            minimum = -(1 << (width - 1))
+            maximum = (1 << (width - 1)) - 1
+            if not minimum <= value <= maximum:
+                raise NativeLoweringError(f"integer literal {value} is outside {expected}")
+        elif expected != "Int":
+            raise NativeLoweringError("numeric literal cannot be used as Bool")
+        return str(value)
+    if kind == "bool":
+        if expected != "Bool":
+            raise NativeLoweringError("Boolean literal used where an integer is required")
+        return "true" if expr.value else "false"
+    if kind == "ident":
+        actual = env.get(expr.value)
+        if actual != expected:
+            raise NativeLoweringError(f"identifier {expr.value} has type {actual}, expected {expected}")
+        return _safe_c_identifier(expr.value)
+    if kind == "unary":
+        op = expr.value
+        if op == "!":
+            return f"(!{_emit_expr(expr.children[0], env, 'Bool')})"
+        if op == "-":
+            if expected in _INT_TYPES:
+                suffix = f"i{_INT_TYPES[expected][5]}"
+                return f"shera_{suffix}_neg({_emit_expr(expr.children[0], env, expected)})"
+            return f"(-{_emit_expr(expr.children[0], env, expected)})"
+        raise NativeLoweringError(f"unsupported unary operator: {op}")
+    if kind == "binary":
+        op = expr.value
+        if op in ("&&", "||", "implies"):
+            left = _emit_expr(expr.children[0], env, "Bool")
+            right = _emit_expr(expr.children[1], env, "Bool")
+            return f"((!({left})) || ({right}))" if op == "implies" else f"(({left}) {op} ({right}))"
+        if op in ("==", "!=", "<", "<=", ">", ">="):
+            operand_type = _infer_expr_type(expr.children[0], env)
+            left = _emit_expr(expr.children[0], env, operand_type)
+            right = _emit_expr(expr.children[1], env, operand_type)
+            return f"(({left}) {op} ({right}))"
+        left = _emit_expr(expr.children[0], env, expected)
+        right = _emit_expr(expr.children[1], env, expected)
+        if expected in _INT_TYPES:
+            suffix = f"i{_INT_TYPES[expected][5]}"
+            helper = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "mod"}[op]
+            return f"shera_{suffix}_{helper}(({left}), ({right}))"
+        if op == "/":
+            return f"shera_int_div(({left}), ({right}))"
+        if op == "%":
+            return f"shera_int_mod(({left}), ({right}))"
+        return f"(({left}) {op} ({right}))"
+    if kind == "ite":
+        condition, yes, no = expr.children
+        cond = _emit_expr(condition, env, "Bool")
+        yes_code = _emit_expr(yes, env, expected)
+        no_code = _emit_expr(no, env, expected)
+        return f"(({cond}) ? ({yes_code}) : ({no_code}))"
+    raise NativeLoweringError(f"unsupported native expression: {kind}")
+
+
+def lower_native_act(
+    act: ActDecl,
+    *,
+    source_files_hash: str,
+    dsa_semantics: str,
+    range_proof: RangeProof | None = None,
+) -> str:
+    """Return C source for one act in the bounded F3-A1 scalar subset.
+
+    This function only lowers a supplied AST. It does not invoke DSA and therefore
+    does not create authoritative proof evidence. The build orchestration must obtain
+    RangeProof from the real verifier before admitting mathematical Int.
+    """
+    if act.foreign:
+        raise NativeLoweringError("foreign acts are outside the native subset")
+
+    env: dict[str, str] = {}
+    used_widths: set[int] = set()
+    for param in act.params:
+        typ = str(param.type)
+        c_type(
+            param.type,
+            range_proof,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+        )
+        if typ not in ("Bool", "Int", *[f"Int{w}" for w in SUPPORTED_INT_WIDTHS]):
+            raise NativeLoweringError(f"unsupported parameter type: {typ}")
+        if typ.startswith("Int") and typ != "Int":
+            used_widths.add(_INT_TYPES[typ][5])
+        env[param.name] = typ
+
+    return_type = str(act.return_type)
+    c_return_type = c_type(
+        act.return_type,
+        range_proof,
+        source_files_hash=source_files_hash,
+        dsa_semantics=dsa_semantics,
+    )
+    if return_type.startswith("Int") and return_type != "Int":
+        used_widths.add(_INT_TYPES[return_type][5])
+
+    body: list[str] = []
+    gave_result = False
+    for stmt in act.body:
+        if gave_result:
+            raise NativeLoweringError("statements after give are not supported")
+        if stmt.kind == "hold":
+            if not stmt.name or stmt.name in env:
+                raise NativeLoweringError("hold must declare a new local identifier")
+            inferred = _infer_expr_type(stmt.expr, env, str(stmt.type) if stmt.type else None)
+            typ = str(stmt.type) if stmt.type else inferred
+            if inferred != typ:
+                raise NativeLoweringError(f"hold {stmt.name} type mismatch: {inferred} != {typ}")
+            local_c_type = c_type(
+                typ,
+                range_proof,
+                source_files_hash=source_files_hash,
+                dsa_semantics=dsa_semantics,
+            )
+            if typ.startswith("Int") and typ != "Int":
+                used_widths.add(_INT_TYPES[typ][5])
+            value = _emit_expr(stmt.expr, env, typ)
+            body.append(f"    {local_c_type} {_safe_c_identifier(stmt.name)} = {value};")
+            env[stmt.name] = typ
+        elif stmt.kind == "assign":
+            if stmt.name not in env:
+                raise NativeLoweringError(f"assignment target is not a held local: {stmt.name}")
+            typ = env[stmt.name]
+            if _infer_expr_type(stmt.expr, env, typ) != typ:
+                raise NativeLoweringError(f"assignment type mismatch: {stmt.name}")
+            value = _emit_expr(stmt.expr, env, typ)
+            body.append(f"    {_safe_c_identifier(stmt.name)} = {value};")
+        elif stmt.kind == "give":
+            if stmt.expr is None:
+                raise NativeLoweringError("give requires a return expression")
+            inferred = _infer_expr_type(stmt.expr, env, return_type)
+            if inferred != return_type:
+                raise NativeLoweringError(f"give type mismatch: {inferred} != {return_type}")
+            value = _emit_expr(stmt.expr, env, return_type)
+            body.append(f"    return {value};")
+            gave_result = True
+        else:
+            raise NativeLoweringError(f"unsupported native statement: {stmt.kind}")
+
+    if not gave_result:
+        raise NativeLoweringError("native act must end with give")
+
+    helpers = _intn_helpers(used_widths)
+    includes = """#include <stdbool.h>
+#include <stdint.h>
+#include <limits.h>
+#include <stdlib.h>
+
+static void shera_native_panic(void) { abort(); }
+"""
+    int_helpers = """
+static int64_t shera_int_div(int64_t a, int64_t b) {
+    if (b == 0 || (a == INT64_MIN && b == -1)) shera_native_panic();
+    return a / b;
+}
+static int64_t shera_int_mod(int64_t a, int64_t b) {
+    if (b == 0 || (a == INT64_MIN && b == -1)) shera_native_panic();
+    return a % b;
+}
+"""
+    checks = []
+    for width in sorted(used_widths):
+        checks.append(
+            f'_Static_assert(sizeof(int{width}_t) * CHAR_BIT == {width}, "Int{width} width");'
+        )
+    signature = ", ".join(
+        f"{c_type(p.type, range_proof, source_files_hash=source_files_hash, dsa_semantics=dsa_semantics)} "
+        f"{_safe_c_identifier(p.name)}"
+        for p in act.params
+    ) or "void"
+    function = (
+        f"{c_return_type} shera_{_safe_c_identifier(act.name)}({signature}) {{\n"
+        + "\n".join(body)
+        + "\n}\n"
+    )
+    return (
+        f"/* lowering_semantics={LOWERING_SEMANTICS}; source_files_hash={source_files_hash} */\n"
+        + includes
+        + "\n".join(checks)
+        + int_helpers
+        + helpers
+        + function
+    )
+
+
+# Preserve the existing metadata lowerer used by the unchanged shera build command.
 def serialize_guard_expr(expr):
     """Preserve the complete contract expression as structured AST data."""
     return {
@@ -9,19 +382,29 @@ def serialize_guard_expr(expr):
         "children": [serialize_guard_expr(child) for child in getattr(expr, "children", ())],
     }
 
-def lower_act(act,tier,report=None,tier_policy=None):
+
+def lower_act(act, tier, report=None, tier_policy=None):
     # A static guard is removable only when the selected verifier returns PROVEN.
-    verified=bool(tier in (2,3) and report and report.get("verdict")=="PROVEN")
-    if tier_policy=="auto-v1":
-        label="verified" if verified else "unknown"
+    verified = bool(tier in (2, 3) and report and report.get("verdict") == "PROVEN")
+    if tier_policy == "auto-v1":
+        label = "verified" if verified else "unknown"
     else:
-        label={1:"unverified",2:"verified-partial",3:"verified" if verified else "unknown"}[tier]
-    guards=[]
-    if tier==1 or not verified:
-        guards.extend([{"kind":"ask","expr":serialize_guard_expr(expr)} for expr in act.asks])
-        guards.extend([{"kind":"vow","expr":serialize_guard_expr(expr)} for expr in act.vows])
-    lowered={"act":act.name,"tier":tier,"binary_label":label,"guards":guards,
-            "runtime_monitored":[{"name":b.name,"label":"RUNTIME-MONITORED"} for b in act.budget_bounds],
-            "proof_bounds":{"status":"ignored-and-recorded" if tier==1 else "requires-static-proof","items":[b.name for b in act.proof_bounds]}}
-    if tier_policy: lowered["tier_policy"]=tier_policy
+        label = {1: "unverified", 2: "verified-partial", 3: "verified" if verified else "unknown"}[tier]
+    guards = []
+    if tier == 1 or not verified:
+        guards.extend([{"kind": "ask", "expr": serialize_guard_expr(expr)} for expr in act.asks])
+        guards.extend([{"kind": "vow", "expr": serialize_guard_expr(expr)} for expr in act.vows])
+    lowered = {
+        "act": act.name,
+        "tier": tier,
+        "binary_label": label,
+        "guards": guards,
+        "runtime_monitored": [{"name": b.name, "label": "RUNTIME-MONITORED"} for b in act.budget_bounds],
+        "proof_bounds": {
+            "status": "ignored-and-recorded" if tier == 1 else "requires-static-proof",
+            "items": [b.name for b in act.proof_bounds],
+        },
+    }
+    if tier_policy:
+        lowered["tier_policy"] = tier_policy
     return lowered
