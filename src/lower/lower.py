@@ -525,6 +525,9 @@ def lower_native_act(
             "extern int32_t shera_host_call(int32_t capability_handle, int32_t left, int32_t right);",
             "int32_t shera_" + _safe_c_identifier(act.name) + "(int32_t capability_handle, int32_t " + _safe_c_identifier(act.params[0].name) + ", int32_t " + _safe_c_identifier(act.params[1].name) + ") {",
         ]
+        for param in act.params:
+            pname = _safe_c_identifier(param.name)
+            lines.append("    int32_t _old_" + pname + " = " + pname + ";")
         for ask in act.asks:
             if _infer_expr_type(ask, env, "Bool") != "Bool":
                 raise NativeLoweringError("ask contract must be Bool")
