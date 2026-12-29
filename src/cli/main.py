@@ -44,7 +44,7 @@ def check_or_exit(program):
     return r
 
 AUTO_TIER_POLICY="auto-v1"
-DSA_SEMANTICS="g3-symbolic-state-records-1"
+DSA_SEMANTICS="g3-symbolic-state-records-match-1"
 
 def verify_with_cache(program,tier=2,cache=None,tier_policy="manual-v1"):
     cache=cache if cache is not None else ProofCache()
