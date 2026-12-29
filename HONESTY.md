@@ -955,3 +955,8 @@ Runner #345 tested commit `813441cdf8db17794722d85e8c445c87274500f4` and failed 
 Runner #347 (GitHub Actions run `52477367886`) completed SUCCESS against commit `4093ad3c6f3ab43795cd0a44822b81ccc908c377`. The unified acceptance pack ran 338 tests and reported OK. New regression coverage proves that List literal length/indexing execute, negative and out-of-range indices raise `RuntimeGuardError`, and the CLI returns runtime exit code 6 for an out-of-bounds access.
 
 This closes F2-A only. The interpreter's existing List behavior is now regression-tested; no claim is made that DSA can statically prove List indexing. F2-B remains open until symbolic List semantics, negative controls, and model-runtime counterexample replay pass CI.
+
+
+### Runner #348 — RED, preserved
+
+Runner #348 tested commit `2f3f4f82f904818834339b30e4eb4886a5f8c568` and failed because `tests/dsa/test_dsa.py::test_unsupported_fragment_is_unknown` still expected `UNKNOWN` for `tests/golden/unknown_case.sx`. That fixture has `ask items.len >= 0` and reads `items[0]`; the ask permits an empty list and does not prove `0 < items.len`. With F2-B symbolic List semantics, the correct result is BREACH with the concrete empty-list counterexample. This is a stale expected verdict exposed by the new soundness obligation, not a reason to weaken the index guard. The test expectation is corrected to assert BREACH and list length zero. Runner #348 remains RED in the audit history.

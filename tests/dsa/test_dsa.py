@@ -28,7 +28,11 @@ act negate_nonnegative [x ~ Int8] give Int8
     def test_safe_div_breach(self): self.assertEqual(self.verify('safe_div.sx').verdict,'BREACH')
     def test_division_without_nonzero_precondition_breaches(self): self.assertEqual(self.verify('div_zero_unchecked.sx').verdict,'BREACH')
     def test_safe_div_fixed_proven(self): self.assertEqual(self.verify('safe_div_fixed.sx').verdict,'PROVEN')
-    def test_unsupported_fragment_is_unknown(self): self.assertEqual(self.verify('unknown_case.sx').verdict,'UNKNOWN')
+    def test_list_index_without_nonempty_length_precondition_breaches(self):
+        report=self.verify('unknown_case.sx')
+        self.assertEqual(report.verdict,'BREACH',report.explanation)
+        self.assertEqual(report.counter_example.get('list_length'),0)
+        self.assertIn('list index',report.obligation)
 
     def test_tier_three_accepts_proven_for_supported_fragment(self):
         p=parse((ROOT/'tests/golden/max_ok.sx').read_text())
