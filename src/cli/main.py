@@ -1695,7 +1695,7 @@ def cmd_run(args):
         argv=json.loads(args.args) if args.args is not None else []
         if not isinstance(argv, list):
             raise RuntimeGuardError("--args must be a JSON array")
-        selected_name=args.act or ("main" if any(a.name=="main" for a in p.acts) else None)
+        selected_name=args.act or ("main" if any(a.name=="main" for a in p.acts) else next((a.name for a in p.acts if not a.params), None))
         selected=next((a for a in p.acts if a.name==selected_name), None)
         if selected is None:
             candidates=[a for a in p.acts if not a.params]
