@@ -12,7 +12,7 @@ The current v0.2 core-implementation roadmap and non-goals are specified in the 
 
 ## Current implementation
 
-Shera already has a real lexer, parser, checker, DSA verification path, interpreter, CLI, native shared-object build path, signed native sidecars, and CI acceptance. The native backend is being expanded in explicit verified fragments; unsupported constructs are rejected rather than silently stubbed. A standalone native executable is a separate follow-on gate and must not be inferred from the current shared-object backend.
+Shera already has a real lexer, parser, checker, DSA verification path, interpreter, CLI, native shared-object backend, signed sidecars, and CI acceptance. `shera build-native --exe` now emits a standalone `.exe` with a real `main()` for acts whose CLI parameters and return type are scalar. The executable digest is covered by the Ed25519-signed manifest, and strict `exec-native` authenticates an already-open file descriptor before launching through `/proc/self/fd`. Executable pact guards remain active so runtime guard failures preserve the interpreter's exit-code category. Aggregate CLI ABI, foreign acts, and cross-platform executable portability are not claimed; unsupported cases are rejected explicitly.
 
 
 The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. This list describes implementation components, not a claim that every specification feature is complete. Exact implementation boundaries and verified evidence are recorded in [HONESTY.md](HONESTY.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md).
@@ -33,13 +33,15 @@ shera run --tier=1 examples/hello.sx
 shera run --policy=strict examples/hello.sx
 shera run --tier=2 examples/hello.sx
 shera run examples/shape_match.sx
+shera build-native --exe --signing-key /outside/repo/signing-private.pem examples/verified_algorithm.sx
+shera exec-native .shera/native/<artifact>.exe --policy strict --trust-key /outside/repo/trust-public.pem --args '[15]'
 shera mutate --suggest
 shera audit --policy=production
 shera sgr examples/max.sx
 shera bench
 ```
 
-Tier is a compiler/toolchain policy, not a chatbot mode. `shera run --tier=1` executes under interpreter pact guards; `--tier=2` runs the supported Z3 DSA fragment first and blocks a proven counterexample while retaining runtime guards for unsupported `UNKNOWN` obligations; `--tier=3` uses a longer solver budget but fails closed as `UNKNOWN` for obligations lacking an independently checked proof certificate. Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`. `UNKNOWN` is never treated as `PROVEN`. The current build output is a lowering manifest and JSON lowering artifact, not a native executable. Strict execution requires a current `.shera/build/artifact.json`, `.shera/ledger.json`, and `strict.policy`; the loader verifies their canonical SHA-256 binding, every source-file SHA-256, per-obligation verdict/tier, mutation score, and trust entries before the interpreter runs. Internal hashes detect one-sided artifact or ledger modification, but without external signatures or a trusted secret they do not authenticate an attacker who can replace and recompute both files. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
+Tier is a compiler/toolchain policy, not a chatbot mode. `shera run --tier=1` executes under interpreter pact guards; `--tier=2` runs the supported Z3 DSA fragment first and blocks a proven counterexample while retaining runtime guards for unsupported `UNKNOWN` obligations; `--tier=3` uses a longer solver budget but fails closed as `UNKNOWN` for obligations lacking an independently checked proof certificate. Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`. `UNKNOWN` is never treated as `PROVEN`. `shera build` continues to emit its lowering manifest and JSON lowering artifact. `shera build-native` emits a shared object by default or a standalone scalar-ABI executable with `--exe`. Strict interpreter execution requires a current `.shera/build/artifact.json`, `.shera/ledger.json`, and `strict.policy`; the loader verifies their canonical SHA-256 binding, every source-file SHA-256, per-obligation verdict/tier, mutation score, and trust entries before the interpreter runs. Internal hashes detect one-sided artifact or ledger modification, but without external signatures or a trusted secret they do not authenticate an attacker who can replace and recompute both files. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
 
 ## Benchmarks and evidence
 

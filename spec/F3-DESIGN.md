@@ -1,8 +1,8 @@
 # F3 — Native Lowering, Authenticity, and Executable Roadmap
 
-Shera is a **Formally Verified Systems Programming Language** designed for mathematical safety and deployability, currently in its early core-implementation phase (v0.2 roadmap). This document defines native-backend acceptance boundaries; it does not redefine Shera as an academic or research-only language. Production claims remain capability-specific and require reproducible acceptance.
+Shera is a **Formally Verified Systems Programming Language** designed for mathematical safety and deployability, currently in its early core-implementation phase (v0.2 roadmap). This document defines native-backend acceptance boundaries for Shera's systems-programming implementation. Production claims remain capability-specific and require reproducible acceptance.
 
-This document preserves the F3-A1 scalar-lowering contract and records the next native parity gate. F3-A1, F3-B, F3-C/D, and F4 have separate acceptance evidence in the repository history; their prior RED/GREEN records remain immutable. F3-A2 is the active native-parity gate. F3-EXE is a distinct follow-on gate and MUST NOT begin until F3-A2 is GREEN on one exact `main` commit. This document does not authorize F5.
+This document preserves the F3-A1 scalar-lowering contract and records the native parity and executable gates. F3-A1, F3-B, F3-C/D, and F4 have separate acceptance evidence in the repository history; their prior RED/GREEN records remain immutable. F3-A2 passed on Runner #419 at commit `9d3e006eb3ce3c6c0e8c6a74ab2d0d29397d0b32`; F3-EXE then passed on Runner #424 at commit `e3d4d52d540e12d1b1b5f6741a066f2358abadb0`. This document does not authorize F5.
 
 ## 1. Objective and boundary
 
@@ -321,27 +321,35 @@ F3-A2 is GREEN only when its complete positive, differential, boundary, and
 negative matrix passes in one GitHub Actions run on the exact `main` commit.
 A successful C compile or a subset of differential examples is not closure.
 
-## 14. F3-EXE — standalone executable (Gate 2; locked until F3-A2 GREEN)
+## 14. F3-EXE — standalone executable (Gate 2; accepted after F3-A2)
 
-F3-EXE is intentionally separate from the shared-object backend. It may begin
-only after F3-A2 is GREEN on `main`; no implementation or executable gate may
-be used to bypass that stop rule.
+F3-EXE is implemented after the exact F3-A2 GREEN result on Runner #419. It is
+separate from the shared-object backend: `shera build-native --exe` emits one
+standalone native executable per admitted act, with a real `main()` entry point.
 
-The planned `shera build-native --exe` output is a standalone native program
-with a real `main()` entry point. Its wrapper parses only the declared scalar
-CLI argument types, calls one selected act entry, prints the result in the
-interpreter's stable JSON result format, and maps success versus runtime
-guard-failure to deterministic exit-code categories. Unsupported argument or
-return types are rejected rather than coerced.
+The current executable ABI is deliberately scalar-only. Parameters and return
+values may be `Bool`, `Int8`, `Int16`, `Int32`, `Int64`, or mathematical
+`Int` when the actual DSA range proof establishes signed-Int64 representability.
+The wrapper parses positional scalar arguments from `argv`, calls the generated
+act entry, and prints the interpreter-compatible JSON result object. Invalid
+CLI arguments return 64. Pact guard failure returns runtime exit code 6, matching
+the interpreter's runtime-guard category. Executable builds retain ask/vow
+guards even when DSA returns PROVEN so invalid runtime inputs cannot bypass the
+interpreter's guard behavior. Aggregate parameters/returns and foreign acts are
+rejected; no coercion or placeholder ABI is emitted.
 
-The executable itself—not merely an adjacent shared object—must be included
-in the Ed25519-signed sidecar's artifact digest set. Strict execution must
-authenticate the executable and launch the already-verified open file
-descriptor using an fd-safe execution primitive supported by the target
-platform. No original pathname may be reopened after verification. Tampering
-with either executable or sidecar is rejected.
+The executable itself is included in the Ed25519-signed manifest's
+`artifacts` and `artifact_sha256` records. Strict `exec-native` opens the
+executable once with no-follow semantics, hashes bytes from that descriptor,
+verifies the manifest signature against an external trust anchor, and launches
+the inherited descriptor through `/proc/self/fd/<fd>`. The original artifact
+pathname is not reopened after verification. Executable or sidecar tampering
+is rejected before execution. Platforms without the required descriptor-based
+execution mechanism fail closed.
 
-F3-EXE acceptance compares the standalone executable against
-`shera run --tier=1` on the same fixtures, checking output, successful exit,
-and guard-failure category/exit code. This gate does not claim cross-platform
-executable portability; the toolchain, ABI, and target platform are recorded.
+Acceptance compares executable output with the interpreter on the same fixture,
+checks that guard failure returns exit code 6, and verifies that executable
+tampering is rejected. These checks passed in Runner #424 on exact commit
+`e3d4d52d540e12d1b1b5f6741a066f2358abadb0`. This does not claim cross-platform
+executable portability; the toolchain, ABI, and target platform remain part of
+the build evidence.
