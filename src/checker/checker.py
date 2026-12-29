@@ -293,8 +293,17 @@ class Checker:
         for q in a.asks+a.vows:
             t=self.infer(q,pact_env,allow_result=q in a.vows,allow_old=q in a.vows)
             if t and t!="Bool": self.error(f"{a.name}: pact expression must be Bool, got {t}")
-        self.check_block(a.body,env,a.name)
-        if not self.returns(a.body,env): self.error(f"{a.name}: act does not give a value on every path")
+        if a.foreign and not a.body:
+            if not a.asks:
+                self.error(f"{a.name}: foreign act requires at least one ask boundary guard")
+            if not a.vows:
+                self.error(f"{a.name}: foreign act requires at least one vow boundary guard")
+            if a.body:
+                self.error(f"{a.name}: foreign act must not contain a Shera implementation body")
+        else:
+            self.check_block(a.body,env,a.name)
+            if not self.returns(a.body,env):
+                self.error(f"{a.name}: act does not give a value on every path")
         if any(self.is_weak(v) for v in a.vows): self.warnings.append(f"WEAK_PACT: {a.name}")
         for b in a.proof_bounds+a.budget_bounds:
             t=self.infer(b.expr,env)

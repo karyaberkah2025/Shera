@@ -522,6 +522,12 @@ def cmd_build_native(args):
         print("no .sx source files found", file=sys.stderr)
         return EXIT["syntax"]
 
+    link_sources = [Path(value) for value in (getattr(args, "link_source", None) or [])]
+    for link_source in link_sources:
+        if not link_source.is_file() or link_source.suffix.lower() != ".c":
+            print(f"native link source must be an existing .c file: {link_source}", file=sys.stderr)
+            return EXIT["syntax"]
+
     compiler = shutil.which(args.cc)
     if not compiler:
         print(f"native C compiler not found: {args.cc}", file=sys.stderr)
@@ -534,7 +540,18 @@ def cmd_build_native(args):
         Path(path).as_posix(): hashlib.sha256(Path(path).read_bytes()).hexdigest()
         for path, _ in loaded
     }
-    aggregate_hash = source_files_hash(source_files)
+    link_source_hashes = {
+        path.as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in link_sources
+    }
+    shera_source_hash = source_files_hash(source_files)
+    aggregate_hash = (
+        sha256_payload({
+            "shera_source_files_hash": shera_source_hash,
+            "native_link_sources": dict(sorted(link_source_hashes.items())),
+        })
+        if link_source_hashes else shera_source_hash
+    )
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_name(output.name + ".tmp")
@@ -549,6 +566,9 @@ def cmd_build_native(args):
         "lowering_semantics": LOWERING_SEMANTICS,
         "toolchain": toolchain,
         "flags": flags,
+        "link_sources": [path.as_posix() for path in link_sources],
+        "link_source_hashes": link_source_hashes,
+        "shera_source_files_hash": shera_source_hash,
         "acts": [],
         "artifact_emitted": False,
     }
@@ -583,8 +603,18 @@ def cmd_build_native(args):
             semantic = semantic_report.to_dict()
             if semantic.get("verdict") == "BREACH":
                 return reject("BREACH", act.name, semantic.get("explanation") or "DSA semantic BREACH", EXIT["breach"])
-            if args.strict and semantic.get("verdict") != "PROVEN":
+            strict_policy = bool(
+                getattr(args, "strict", False)
+                or getattr(args, "policy", "development") == "strict"
+            )
+            if strict_policy and semantic.get("verdict") != "PROVEN":
                 return reject("UNKNOWN", act.name, semantic.get("explanation") or "strict native build requires PROVEN", EXIT["unknown"])
+            if act.foreign and not link_sources:
+                return reject(
+                    "REJECTED", act.name,
+                    "foreign act requires --link-source with a C implementation",
+                    EXIT["type"],
+                )
 
             range_report = None
             range_proof = None
@@ -612,8 +642,11 @@ def cmd_build_native(args):
             c_path = temporary / f"{safe_name}.c"
             binary_path = temporary / f"{safe_name}.so"
             c_path.write_text(c_source, encoding="utf-8")
+            compile_inputs = [str(c_path)]
+            if act.foreign:
+                compile_inputs.extend(str(path) for path in link_sources)
             compiled = subprocess.run(
-                [compiler, *flags, str(c_path), "-o", str(binary_path)],
+                [compiler, *flags, *compile_inputs, "-o", str(binary_path)],
                 capture_output=True, text=True
             )
             if compiled.returncode != 0:
@@ -636,6 +669,10 @@ def cmd_build_native(args):
                 "binary": binary_path.name,
                 "binary_sha256": binary_hash,
                 "guards_retained": not elide_guards,
+                "ffi_boundary": bool(act.foreign),
+                "foreign_symbol": act.foreign,
+                "ask_boundary_guards": len(act.asks) if act.foreign else 0,
+                "vow_boundary_guards": len(act.vows) if act.foreign else 0,
             })
 
     ledger["status"] = "BUILT"
@@ -646,6 +683,9 @@ def cmd_build_native(args):
         "lowering_semantics": LOWERING_SEMANTICS,
         "toolchain": toolchain,
         "flags": flags,
+        "link_sources": [path.as_posix() for path in link_sources],
+        "link_source_hashes": link_source_hashes,
+        "shera_source_files_hash": shera_source_hash,
         "acts": ledger["acts"],
     }
     (temporary / "manifest.json").write_text(
@@ -777,7 +817,7 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--strict",action="store_true"); s.set_defaults(func=cmd_build_native)
+    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development","strict"),default="production"); s.set_defaults(func=cmd_audit)

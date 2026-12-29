@@ -1,0 +1,9 @@
+realm examples.ffi_demo
+
+act external_hash [data ~ Int32] give Int32
+    pact
+        ask data > 0
+        vow result >= 0
+    foreign "ffi_external_hash"
+{
+}

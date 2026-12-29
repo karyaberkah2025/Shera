@@ -312,6 +312,111 @@ def _emit_expr(expr: Expr, env: dict[str, str], expected: str) -> str:
     raise NativeLoweringError(f"unsupported native expression: {kind}")
 
 
+def lower_native_foreign_stub(
+    act: ActDecl,
+    *,
+    source_files_hash: str,
+    dsa_semantics: str,
+    range_proof: RangeProof | None = None,
+) -> str:
+    """Lower a foreign declaration to a C boundary stub with mandatory runtime guards.
+
+    External C is outside the Shera DSA model. Consequently, ask/vow checks are
+    always emitted and must never be elided on this path.
+    """
+    if not act.foreign or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", act.foreign):
+        raise NativeLoweringError("foreign target must be a valid C function symbol")
+    if act.body:
+        raise NativeLoweringError("foreign acts must not contain a Shera implementation body")
+
+    env: dict[str, str] = {}
+    used_widths: set[int] = set()
+    parameters: list[str] = []
+    arguments: list[str] = []
+    prelude: list[str] = []
+    for param in act.params:
+        typ = str(param.type)
+        c_param_type = c_type(
+            param.type, range_proof,
+            source_files_hash=source_files_hash, dsa_semantics=dsa_semantics,
+        )
+        if typ not in ("Bool", "Int", *[f"Int{w}" for w in SUPPORTED_INT_WIDTHS]):
+            raise NativeLoweringError(f"unsupported foreign parameter type: {typ}")
+        if typ.startswith("Int") and typ != "Int":
+            used_widths.add(_INT_TYPES[typ][5])
+        name = _safe_c_identifier(param.name)
+        parameters.append(f"{c_param_type} {name}")
+        arguments.append(name)
+        prelude.append(f"    {c_param_type} _old_{name} = {name};")
+        env[param.name] = typ
+
+    return_type = str(act.return_type)
+    c_return_type = c_type(
+        act.return_type, range_proof,
+        source_files_hash=source_files_hash, dsa_semantics=dsa_semantics,
+    )
+    if return_type not in ("Bool", "Int", *[f"Int{w}" for w in SUPPORTED_INT_WIDTHS]):
+        raise NativeLoweringError(f"unsupported foreign return type: {return_type}")
+    if return_type.startswith("Int") and return_type != "Int":
+        used_widths.add(_INT_TYPES[return_type][5])
+
+    body = list(prelude)
+    for ask in act.asks:
+        if _infer_expr_type(ask, env, "Bool") != "Bool":
+            raise NativeLoweringError("ask contract must be Bool")
+        body.append(f"    if (!({_emit_expr(ask, env, 'Bool')})) shera_native_panic();")
+
+    signature_args = ", ".join(parameters) if parameters else "void"
+    body.append(
+        f"    {c_return_type} shera_result = {act.foreign}({', '.join(arguments)});"
+    )
+    env["result"] = return_type
+    for vow in act.vows:
+        if _infer_expr_type(vow, env, "Bool") != "Bool":
+            raise NativeLoweringError("vow contract must be Bool")
+        body.append(f"    if (!({_emit_expr(vow, env, 'Bool')})) shera_native_panic();")
+    body.append("    return shera_result;")
+
+    helpers = _intn_helpers(used_widths)
+    includes = """#include <stdbool.h>
+#include <stdint.h>
+#include <limits.h>
+#include <stdlib.h>
+
+static void shera_native_panic(void) { abort(); }
+"""
+    int_helpers = """
+static int64_t shera_int_div(int64_t a, int64_t b) {
+    if (b == 0 || (a == INT64_MIN && b == -1)) shera_native_panic();
+    return a / b;
+}
+static int64_t shera_int_mod(int64_t a, int64_t b) {
+    if (b == 0 || (a == INT64_MIN && b == -1)) shera_native_panic();
+    return a % b;
+}
+"""
+    checks = [
+        f'_Static_assert(sizeof(int{width}_t) * CHAR_BIT == {width}, "Int{width} width");'
+        for width in sorted(used_widths)
+    ]
+    extern_decl = f"extern {c_return_type} {act.foreign}({', '.join(parameters) if parameters else 'void'});"
+    function = (
+        f"{c_return_type} shera_{_safe_c_identifier(act.name)}({signature_args}) {{\n"
+        + "\n".join(body)
+        + "\n}\n"
+    )
+    return (
+        f"/* lowering_semantics={LOWERING_SEMANTICS}; ffi_boundary=runtime-guarded; "
+        f"source_files_hash={source_files_hash} */\n"
+        + includes
+        + extern_decl + "\n"
+        + "\n".join(checks)
+        + int_helpers
+        + helpers
+        + function
+    )
+
+
 def lower_native_act(
     act: ActDecl,
     *,
@@ -328,7 +433,14 @@ def lower_native_act(
     RangeProof from the real verifier before admitting mathematical Int.
     """
     if act.foreign:
-        raise NativeLoweringError("foreign acts are outside the native subset")
+        if semantic_proof is not None or elide_guards:
+            raise NativeLoweringError("foreign boundary ask/vow guards cannot be elided")
+        return lower_native_foreign_stub(
+            act,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+            range_proof=range_proof,
+        )
     if elide_guards:
         require_native_semantic_proof(
             semantic_proof, act,
