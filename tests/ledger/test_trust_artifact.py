@@ -21,6 +21,7 @@ POLICY = {
 def fixture_pair(score=1.0, verdict="PROVEN", entries=None):
     artifact = {
         "schema_version": 1,
+        "dsa_semantics": "g5-proof-carrying-trust-ledger-1",
         "source_files": {"main.sx": hashlib.sha256(b"realm money\nact main [] give Int { give 7 }\n").hexdigest()},
         "builds": [],
     }

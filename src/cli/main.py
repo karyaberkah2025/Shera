@@ -277,6 +277,8 @@ def cmd_build(args):
                 return EXIT["breach"]
             if args.strict and report["verdict"]!="PROVEN":
                 return EXIT["unknown"] if report["verdict"] in ("UNKNOWN","NOT_RUN") else EXIT["breach"]
+            if not auto_mode and args.tier>=3 and report["verdict"]!="PROVEN":
+                return EXIT["breach"] if report["verdict"]=="BREACH" else EXIT["unknown"]
 
         lowered=[]; file_obligations=[]
         for a,report in zip(p.acts,reports):
