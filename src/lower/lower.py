@@ -282,8 +282,13 @@ def lower_native_act(
     """
     if act.foreign:
         raise NativeLoweringError("foreign acts are outside the native subset")
-    if range_proof is not None and range_proof.act_name != act.name:
-        raise NativeLoweringError("Int range proof obligation identity does not match this act")
+    if range_proof is not None:
+        require_int_range_proof(
+            range_proof, source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+        )
+        if range_proof.act_name != act.name:
+            raise NativeLoweringError("Int range proof obligation identity does not match this act")
 
     env: dict[str, str] = {}
     used_widths: set[int] = set()
