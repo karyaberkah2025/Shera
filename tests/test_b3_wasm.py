@@ -317,8 +317,11 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                         import os
                         os.chdir(root)
                         self.assertEqual(cmd_build_native(args), EXIT["breach"])
-                        self.assertFalse((root / "wasm").exists())
-                        self.assertFalse((root / "wasm.tmp" / "breach.wasm").exists())
+                        self.assertTrue((root / "wasm" / "ledger.json").is_file())
+                        self.assertFalse(any((root / "wasm").glob("*.wasm")))
+                        ledger = json.loads((root / "wasm" / "ledger.json").read_text(encoding="utf-8"))
+                        self.assertEqual(ledger["status"], "BREACH")
+                        self.assertFalse(ledger["artifact_emitted"])
                     finally:
                         os.chdir(previous)
 
