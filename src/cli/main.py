@@ -1029,7 +1029,7 @@ def cmd_build_native(args):
         print("--exe requires an external Ed25519 signing key", file=sys.stderr)
         return EXIT["audit"]
     flags = (
-        ["--target=wasm32-unknown-unknown", "-std=c11", f"-O{opt_level}", "-ffreestanding", "-fno-builtin", "-nostdlib", "-Wl,--no-entry", "-Wl,--export-all", "-Wl,--strip-all"]
+        ["--target=wasm32-unknown-unknown", "-std=c11", f"-O{opt_level}", "-ffreestanding", "-fno-builtin", "-nostdlib", "-Wl,--no-entry", "-Wl,--export-all", "-Wl,--strip-all", "-Wl,--allow-undefined"]
         if target == "wasm32" else
         (["-std=c11", f"-O{opt_level}", "-Wl,--build-id=none"] if exe_mode else
          ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none"])
@@ -1146,7 +1146,9 @@ def cmd_build_native(args):
                 getattr(args, "strict", False)
                 or getattr(args, "policy", "development") == "strict"
             )
-            if strict_policy and semantic.get("verdict") != "PROVEN":
+            if strict_policy and semantic.get("verdict") != "PROVEN" and not (
+                target == "wasm32" and act.foreign and semantic.get("verdict") == "UNKNOWN"
+            ):
                 return reject("UNKNOWN", act.name, semantic.get("explanation") or "strict native build requires PROVEN", EXIT["unknown"])
             if any(stmt.kind == "loop" for stmt in act.body):
                 return reject(
@@ -1540,6 +1542,8 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
             raise ValueError("strict native execution refuses an act with DSA BREACH")
         if verdict == "UNKNOWN" and not entry.get("guards_retained"):
             raise ValueError("strict native execution refuses UNKNOWN act without retained runtime guards")
+        if entry.get("kind") == "foreign" and (entry.get("semantic_proof") == "PROVEN" or not entry.get("assumption_recorded")):
+            raise ValueError("strict foreign execution requires an explicit UNKNOWN assumption record, never a PROVEN claim")
         if entry.get("kind") == "foreign":
             boundary = entry.get("boundary_guards")
             if (
