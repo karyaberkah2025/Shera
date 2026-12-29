@@ -120,11 +120,11 @@ jobs:
           run_ok examples/diskon.sx --act diskon --args '[1200]'
           run_ok examples/safe_div.sx --act safe_div --args '[10,2]'
           run_ok examples/native_exe/verified_algorithm.sx --act checksum --args '[15]'
-          run_ok examples/interpreter/state_machine.sx --act transition --args '[{"tag":"Locked"},0]'
+          run_ok examples/interpreter/state_machine.sx --act transition --args '[{"tag":"Locked","values":[]},0]'
           run_ok examples/real_world_demo/types.sx --act amount_is_valid --args '[5]'
           run_ok examples/real_world_demo/logic.sx --act discounted_total --args '[10000,15]'
           run_ok examples/real_world_demo/main.sx --act discounted_total --args '[10000,15]'
-          run_ok examples/access_control/logic.sx --act authorize_admin --args '[{"tag":"User"}]'
+          run_ok examples/access_control/logic.sx --act authorize_admin --args '[{"tag":"User","values":[]}]'
           run_ok examples/access_control/main.sx
 
           # Deliberate negative runtime controls: pact guards must remain active.
