@@ -1163,3 +1163,10 @@ The top-level build artifact embeds validated imported-module ledger snapshots. 
 - Per-act mutation-threshold enforcement for native root acts is not yet at parity with `evaluate_policy` in `shera build`. Native strict still checks DSA semantic proof for root acts, but does not yet apply the strict policy's per-act mutation threshold to those root acts. This separate gate must be completed before a public package registry is introduced.
 - These limitations are not hidden by the imported-module gate; the native binary label remains `verified-partial`.
 
+
+
+## B1 capability checker — implementation boundary
+
+The B1 policy-aware static checker recognizes capability bond types declared in the active policy manifest. It rejects source-level capability bond literals with E-CAP-001, requires a matching direct capability parameter for acts declaring a registered capability effect, and treats direct passing to a matching capability parameter as non-moving read-use. Capability aliasing, assignment, storage, and return remain rejected. Unregistered bond types retain the existing strict linear ownership path.
+
+**Not yet implemented / not accepted:** the current interpreter host-function registry is a generic foreign-call allow-list, not a filesystem capability broker. It does not yet mint opaque FileReadCap values at the entry-act boundary, validate canonicalized paths and symlink escapes against a configured root, or expose the required CLI bootstrap. Therefore repeated real file reads, host bootstrap injection, and out-of-scope runtime exit-6 behavior are not claimed by this checker change. These are mandatory remaining B1 acceptance items; B1 is NOT CLOSED until their end-to-end CLI tests pass in the same GREEN Runner.

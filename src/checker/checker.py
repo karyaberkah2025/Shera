@@ -58,8 +58,13 @@ def compatible(a,b):
     )
 
 class Checker:
-    def __init__(self,p:Program):
+    def __init__(self,p:Program, policy=None):
         self.p=p; self.errors=[]; self.warnings=[]; self.forms={}; self.bonds={}; self.shapes={}; self.variant_owners={}; self.acts={}; self.seals={}
+        self.capabilities=(policy or {}).get("capabilities", {})
+        if not isinstance(self.capabilities, dict):
+            self.error("E-CAP-001: policy capabilities must be an object")
+            self.capabilities={}
+        self.capability_bonds=set(self.capabilities)
     def error(self,msg): self.errors.append(msg)
     def _variants_for_type(self,type_name):
         variants=builtin_variants(type_name)
@@ -188,6 +193,11 @@ class Checker:
         for s in self.p.seals:
             inferred=self.infer(s.value,{})
             if inferred and not compatible(inferred,str(s.type)): self.error(f"seal {s.name}: expected {s.type}, got {inferred}")
+        for capability_type, declaration in self.capabilities.items():
+            if capability_type not in self.bonds:
+                self.error(f"E-CAP-001: policy capability {capability_type} is not a declared bond type")
+            if not isinstance(declaration, dict) or not isinstance(declaration.get("effect"), str) or not isinstance(declaration.get("operations"), list) or not declaration.get("operations") or not isinstance(declaration.get("scope"), dict):
+                self.error(f"E-CAP-001: malformed policy capability declaration for {capability_type}")
         for a in self.p.acts: self.check_act(a)
         return CheckResult(self.errors,self.warnings)
     def _validate_type(self,type_ref,context):
@@ -311,6 +321,7 @@ class Checker:
             lhs=env.get(b.name)
             if b.op != "=" and lhs and lhs not in ("Int","Int8","Int16","Int32","Int64"):
                 self.error(f"{a.name}: bound {b.name} must be integer")
+        self.check_capability_effects(a)
         self.check_bond_ownership(a)
     def returns(self,body,env=None):
         local=dict(env or {})
@@ -496,13 +507,22 @@ class Checker:
             for child,(_,field_type) in zip(pattern.children,fields.items()):
                 self._bind_pattern_types(child,field_type,env)
 
+    def check_capability_effects(self, act):
+        declared_effects=set(act.touch or [])
+        for capability_type, declaration in self.capabilities.items():
+            if not isinstance(declaration, dict):
+                continue
+            effect=declaration.get("effect")
+            if effect in declared_effects and not any(str(param.type)==capability_type for param in act.params):
+                self.error(f"E-CAP-001: {act.name}: touch[{effect}] requires a direct {capability_type} capability parameter")
+
     def check_bond_ownership(self, act):
         # A foreign act is an explicit ownership boundary: bond inputs leave Shera here.
         if act.foreign:
             return
         bond_types = set(self.bonds)
         local_types = {p.name: str(p.type) for p in act.params}
-        live = {p.name for p in act.params if str(p.type) in bond_types}
+        live = {p.name for p in act.params if str(p.type) in bond_types and str(p.type) not in self.capability_bonds}
         outcomes = self._bond_analyze_block(act.body, [live], local_types, act.name)
         for state in outcomes:
             if state:
@@ -517,7 +537,10 @@ class Checker:
                 terminated = False
                 if stmt.kind == "hold":
                     typ = str(stmt.type) if stmt.type else self.infer(stmt.expr, types)
-                    if typ in bond_types:
+                    if typ in self.capability_bonds:
+                        self.error(f"E-CAP-001: {act}: capability {stmt.name} cannot be copied into a local binding")
+                        types[stmt.name] = typ
+                    elif typ in bond_types:
                         if stmt.expr and stmt.expr.kind == "call":
                             self._bond_consume_call(stmt.expr, live, types, act)
                             types[stmt.name] = typ
@@ -536,7 +559,10 @@ class Checker:
                         types[stmt.name] = typ or "Unknown"
                 elif stmt.kind == "give":
                     ret = str(self.acts[act].return_type)
-                    if ret in bond_types:
+                    if ret in self.capability_bonds:
+                        self.error(f"E-CAP-001: {act}: capability bonds cannot be returned")
+                        self._bond_check_reads(stmt.expr, live, types, act)
+                    elif ret in bond_types:
                         if stmt.expr and stmt.expr.kind == "ident" and types.get(stmt.expr.value) == ret:
                             name = stmt.expr.value
                             if name not in live: self.error(f"{act}: bond {name} returned after move")
@@ -617,7 +643,11 @@ class Checker:
         callee = self.acts[expr.children[0].value]
         args = expr.children[1:]
         for arg, param in zip(args, callee.params):
-            if str(param.type) in self.bonds:
+            if str(param.type) in self.capability_bonds:
+                if arg.kind != "ident" or types.get(arg.value) != str(param.type):
+                    self.error(f"E-CAP-001: {act}: capability argument {param.name} must be the direct matching {param.type} binding")
+                # Matching capability arguments are read-use and remain owned by the caller.
+            elif str(param.type) in self.bonds:
                 if arg.kind != "ident" or types.get(arg.value) not in self.bonds:
                     self.error(f"{act}: bond argument {param.name} must be a direct owned binding")
                 elif arg.value not in live:
@@ -628,6 +658,9 @@ class Checker:
 
     def _bond_check_reads(self, expr, live, types, act):
         if expr is None: return
+        if expr.kind == "ident" and types.get(expr.value) in self.capability_bonds:
+            self.error(f"E-CAP-001: {act}: capability {expr.value} may only be passed directly to a matching capability parameter")
+            return
         if expr.kind == "ident" and types.get(expr.value) in self.bonds:
             if expr.value not in live: self.error(f"{act}: bond {expr.value} used after move")
             return
@@ -777,6 +810,9 @@ class Checker:
                 return base[5:-1]
             self.error("only acts and lists may be indexed/called"); return "Unknown"
         if k=="form":
+            if e.value in self.capability_bonds:
+                self.error(f"E-CAP-001: capability bond {e.value} cannot be constructed in source code; it is host-minted")
+                return e.value
             if e.value not in self.forms: self.error(f"unknown form {e.value}"); return "Unknown"
             fields=self.forms[e.value]
             provided=set()
@@ -797,4 +833,4 @@ class Checker:
     def is_weak(self,e):
         return (e.kind=="bool" and e.value is True) or (e.kind=="ident" and e.value=="true")
 
-def check(program): return Checker(program).check()
+def check(program, policy=None): return Checker(program, policy=policy).check()

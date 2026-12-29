@@ -49,8 +49,8 @@ def load_project(paths=None):
         except (ParseError,LexError) as e: raise ValueError(f"{path}: {e}")
     return programs
 
-def check_or_exit(program):
-    r=check(program)
+def check_or_exit(program, policy=None):
+    r=check(program, policy=policy)
     for w in r.warnings: print(f"warning: {w}",file=sys.stderr)
     if r.errors:
         for e in r.errors: print(f"type error: {e}",file=sys.stderr)
@@ -257,7 +257,11 @@ def cmd_check(args):
         linked=load_linked_project(args.file)
     except ModuleResolutionError as e:
         print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
-    r=check_or_exit(linked.program)
+    try:
+        policy=load_policy(args.policy_file)
+    except (OSError,ValueError,json.JSONDecodeError) as e:
+        print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
+    r=check_or_exit(linked.program, policy=policy)
     print(json.dumps({"status":"OK","realm":linked.entry.realm,"linked_realms":list(linked.order),"errors":r.errors,"warnings":r.warnings},indent=2))
     return 0
 
@@ -1634,7 +1638,11 @@ def cmd_run(args):
         print(f"trust/module error: {e}",file=sys.stderr)
         return EXIT["audit"] if isinstance(e,TrustArtifactError) else EXIT["module"]
     p=linked.program
-    check_or_exit(p)
+    try:
+        policy=load_policy(args.policy_file)
+    except (OSError,ValueError,json.JSONDecodeError) as e:
+        print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
+    check_or_exit(p, policy=policy)
     try:
         argv=json.loads(args.args) if args.args else []
         reports,_=verify_with_cache(p,args.tier)
@@ -1726,7 +1734,7 @@ def make_parser():
     p=argparse.ArgumentParser(prog="shera",description="Shera v0.1 semantic-contract language tools")
     subs=p.add_subparsers(dest="command",required=True)
     s=subs.add_parser("parse"); s.add_argument("file"); s.set_defaults(func=cmd_parse)
-    s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
+    s=subs.add_parser("check"); s.add_argument("file"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
     s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
