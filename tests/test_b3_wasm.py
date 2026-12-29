@@ -134,8 +134,8 @@ class B3WasmScalarAcceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             private_key = Ed25519PrivateKey.generate()
-            private_path = key_root / "signing.pem"
-            public_path = key_root / "trust.pem"
+            private_path = root / "signing.pem"
+            public_path = root / "trust.pem"
             private_path.write_bytes(private_key.private_bytes(
                 serialization.Encoding.PEM,
                 serialization.PrivateFormat.PKCS8,
@@ -345,8 +345,8 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                 "}",
             ]) + chr(10), encoding="utf-8")
             private_key = Ed25519PrivateKey.generate()
-            private_path = root / "signing.pem"
-            public_path = root / "trust.pem"
+            private_path = key_root / "signing.pem"
+            public_path = key_root / "trust.pem"
             private_path.write_bytes(private_key.private_bytes(
                 serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                 serialization.NoEncryption(),
