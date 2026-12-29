@@ -419,5 +419,20 @@ class F3A1NativeLoweringTests(unittest.TestCase):
             self.assertIn("unsupported native type", ledger["rejection"]["reason"])
             self.assertFalse(list((root / "native-out").glob("*.so")))
 
+    def test_a1_x1_range_proof_checks_contract_ask_intermediates_too(self):
+        act = ActDecl(
+            name="unsafe_ask", params=[Param("x", TypeRef("Int"))],
+            return_type=TypeRef("Int"),
+            asks=[Expr("binary", ">", [
+                Expr("binary", "+", [Expr("ident", "x"), Expr("number", 1)]),
+                Expr("number", 0),
+            ])],
+            body=[Stmt("give", expr=Expr("ident", "x"))],
+        )
+        report, proof = verify_int_range(Program("UnsafeAsk", [], acts=[act]), act, self.SOURCE_HASH)
+        self.assertEqual(report.verdict, "BREACH")
+        self.assertIsNone(proof)
+        self.assertIn("contract/body intermediate", report.explanation)
+
 if __name__ == "__main__":
     unittest.main()

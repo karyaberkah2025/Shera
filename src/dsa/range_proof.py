@@ -12,10 +12,12 @@ INT64_MAX = (1 << 63) - 1
 
 
 def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tier: int = 3):
-    """Prove every mathematical-Int input, local, expression intermediate and result fits int64.
+    """Prove mathematical-Int range safety for native code and retained contract guards.
 
-    The proof is deliberately limited to straight-line hold/assign/give statements and
-    expression-level flow (ite). Unsupported syntax fails closed as UNKNOWN.
+    The body fragment is straight-line hold/assign/give with expression-level flow (ite).
+    Ask expressions are checked for safe evaluation over the native int64 ABI domain;
+    body values and vow expressions are checked under the act's asks. Unsupported syntax
+    fails closed as UNKNOWN.
     """
     started = time.perf_counter()
     enc = None
@@ -46,59 +48,87 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         }
         old_terms = dict(terms)
         typed_inputs = []
-        candidates = []
+        body_candidates = []
+        guard_candidates = []
+        input_abi_bounds = []
+
         for param in act.params:
-            if str(param.type) == "Int":
-                candidates.append((f"parameter:{param.name}", terms[param.name]))
             typed_inputs.extend(enc.typed_symbols(param.name, terms[param.name]))
+            if str(param.type) == "Int":
+                lower = enc.num(INT64_MIN, "Int")
+                upper = enc.num(INT64_MAX, "Int")
+                input_abi_bounds.extend([
+                    enc.backend.mk_ge(enc.ctx, terms[param.name], lower),
+                    enc.backend.mk_le(enc.ctx, terms[param.name], upper),
+                ])
+                body_candidates.append((f"parameter:{param.name}", terms[param.name]))
 
-        assumptions = list(enc.list_domain_constraints)
-        for ask in act.asks:
-            assumptions.append(enc.translate(ask, types, "Bool", terms, old_terms))
-
-        def collect_intermediates(expr, env_types, env_terms):
-            for node in enc._walk_expr(expr):
+        def collect_intermediates(expr, env_types, env_terms, target, prefix):
+            for index, node in enumerate(enc._walk_expr(expr)):
                 node_type = enc.expr_type(node, env_types, "Int")
                 if node_type == "Int":
                     value = enc.translate(node, env_types, "Int", env_terms, old_terms)
-                    candidates.append((f"intermediate:{node.kind}:{node.value}", value))
+                    target.append((f"{prefix}:{index}:{node.kind}:{node.value}", value))
+
+        # Contract asks execute before the body. Their own arithmetic must be safe
+        # for any value representable by the native ABI; do not assume the ask itself.
+        for index, ask in enumerate(act.asks):
+            collect_intermediates(ask, types, terms, guard_candidates, f"ask:{index}")
+
+        assumptions = list(input_abi_bounds) + [
+            enc.translate(ask, types, "Bool", terms, old_terms)
+            for ask in act.asks
+        ]
 
         gave = False
-        for index, stmt in enumerate(act.body):
+        result_value = None
+        for stmt in act.body:
             if gave:
                 raise UnsupportedFragment("statement after give is outside the range-proof fragment")
             if stmt.kind == "hold":
                 if stmt.name in terms or stmt.expr is None:
                     raise UnsupportedFragment("invalid or duplicate hold in range-proof fragment")
-                collect_intermediates(stmt.expr, types, terms)
+                collect_intermediates(stmt.expr, types, terms, body_candidates, f"hold:{stmt.name}")
                 typ = str(stmt.type) if stmt.type else enc.expr_type(stmt.expr, types, "Int")
                 value = enc.translate(stmt.expr, types, typ, terms, old_terms)
                 types[stmt.name] = typ
                 terms[stmt.name] = value
                 if typ == "Int":
-                    candidates.append((f"local:{stmt.name}", value))
+                    body_candidates.append((f"local:{stmt.name}", value))
             elif stmt.kind == "assign":
                 if stmt.name not in terms or stmt.name not in types or stmt.expr is None:
                     raise UnsupportedFragment("assignment target is not a known local")
-                collect_intermediates(stmt.expr, types, terms)
+                collect_intermediates(stmt.expr, types, terms, body_candidates, f"assign:{stmt.name}")
                 typ = types[stmt.name]
                 terms[stmt.name] = enc.translate(stmt.expr, types, typ, terms, old_terms)
                 if typ == "Int":
-                    candidates.append((f"local:{stmt.name}:assigned", terms[stmt.name]))
+                    body_candidates.append((f"local:{stmt.name}:assigned", terms[stmt.name]))
             elif stmt.kind == "give":
                 if stmt.expr is None:
                     raise UnsupportedFragment("give requires an expression")
-                collect_intermediates(stmt.expr, types, terms)
+                collect_intermediates(stmt.expr, types, terms, body_candidates, "give")
                 typ = str(act.return_type)
-                result = enc.translate(stmt.expr, types, typ, terms, old_terms)
+                result_value = enc.translate(stmt.expr, types, typ, terms, old_terms)
                 if typ == "Int":
-                    candidates.append(("return", result))
+                    body_candidates.append(("return", result_value))
                 gave = True
             else:
-                raise UnsupportedFragment(f"statement {stmt.kind} is outside the straight-line range-proof fragment")
+                raise UnsupportedFragment(
+                    f"statement {stmt.kind} is outside the straight-line range-proof fragment"
+                )
         if not gave:
             raise UnsupportedFragment("range proof requires a reachable give")
-        if not candidates:
+
+        # Vows execute after a successful ask and body; their C arithmetic is also
+        # part of the lowered artifact and must not rely on signed-overflow behavior.
+        final_types = dict(types)
+        final_terms = dict(terms)
+        final_types["result"] = str(act.return_type)
+        final_terms["result"] = result_value
+        for index, vow in enumerate(act.vows):
+            collect_intermediates(vow, final_types, final_terms, guard_candidates, f"vow:{index}")
+
+        if not body_candidates and not guard_candidates:
             return VerificationReport(
                 "NOT_REQUIRED", act.name, program.realm, tier,
                 explanation="act has no mathematical Int values requiring int64 range proof",
@@ -107,34 +137,51 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
 
         lower = enc.num(INT64_MIN, "Int")
         upper = enc.num(INT64_MAX, "Int")
-        obligations = []
-        for _, value in candidates:
-            obligations.append(enc.backend.mk_ge(enc.ctx, value, lower))
-            obligations.append(enc.backend.mk_le(enc.ctx, value, upper))
-        in_range = enc.args(enc.backend.mk_and, obligations)
-        solver = enc.backend.mk_solver(enc.ctx)
-        enc.backend.solver_inc(enc.ctx, solver)
-        try:
-            enc.backend.set_timeout(enc.ctx, solver, 30000)
-            verdict, counterexample, version = enc.backend.check(
-                enc.ctx, solver, assumptions,
-                enc.backend.mk_not(enc.ctx, in_range), typed_inputs
-            )
-        finally:
-            enc.backend.solver_dec(enc.ctx, solver)
 
+        def prove_group(candidates, group_assumptions):
+            if not candidates:
+                return "PROVEN", {}, enc.backend.version().decode()
+            obligations = []
+            for _, value in candidates:
+                obligations.append(enc.backend.mk_ge(enc.ctx, value, lower))
+                obligations.append(enc.backend.mk_le(enc.ctx, value, upper))
+            in_range = enc.args(enc.backend.mk_and, obligations)
+            solver = enc.backend.mk_solver(enc.ctx)
+            enc.backend.solver_inc(enc.ctx, solver)
+            try:
+                enc.backend.set_timeout(enc.ctx, solver, 30000)
+                return enc.backend.check(
+                    enc.ctx, solver, group_assumptions,
+                    enc.backend.mk_not(enc.ctx, in_range), typed_inputs
+                )
+            finally:
+                enc.backend.solver_dec(enc.ctx, solver)
+
+        guard_verdict, guard_counterexample, guard_version = prove_group(
+            guard_candidates, input_abi_bounds
+        )
+        body_verdict, body_counterexample, body_version = prove_group(
+            body_candidates, assumptions
+        )
+        verdicts = [guard_verdict, body_verdict]
+        verdict = "BREACH" if "BREACH" in verdicts else "UNKNOWN" if "UNKNOWN" in verdicts else "PROVEN"
+        counterexample = (
+            guard_counterexample if guard_verdict == "BREACH"
+            else body_counterexample if body_verdict == "BREACH"
+            else {}
+        )
         report = VerificationReport(
             verdict, act.name, program.realm, tier,
-            obligation="all mathematical Int inputs, locals, intermediates and result fit signed int64",
+            obligation="all mathematical Int inputs, locals, body/contract intermediates and result fit signed int64",
             counter_example=counterexample or None,
             explanation=(
-                "DSA proved every mathematical Int value and intermediate is within signed int64"
+                "DSA proved every mathematical Int value and every retained ask/vow intermediate is within signed int64"
                 if verdict == "PROVEN" else
-                "DSA found a value or intermediate outside signed int64"
+                "DSA found a value or contract/body intermediate outside signed int64"
                 if verdict == "BREACH" else
                 "DSA could not prove the complete int64 range obligation"
             ),
-            solver=version
+            solver=",".join(sorted({guard_version, body_version}))
         )
         if verdict == "PROVEN":
             proof = _issue_range_proof(
