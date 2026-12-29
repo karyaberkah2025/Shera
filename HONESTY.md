@@ -969,3 +969,8 @@ Runner #349 tested commit `9461751d31dcec90daf646d15bbee4ac297e36b1` and repeate
 ### Runner #350 — RED, preserved
 
 Runner #350 tested commit `a4a6c6145e30fda327f8f9d9cde4e94c9a11a9ed`. The unified acceptance pack passed, including all five new F2-B DSA List tests and the corrected BREACH expectation. The workflow then failed in the older shell-level “Positive and negative DSA golden cases” step because it still expected `unknown_case.sx` at Tier 3 to exit 5 (UNKNOWN). Under the new sound List semantics the correct result is Tier 2 BREACH, exit 4, with `list_length == 0`. The workflow expectation is being corrected to assert that concrete negative result. Runner #350 remains RED in the audit history.
+
+
+### Runner #351 — RED, preserved
+
+Runner #351 tested commit `c11b0ea1c7067c39ef23fc0791729052f9a3100a`. The unified v0.1.1 acceptance pack, dedicated F2-A runtime gate, dedicated F2-B symbolic List gate, and positive/negative DSA golden step all passed. The overall workflow then failed in the core readiness report because `src/cli/bench.py` still classified `unknown_case.sx` as UNKNOWN. The fixture is now a valid List-index safety negative control and correctly returns BREACH (empty-list counterexample). The readiness expectation is stale and must be changed to BREACH; the DSA result must not be weakened. Runner #351 remains RED in the audit history.

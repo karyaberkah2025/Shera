@@ -241,7 +241,8 @@ def run_benchmarks():
     g2_expectations={
         "max_ok.sx":"PROVEN",
         "max_bug.sx":"BREACH",
-        "unknown_case.sx":"UNKNOWN",
+        # F2-B: List indexing is modeled; len >= 0 alone does not prove index 0 is in bounds.
+        "unknown_case.sx":"BREACH",
         "g2_invalid_types.sx":"UNKNOWN",
         "g2_foreign.sx":"UNKNOWN",
         "g2_seal_shadow.sx":"UNKNOWN",
