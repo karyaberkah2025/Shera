@@ -123,6 +123,8 @@ def load_policy(path: str | Path) -> dict:
         isinstance(item, str) and item for item in policy["critical_realms"]
     ):
         raise TrustArtifactError("policy critical_realms must be an array of realm names")
+    if "require_bring_mutation_gate" in policy and not isinstance(policy["require_bring_mutation_gate"], bool):
+        raise TrustArtifactError("policy require_bring_mutation_gate must be boolean")
     for flag in ("reject_unknown", "reject_assumed_in_critical", "require_foreign_boundary_guards"):
         if not isinstance(policy.get(flag), bool):
             raise TrustArtifactError(f"policy {flag} must be boolean")
@@ -159,6 +161,61 @@ def evaluate_policy(artifact: dict, ledger: dict, policy: dict) -> list[str]:
                 failures.append(
                     f"weak specification in critical realm {realm}.{item.get('act')}: "
                     f"mutation_score {score:.4f} < {threshold:.4f}"
+                )
+
+    if policy.get("require_bring_mutation_gate", False):
+        module_ledgers = artifact.get("module_ledgers")
+        if not isinstance(module_ledgers, list):
+            failures.append("UNKNOWN: artifact module_ledgers metadata is missing")
+            module_ledgers = []
+        for wrapper in module_ledgers:
+            if not isinstance(wrapper, dict) or not isinstance(wrapper.get("ledger"), dict):
+                failures.append("malformed imported module trust ledger record")
+                continue
+            module_ledger = wrapper["ledger"]
+            module = module_ledger.get("module")
+            module_name = module.get("realm", "<unknown>") if isinstance(module, dict) else "<unknown>"
+            chain = " | ".join(wrapper.get("import_chains", [])) if isinstance(wrapper.get("import_chains"), list) else ""
+            suffix = f" (import chain: {chain})" if chain else ""
+            integrity = module_ledger.get("integrity")
+            if not isinstance(integrity, dict) or integrity.get("algorithm") != "sha3-256":
+                failures.append(f"UNKNOWN: module {module_name} ledger integrity metadata missing{suffix}")
+            else:
+                material = {key: value for key, value in module_ledger.items() if key != "integrity"}
+                expected_integrity = hashlib.sha3_256(canonical_json(material)).hexdigest()
+                if integrity.get("digest") != expected_integrity:
+                    failures.append(f"module {module_name} ledger integrity checksum mismatch{suffix}")
+            if not isinstance(module, dict):
+                failures.append(f"UNKNOWN: module {module_name} evidence is missing{suffix}")
+                continue
+            if module_ledger.get("build", {}).get("binary_label") == "verified":
+                failures.append(f"invalid development module label for {module_name}{suffix}")
+            if module_ledger.get("build", {}).get("profile") != "development":
+                failures.append(f"invalid module ledger build profile for {module_name}{suffix}")
+            module_hash = sha256_payload(module)
+            if module_ledger.get("module_artifact_sha256") != module_hash:
+                failures.append(f"module {module_name} artifact hash mismatch{suffix}")
+            required_binding_fields = (
+                "source_sha256", "spec_sha256", "essence_sha256",
+                "mutation_engine_version", "mutation_corpus_sha256",
+            )
+            if any(not isinstance(module.get(field), str) or not module.get(field) for field in required_binding_fields):
+                failures.append(f"UNKNOWN: module {module_name} is missing source/spec/essence/engine/corpus binding{suffix}")
+            mutation = module.get("mutation")
+            if not isinstance(mutation, dict):
+                failures.append(f"UNKNOWN: module {module_name} mutation evidence is missing{suffix}")
+                continue
+            score = mutation.get("score")
+            unknown = mutation.get("unknown")
+            total = mutation.get("total_mutants")
+            if isinstance(score, bool) or not isinstance(score, (int, float)) or total == 0:
+                failures.append(f"UNKNOWN: module {module_name} has no measurable mutation score{suffix}")
+            elif isinstance(unknown, bool) or not isinstance(unknown, int) or unknown != 0:
+                failures.append(f"UNKNOWN: module {module_name} has unresolved mutation results{suffix}")
+            elif score < threshold:
+                failures.append(
+                    f"weak imported module specification {module_name}: "
+                    f"mutation_score {score:.4f} < {threshold:.4f}{suffix}"
                 )
 
     if policy["reject_unknown"]:

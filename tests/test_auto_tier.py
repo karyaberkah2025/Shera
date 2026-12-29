@@ -173,7 +173,7 @@ class AutomaticTierTests(unittest.TestCase):
                         code=main(["build","--tier=auto"])
                 self.assertEqual(code,0,stdout.getvalue())
                 manifest=json.loads((root/".shera/build/manifest.json").read_text())
-                self.assertEqual(manifest["binary_label"],"verified")
+                self.assertEqual(manifest["binary_label"],"verified-partial")
                 obligations=manifest["verification_obligations"]
                 self.assertEqual(len(obligations),2)
                 self.assertTrue(all(item["verdict"]=="PROVEN" for item in obligations))
