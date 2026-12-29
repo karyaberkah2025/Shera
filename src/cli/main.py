@@ -557,6 +557,7 @@ def _native_contains_int(act):
 def _native_requires_f3a2(act, program):
     shape_names = {shape.name for shape in program.shapes}
     advanced_types = shape_names
+    list_parameter_names = {param.name for param in act.params if str(param.type) == "List<Int>"}
     if (
         any(str(param.type) in advanced_types for param in act.params)
         or str(act.return_type) in advanced_types
@@ -566,6 +567,12 @@ def _native_requires_f3a2(act, program):
         if expr is None:
             return False
         if expr.kind in ("list", "member"):
+            return True
+        if (
+            expr.kind == "call" and expr.children
+            and expr.children[0].kind == "ident"
+            and expr.children[0].value in list_parameter_names
+        ):
             return True
         if expr.kind == "call" and expr.children:
             target = expr.children[0]
