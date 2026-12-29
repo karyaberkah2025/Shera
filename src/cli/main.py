@@ -23,6 +23,21 @@ COMPILER_VERSION="0.1.0"
 
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9}
 
+def load_cli_policy(path: str | Path) -> dict:
+    """Load a project policy, falling back to the repository policy for isolated CLI callers.
+
+    Embedded callers may execute Shera from a temporary working directory. A missing
+    implicit default must not turn unrelated compile/run operations into audit failures.
+    An explicitly present project policy always takes precedence.
+    """
+    candidate = Path(path)
+    if not candidate.exists() and not candidate.is_absolute():
+        repository_default = Path(__file__).resolve().parents[2] / candidate
+        if repository_default.exists():
+            candidate = repository_default
+    return load_policy(candidate)
+
+
 def read_program(path):
     source_path=Path(path)
     if source_path.suffix != ".sx":
@@ -258,7 +273,7 @@ def cmd_check(args):
     except ModuleResolutionError as e:
         print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
     try:
-        policy=load_policy(args.policy_file)
+        policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,json.JSONDecodeError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     r=check_or_exit(linked.program, policy=policy)
@@ -459,7 +474,7 @@ def cmd_verify(args):
         print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
     p=linked.program
     try:
-        policy=load_policy(args.policy_file)
+        policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,TrustArtifactError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     check_or_exit(p, policy=policy)
@@ -479,7 +494,7 @@ def cmd_build(args):
     auto_mode=args.tier=="auto"
     if hasattr(args, "policy_file"):
         try:
-            capability_policy=load_policy(args.policy_file)
+            capability_policy=load_cli_policy(args.policy_file)
         except (OSError,ValueError,TrustArtifactError) as exc:
             print(f"policy error: {exc}",file=sys.stderr); return EXIT["audit"]
     else:
@@ -488,7 +503,7 @@ def cmd_build(args):
     module_ledgers = {}
     if args.policy == "strict":
         try:
-            strict_policy = load_policy(args.policy_file)
+            strict_policy = load_cli_policy(args.policy_file)
             module_ledgers, bring_failures = _resolve_bring_module_ledgers(
                 loaded, strict=True, tier=args.tier,
                 threshold=float(strict_policy["mutation_threshold"]),
@@ -673,7 +688,7 @@ def cmd_build(args):
     ledger_payload=Ledger(spec_version="0.1.2").write(entries,audit_chain=audit_chain)
     try:
         if args.policy=="strict":
-            policy=strict_policy or load_policy(args.policy_file)
+            policy=strict_policy or load_cli_policy(args.policy_file)
             policy_failures=evaluate_policy(artifact,ledger_payload,policy)
             if policy_failures:
                 _persist_rejection_ledger(ledger_payload,policy,policy_failures)
@@ -950,7 +965,7 @@ def cmd_build_native(args):
     native_policy = None
     if any(program.brings for _, program in loaded):
         try:
-            native_policy = load_policy(getattr(args, "policy_file", "strict.policy"))
+            native_policy = load_cli_policy(getattr(args, "policy_file", "strict.policy"))
             if strict_policy and not native_policy.get("require_bring_mutation_gate", False):
                 raise TrustArtifactError(
                     "strict native policy must enable require_bring_mutation_gate"
@@ -1072,7 +1087,7 @@ def cmd_build_native(args):
 
     if hasattr(args, "policy_file"):
         try:
-            capability_policy=load_policy(args.policy_file)
+            capability_policy=load_cli_policy(args.policy_file)
         except (OSError,ValueError,TrustArtifactError) as exc:
             print(f"policy error: {exc}",file=sys.stderr); return EXIT["audit"]
     else:
@@ -1659,7 +1674,7 @@ def cmd_run(args):
         return EXIT["audit"] if isinstance(e,TrustArtifactError) else EXIT["module"]
     p=linked.program
     try:
-        policy=load_policy(args.policy_file)
+        policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,json.JSONDecodeError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     check_or_exit(p, policy=policy)
@@ -1686,7 +1701,7 @@ def cmd_mutate(args):
     paths=[args.file] if args.file else project_files()
     try: loaded=load_project(paths)
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
-    try: policy=load_policy(args.policy_file)
+    try: policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,TrustArtifactError) as e: print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     reports=[]; total_killed=0; total_gap=0
     for path,entry_program in loaded:
@@ -1710,7 +1725,7 @@ def cmd_audit(args):
             artifact=json.loads(Path(".shera/build/artifact.json").read_text(encoding="utf-8"))
             ledger=json.loads(Path(".shera/ledger.json").read_text(encoding="utf-8"))
             failures=verify_pair(artifact,ledger)
-            policy=load_policy("strict.policy")
+            policy=load_cli_policy("strict.policy")
             failures.extend(evaluate_policy(artifact,ledger,policy))
             if failures:
                 result={"verdict":"FAIL","policy":"strict","failures":failures,
@@ -1727,7 +1742,7 @@ def cmd_audit(args):
 
 def cmd_sgr(args):
     p=read_program(args.file)
-    try: policy=load_policy(args.policy_file)
+    try: policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,TrustArtifactError) as e: print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     check_or_exit(p, policy=policy)
     reports,_=verify_with_cache(p,args.tier,checker_policy=policy)
