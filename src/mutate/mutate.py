@@ -5,6 +5,8 @@ from src.ast.nodes import *
 from src.cache.essence import essence_hash
 from src.dsa.solver import verify_act
 
+MUTATION_ENGINE_VERSION = "shera-contract-mutation-v1"
+
 OP_PAIRS={"+":"-","-":"+",">":">=",">=":">","<":"<=","<=":"<","==":"!=","!=":"=="}
 @dataclass
 class Mutant:
@@ -71,6 +73,19 @@ def generate_mutants(act,seals=None):
         if h in seen: continue
         seen.add(h); out.append((m,loc,desc))
     return out
+
+def mutation_corpus_records(program, act):
+    """Return deterministic identities for the mutants generated for an act."""
+    seals = {item.name: item.value for item in program.seals}
+    return [
+        {
+            "essence": essence_hash(mutant, seals),
+            "location": location,
+            "mutation": description,
+        }
+        for mutant, location, description in generate_mutants(act, seals)
+    ]
+
 
 def walk_paths(root,path=()):
     yield path,root

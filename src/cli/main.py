@@ -13,7 +13,11 @@ from src.sgr.emit import act_sgr
 from src.lower.lower import lower_act
 from src.interp.interpreter import run_program, RuntimeGuardError
 from src.mutate.mutate import mutation_report
-from src.modules.loader import load_linked_project, ModuleResolutionError
+from src.modules.loader import load_linked_project, ModuleResolutionError, parse_bring
+from src.ledger.module_trust import (
+    ModuleLedgerError, build_module_ledger,
+    read_module_ledger, verify_module_ledger, write_module_ledger,
+)
 
 COMPILER_VERSION="0.1.0"
 
@@ -312,6 +316,97 @@ def _persist_rejection_ledger(ledger_payload, policy, failures):
     temporary.replace(path)
 
 
+def _bring_import_chains(entry_realm, modules):
+    chains = {}
+
+    def visit(realm, chain, stack):
+        program = modules[realm]
+        for raw_bring in program.brings:
+            dependency = parse_bring(raw_bring).realm
+            next_chain = [*chain, dependency]
+            chains.setdefault(dependency, next_chain)
+            if dependency not in stack:
+                visit(dependency, next_chain, [*stack, dependency])
+
+    visit(entry_realm, [entry_realm], [entry_realm])
+    return chains
+
+
+def _bring_module_contexts(loaded):
+    """Collect every imported realm and all root-to-dependency import chains."""
+    source_by_realm = {
+        program.realm: (Path(path), program)
+        for path, program in loaded
+    }
+    chains_by_realm = {}
+    for path, entry_program in loaded:
+        if not entry_program.brings:
+            continue
+        linked = load_linked_project(path)
+        chains = _bring_import_chains(entry_program.realm, linked.modules)
+        for realm in linked.order:
+            if realm == entry_program.realm:
+                continue
+            chains_by_realm.setdefault(realm, set()).add(
+                " -> ".join(chains.get(realm, [entry_program.realm, realm]))
+            )
+    return source_by_realm, chains_by_realm
+
+
+def _resolve_bring_module_ledgers(loaded, *, strict, tier=2, threshold=0.8):
+    root = Path.cwd().resolve()
+    source_by_realm, chains_by_realm = _bring_module_contexts(loaded)
+    records = {}
+    failures = []
+
+    for realm in sorted(chains_by_realm):
+        source_info = source_by_realm.get(realm)
+        chains = sorted(chains_by_realm[realm])
+        chain_text = " | ".join(chains)
+        if source_info is None:
+            failures.append({
+                "module": realm,
+                "import_chain": chain_text,
+                "reason": "UNKNOWN: imported source file is not part of the build source set",
+            })
+            continue
+
+        source_path, module_program = source_info
+        try:
+            semantic_program = (
+                load_linked_project(source_path).program
+                if module_program.brings else module_program
+            )
+            expected = build_module_ledger(
+                module_program, semantic_program, source_path, root,
+                compiler_version=COMPILER_VERSION,
+                dsa_semantics=DSA_SEMANTICS,
+                tier=tier,
+            )
+            if strict:
+                stored = read_module_ledger(root, realm)
+                reasons = verify_module_ledger(stored, expected, threshold)
+                if reasons:
+                    failures.append({
+                        "module": realm,
+                        "import_chain": chain_text,
+                        "reason": "; ".join(reasons),
+                    })
+                    continue
+            else:
+                stored = expected
+                write_module_ledger(root, stored)
+            records[realm] = {"ledger": stored, "import_chains": chains}
+        except (ModuleLedgerError, ModuleResolutionError, OSError, ValueError) as exc:
+            failures.append({
+                "module": realm,
+                "import_chain": chain_text,
+                "reason": f"UNKNOWN: {exc}",
+            })
+
+    return records, failures
+
+
 def cmd_verify(args):
     try:
         linked=load_linked_project(args.file)
@@ -333,6 +428,30 @@ def cmd_build(args):
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
     if not loaded: print("no .sx source files found",file=sys.stderr); return EXIT["syntax"]
     auto_mode=args.tier=="auto"
+    strict_policy = None
+    module_ledgers = {}
+    if args.policy == "strict":
+        try:
+            strict_policy = load_policy(args.policy_file)
+            module_ledgers, bring_failures = _resolve_bring_module_ledgers(
+                loaded, strict=True, tier=args.tier,
+                threshold=float(strict_policy["mutation_threshold"]),
+            )
+        except TrustArtifactError as exc:
+            print(f"trust policy error: {exc}", file=sys.stderr)
+            return EXIT["audit"]
+        except (ModuleResolutionError, ModuleLedgerError, OSError, ValueError) as exc:
+            print(f"module trust policy error: {exc}", file=sys.stderr)
+            return EXIT["audit"]
+        if bring_failures:
+            print(json.dumps({
+                "status": "POLICY_REJECTED",
+                "policy": strict_policy.get("name", "strict"),
+                "failures": bring_failures,
+                "summary": "Ditolak: satu atau lebih modul bring tidak memiliki bukti mutation yang valid.",
+                "artifact_emitted": False,
+            }, indent=2, ensure_ascii=False), file=sys.stderr)
+            return EXIT["audit"]
     all_reports=[]; tiers={}; reportmap={}; builds=[]; manifest_obligations=[]; loop_verification=[]
     audit_acts=[]; audit_obligations=[]
     for path,entry_program in loaded:
@@ -420,6 +539,8 @@ def cmd_build(args):
             "verified" if all(report["verdict"]=="PROVEN" for report in reports)
             else "verified-partial"
         ) if auto_mode else None
+        if args.policy == "development" and file_label == "verified":
+            file_label = "verified-partial"
         file_loop_verification=[]
         for a,report in zip(p.acts,reports):
             if report.get("proof_mode"):
@@ -442,6 +563,22 @@ def cmd_build(args):
         builds.append(build_item)
         all_reports.extend(reports)
 
+    if args.policy == "development":
+        try:
+            module_ledgers, bring_failures = _resolve_bring_module_ledgers(
+                loaded, strict=False, tier=args.tier,
+            )
+        except (ModuleLedgerError, ModuleResolutionError, OSError, ValueError) as exc:
+            print(f"module trust ledger error: {exc}", file=sys.stderr)
+            return EXIT["audit"]
+        if bring_failures:
+            print(json.dumps({
+                "status": "MODULE_LEDGER_FAILED",
+                "failures": bring_failures,
+                "artifact_emitted": False,
+            }, indent=2, ensure_ascii=False), file=sys.stderr)
+            return EXIT["audit"]
+
     entries=[]
     for _,source_program in loaded:
         entries.extend(collect_entries([source_program],tiers,reportmap))
@@ -458,6 +595,7 @@ def cmd_build(args):
         "source_files_hash":aggregate_source_hash,
         "builds":builds,
         "loop_verification":loop_verification,
+        "module_ledgers":[module_ledgers[realm] for realm in sorted(module_ledgers)],
     }
     artifact_hash=sha256_payload(artifact)
     audit_chain={
@@ -467,11 +605,19 @@ def cmd_build(args):
         "compiler_version":COMPILER_VERSION,
         "acts":audit_acts,
         "obligations":audit_obligations,
+        "module_ledgers":[
+            {
+                "realm":module_ledgers[realm]["ledger"]["module"]["realm"],
+                "module_artifact_sha256":module_ledgers[realm]["ledger"]["module_artifact_sha256"],
+                "import_chains":module_ledgers[realm]["import_chains"],
+            }
+            for realm in sorted(module_ledgers)
+        ],
     }
     ledger_payload=Ledger(spec_version="0.1.2").write(entries,audit_chain=audit_chain)
     try:
         if args.policy=="strict":
-            policy=load_policy(args.policy_file)
+            policy=strict_policy or load_policy(args.policy_file)
             policy_failures=evaluate_policy(artifact,ledger_payload,policy)
             if policy_failures:
                 _persist_rejection_ledger(ledger_payload,policy,policy_failures)
@@ -494,7 +640,9 @@ def cmd_build(args):
     artifact_path.write_text(json.dumps(artifact,indent=2,ensure_ascii=False,sort_keys=True)+"\n",encoding="utf-8")
     ledger_path.parent.mkdir(parents=True,exist_ok=True)
     ledger_path.write_text(json.dumps(ledger_payload,indent=2,ensure_ascii=False,sort_keys=True)+"\n",encoding="utf-8")
-    if auto_mode:
+    if args.policy == "development":
+        label = "unverified" if args.tier == 1 else "verified-partial"
+    elif auto_mode:
         label="verified" if all(report["verdict"]=="PROVEN" for report in all_reports) else "verified-partial"
     else:
         label={1:"unverified",2:"verified-partial",3:"verified"}[args.tier]

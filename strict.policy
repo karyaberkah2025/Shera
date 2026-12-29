@@ -10,5 +10,6 @@
   ],
   "reject_unknown": true,
   "reject_assumed_in_critical": true,
-  "require_foreign_boundary_guards": true
+  "require_foreign_boundary_guards": true,
+  "require_bring_mutation_gate": true
 }

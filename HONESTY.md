@@ -1123,3 +1123,27 @@ architectures, or system libraries produce identical binaries.
 - `examples/shared_object/` contains foreign integration examples such as `ffi_demo.sx`, which is linked with the explicit C implementation.
 - Every example source is parsed, type-checked, and sent through Tier 2 verification in CI. Semantic negative controls may correctly return BREACH (exit 4) or UNKNOWN (exit 5); these are reported statuses, not silently treated as PROVEN.
 - Interpreter smoke tests cover runnable acts. Type-only modules are consumed by importing examples. A foreign act without a registered interpreter host binding is expected to fail its runtime guard; the actual foreign implementation is exercised through the shared-object build and FFI acceptance tests.
+
+## Gate B2 — Bring Mutation Gate (implementation record)
+
+The B2 implementation adds a local module trust sidecar for every realm imported by a project build. The sidecar is generated only by the development build path using the real `src.mutate.mutate.mutation_report` engine. A strict build recomputes current mutation evidence before accepting the stored record. No hand-authored mutation-score fixture is accepted as build evidence.
+
+| Component | Implementation status | Evidence and boundary |
+|---|---|---|
+| Transitive `bring` graph | Implemented | Resolved through the module loader; root-to-dependency import chains are retained. |
+| Per-module trust sidecar | Implemented | Stored under `.shera/modules/` with a realm-derived opaque filename. |
+| Source binding | Implemented | SHA-256 of exact module source path and bytes; strict build rejects stale evidence. |
+| Canonical spec binding | Implemented | SHA-256 of `spec/SHERA-SPEC-v0.1.2.md`; missing/changed spec invalidates evidence. |
+| Semantic essence binding | Implemented | Aggregate of act essence hashes; source hash also binds declarations/imports. |
+| Mutation engine identity | Implemented | Explicit `MUTATION_ENGINE_VERSION`; strict build requires an exact version match. |
+| Mutation corpus binding | Implemented | Hash of generated mutant identities for each act and the aggregate module corpus. |
+| Mutation score provenance | Implemented | Computed by the actual mutation engine; unresolved mutants or no measurable surface are UNKNOWN. |
+| Module artifact identity | Implemented | SHA-256 binds the module source/spec/essence/engine/corpus/mutation evidence record. This is a module build-evidence artifact identity, not a native binary hash. |
+| Sidecar integrity | Implemented | SHA3-256 integrity digest detects edits that do not preserve the checksum. It is not a publisher authentication signature. |
+| Strict mutation threshold | Implemented | `strict.policy` requires every imported module in the transitive graph to meet `mutation_score >= 0.80`. |
+| Missing/stale/tampered evidence | Implemented | Missing/stale evidence is UNKNOWN; checksum/artifact mismatches fail. Diagnostics include the import chain. |
+| Development build label | Implemented | Development outputs are limited to `unverified` or `verified-partial`; never `verified`. |
+| Public package registry/signatures | Not implemented | B2 applies to local project modules; registry publisher identity remains future work. |
+| Runner acceptance | Pending | The gate is not accepted until the exact commit's GitHub Actions run is GREEN. |
+
+The top-level build artifact embeds validated imported-module ledger snapshots. Its existing artifact/ledger binding therefore includes those snapshots. Strict execution rechecks the top-level pair, policy, and source hashes. Sidecar SHA3 is an integrity checksum, not an authentication signature; do not describe it as protection against an attacker who can rewrite and recompute the sidecar.
