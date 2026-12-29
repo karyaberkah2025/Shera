@@ -1039,3 +1039,8 @@ Runner #362 tested commit `190947319e5299ef80826ccea96d8e94c8b22e23` and complet
 ### Runner #363 — RED, preserved
 
 Runner #363 tested commit `8a2db4e7e516aa9fb598acd67e7d7b2f7895e4cd`. The unified suite ran 357 tests and failed two strengthened F2-D negative controls: `Option<Text>` and `Result<Int,Text>` returned PROVEN for a constant-zero act even though the payload was never read. This is valid abstraction: a proof independent of an opaque payload may still be established without modeling that payload. The test's assumption that every use of an unsupported generic instantiation must force UNKNOWN was incorrect. The control is revised so each pact actually reads the unsupported Text payload (or List<Text> element), while the interpreter executes the same fixture; those payload-dependent proofs must return UNKNOWN. Runner #363 remains RED in the audit history.
+
+
+### Runner #364 — RED, preserved
+
+Runner #364 tested commit `09e0d4096db145ff87b3435038a819d6db3703f4`. The unified suite ran 357 tests and failed two assertions only because the negative-control test's accepted reason strings omitted the actual fail-closed diagnostic `DSA match requires a closed shape scrutinee`. Both unsupported payload-dependent acts returned UNKNOWN, as required; the test rejected the wording rather than the verdict. The assertion now recognizes the explicit closed-shape limitation alongside unsupported/outside-fragment diagnostics. Runner #364 remains RED in the audit history.

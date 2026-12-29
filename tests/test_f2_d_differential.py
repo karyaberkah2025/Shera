@@ -137,8 +137,10 @@ act list_text [items ~ List<Text>] give Bool
                 self.assertEqual(report.verdict, "UNKNOWN", report.explanation)
                 self.assertNotIn("act has no vow", report.explanation or "")
                 self.assertTrue(
-                    "unsupported" in (report.explanation or "").lower()
-                    or "outside" in (report.explanation or "").lower(),
+                    any(
+                        marker in (report.explanation or "").lower()
+                        for marker in ("unsupported", "outside", "closed shape")
+                    ),
                     report.explanation,
                 )
                 print({
