@@ -37,12 +37,12 @@ class SpecContractTests(unittest.TestCase):
                 self.assertIn("## 0. ATURAN BACA", spec)
             elif chapter == 30:
                 self.assertIn("## 30. AUTOMATIC BUG DETECTION", spec)
+            else:
+                self.assertIn(f"## {chapter}.", spec)
         honesty = (ROOT / "HONESTY.md").read_text(encoding="utf-8")
         self.assertIn("Mekanisme integritas ini mendeteksi inkonsistensi antara sumber daya dan artefak yang tercatat.", honesty)
         self.assertIn("tidak membuktikan identitas pembuat", honesty)
         self.assertIn("tanpa memperbarui ledger", honesty)
-            else:
-                self.assertIn(f"## {chapter}.", spec)
         self.assertIn("M6 — Repair Validation Rate", spec)
         self.assertIn("Tier 1 tidak boleh menampilkan", spec)
         self.assertIn("Tier 3 adalah tier verifikasi highest-effort", spec)
