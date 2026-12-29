@@ -865,6 +865,22 @@ def cmd_build_native(args):
                     "function": f"shera_{''.join(ch if ch.isalnum() or ch == '_' else '_' for ch in act.name)}",
                     "params": [{"name": param.name, "type": str(param.type)} for param in act.params],
                     "return_type": str(act.return_type),
+                    "shapes": {
+                        shape.name: [
+                            {
+                                "tag": index,
+                                "variant": variant,
+                                "fields": [
+                                    {"name": field.name, "type": str(field.type)}
+                                    for field in fields
+                                ],
+                            }
+                            for index, (variant, fields) in enumerate(shape.variants)
+                        ]
+                        for shape in program.shapes
+                        if any(str(param.type) == shape.name for param in act.params)
+                        or str(act.return_type) == shape.name
+                    },
                 },
             })
 
@@ -961,7 +977,7 @@ def _external_key_path(path, label):
     raise ValueError(f"{label} must be stored outside the repository: {candidate}")
 
 
-def _native_type_for_abi(type_name):
+def _native_type_for_abi(type_name, shape_defs=None):
     mapping = {
         "Bool": ctypes.c_bool,
         "Int8": ctypes.c_int8,
@@ -970,10 +986,115 @@ def _native_type_for_abi(type_name):
         "Int64": ctypes.c_int64,
         "Int": ctypes.c_int64,
     }
+    if type_name == "List<Int>":
+        class NativeListInt(ctypes.Structure):
+            _fields_ = [("data", ctypes.POINTER(ctypes.c_int64)), ("len", ctypes.c_size_t)]
+        return NativeListInt
+    if shape_defs and type_name in shape_defs:
+        variants = shape_defs[type_name]
+        union_fields = []
+        for variant in variants:
+            fields = variant.get("fields", [])
+            field_specs = [
+                (field["name"], _native_type_for_abi(field["type"], shape_defs))
+                for field in fields
+            ]
+            if not field_specs:
+                field_specs = [("_unused", ctypes.c_char)]
+            payload_type = type(
+                f"{type_name}_{variant['variant']}_Payload",
+                (ctypes.Structure,),
+                {"_fields_": field_specs},
+            )
+            union_fields.append((f"v{variant['tag']}", payload_type))
+        union_type = type(
+            f"{type_name}_PayloadUnion",
+            (ctypes.Union,),
+            {"_fields_": union_fields or [("_unused", ctypes.c_char)]},
+        )
+        return type(
+            f"Native_{type_name}",
+            (ctypes.Structure,),
+            {"_fields_": [("tag", ctypes.c_int), ("payload", union_type)]},
+        )
     try:
         return mapping[type_name]
     except KeyError as exc:
         raise ValueError(f"unsupported native ABI type: {type_name}") from exc
+
+
+def _native_abi_input(type_name, value, shape_defs, owned):
+    ctype = _native_type_for_abi(type_name, shape_defs)
+    if type_name == "List<Int>":
+        if not isinstance(value, list):
+            raise ValueError("native List<Int> argument must be a JSON array")
+        values = []
+        for item in value:
+            if isinstance(item, bool) or not isinstance(item, int):
+                raise ValueError("native List<Int> elements must be integers")
+            if item < -(1 << 63) or item > (1 << 63) - 1:
+                raise ValueError("native List<Int> element is outside signed Int64 ABI range")
+            values.append(item)
+        array_type = ctypes.c_int64 * len(values)
+        array = array_type(*values) if values else array_type()
+        owned.append(array)
+        pointer = ctypes.cast(array, ctypes.POINTER(ctypes.c_int64)) if values else ctypes.POINTER(ctypes.c_int64)()
+        return ctype(pointer, len(values))
+    if shape_defs and type_name in shape_defs:
+        if not isinstance(value, dict) or set(value) != {"tag", "values"}:
+            raise ValueError(f"native {type_name} argument must contain tag and values")
+        variant = next(
+            (item for item in shape_defs[type_name] if item["variant"] == value["tag"]),
+            None,
+        )
+        if variant is None or not isinstance(value["values"], list):
+            raise ValueError(f"native {type_name} argument has an unknown variant or malformed payload")
+        if len(value["values"]) != len(variant["fields"]):
+            raise ValueError(f"native {type_name}.{variant['variant']} payload arity mismatch")
+        instance = ctype()
+        instance.tag = variant["tag"]
+        if variant["fields"]:
+            payload = getattr(instance.payload, f"v{variant['tag']}")
+            for field, field_value in zip(variant["fields"], value["values"]):
+                field_type = field["type"]
+                if field_type == "Bool" and not isinstance(field_value, bool):
+                    raise ValueError(f"native shape field {field['name']} must be Bool")
+                if field_type != "Bool" and (isinstance(field_value, bool) or not isinstance(field_value, int)):
+                    raise ValueError(f"native shape field {field['name']} must be an integer")
+                setattr(payload, field["name"], field_value)
+            setattr(instance.payload, f"v{variant['tag']}", payload)
+        return instance
+    if type_name == "Bool":
+        if not isinstance(value, bool):
+            raise ValueError("native Bool argument must be boolean")
+        return value
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"native {type_name} argument must be an integer")
+    return value
+
+
+def _native_abi_output(type_name, value, shape_defs):
+    if type_name == "Bool":
+        return bool(value)
+    if type_name == "List<Int>":
+        raise ValueError("List-valued native returns are not admitted")
+    if shape_defs and type_name in shape_defs:
+        variant = next(
+            (item for item in shape_defs[type_name] if item["tag"] == int(value.tag)),
+            None,
+        )
+        if variant is None:
+            raise ValueError(f"native result contains an invalid {type_name} tag")
+        values = []
+        if variant["fields"]:
+            payload = getattr(value.payload, f"v{variant['tag']}")
+            values = [getattr(payload, field["name"]) for field in variant["fields"]]
+            values = [
+                bool(item) if field["type"] == "Bool" else int(item)
+                for item, field in zip(values, variant["fields"])
+            ]
+        return {"tag": variant["variant"], "values": values}
+    return int(value)
 
 
 def _sha256_open_fd(fd):
@@ -1040,19 +1161,14 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
         if len(parameters) != len(argv):
             raise ValueError(f"{entry['act']} expects {len(parameters)} arguments, received {len(argv)}")
 
+        shape_defs = abi.get("shapes") or {}
         argtypes = []
         converted = []
+        owned_arguments = []
         for parameter, value in zip(parameters, argv):
             type_name = parameter.get("type")
-            c_type = _native_type_for_abi(type_name)
-            if type_name == "Bool":
-                if not isinstance(value, bool):
-                    raise ValueError(f"argument {parameter.get('name')} must be Bool")
-                converted.append(value)
-            else:
-                if isinstance(value, bool) or not isinstance(value, int):
-                    raise ValueError(f"argument {parameter.get('name')} must be an integer")
-                converted.append(value)
+            c_type = _native_type_for_abi(type_name, shape_defs)
+            converted.append(_native_abi_input(type_name, value, shape_defs, owned_arguments))
             argtypes.append(c_type)
 
         if after_verify is not None:
@@ -1068,10 +1184,7 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
         function.argtypes = argtypes
         function.restype = _native_type_for_abi(abi.get("return_type"))
         result = function(*converted)
-        if abi.get("return_type") == "Bool":
-            result = bool(result)
-        else:
-            result = int(result)
+        result = _native_abi_output(abi.get("return_type"), result, shape_defs)
         return {
             "result": result,
             "act": entry["act"],
