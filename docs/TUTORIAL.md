@@ -67,10 +67,9 @@ For the bounded automatic policy, use:
 
 ```sh
 shera verify --tier=auto examples/max.sx
-shera build --tier=auto
 ```
 
-Auto-Tier starts at Tier 2 and escalates only solver-resolvable `UNKNOWN` obligations to Tier 3. It does not turn unsupported semantics into proofs.
+Auto-Tier starts at Tier 2 and escalates only solver-resolvable `UNKNOWN` obligations to Tier 3. It does not turn unsupported semantics into proofs. `shera build --tier=auto` applies to the whole project (all discovered `.sx` sources), not to one file; run it from your own project directory after removing or isolating deliberate negative fixtures such as `inc_overflow.sx`.
 
 ## 5. Anatomy of a BREACH
 
