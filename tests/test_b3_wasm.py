@@ -285,10 +285,11 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                     strict=False, tier=2, policy_file="strict.policy", target="wasm32",
                     exe=False, cc="clang-18", signing_key=None, output=".shera/wasm",
                     opt_level="2", args=None)
-                with patch("src.cli.main.load_project", return_value=[(Path("weak.sx"), fake_program)]), \\
-                     patch("src.cli.main.load_cli_policy", return_value={"require_bring_mutation_gate": True, "mutation_threshold": 0.8}), \\
-                     patch("src.cli.main._resolve_bring_module_ledgers", return_value=({}, [{"module": "weak", "reason": "weak mutation evidence"}])) as gate:
-                    self.assertEqual(cmd_build_native(args), EXIT["audit"])
+                with patch("src.cli.main.load_project", return_value=[(Path("weak.sx"), fake_program)]):
+                    with patch("src.cli.main.load_cli_policy", return_value={"require_bring_mutation_gate": True, "mutation_threshold": 0.8}):
+                        with patch("src.cli.main._resolve_bring_module_ledgers", return_value=({}, [{"module": "weak", "reason": "weak mutation evidence"}])) as gate:
+                            self.assertEqual(cmd_build_native(args), EXIT["audit"])
+                            gate.assert_called_once()
                     gate.assert_called_once()
                 self.assertFalse(Path(".shera/wasm").exists())
                 self.assertFalse(Path(".shera/wasm.tmp").exists())
@@ -310,8 +311,8 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                 exe=False, cc="clang-18", signing_key=None, output=str(root / "wasm"),
                 opt_level="2", args=None)
             breach = SimpleNamespace(to_dict=lambda: {"verdict": "BREACH", "explanation": "fixture breach"})
-            with patch("src.cli.main.load_project", return_value=[(source, program)]), \\
-                 patch("src.dsa.native_proof.verify_native_semantics", return_value=(breach, None)):
+            with patch("src.cli.main.load_project", return_value=[(source, program)]):
+                with patch("src.dsa.native_proof.verify_native_semantics", return_value=(breach, None)):
                 previous = Path.cwd()
                 try:
                     import os
