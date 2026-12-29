@@ -6,7 +6,7 @@ from typing import Any
 from src.ast.nodes import ActDecl, Expr, Program, Stmt
 from src.lower.lower import (
     LOWERING_SEMANTICS, NativeLoweringError, RangeProof, _INT_TYPES,
-    _emit_expr, _infer_expr_type, _safe_c_identifier, c_type,
+    _emit_expr, _infer_expr_type, _safe_c_identifier, _intn_helpers, c_type,
     require_int_range_proof,
 )
 
@@ -455,6 +455,8 @@ static int64_t shera_list_at(shera_list_int xs, int64_t i) {
 }
 """
     shape_defs = _shape_declarations(program, shapes, used_shapes)
+    int_helpers = _intn_helpers(widths)
+    mathematical_int_helpers = '''\nstatic int64_t shera_int_div(int64_t a, int64_t b) {\n    if (b == 0 || (a == INT64_MIN && b == -1)) shera_native_panic();\n    return a / b;\n}\nstatic int64_t shera_int_mod(int64_t a, int64_t b) {\n    if (b == 0 || (a == INT64_MIN && b == -1)) shera_native_panic();\n    return a % b;\n}\n'''
     checks = [
         f'_Static_assert(sizeof(int{width}_t) * CHAR_BIT == {width}, "Int{width} width");'
         for width in sorted(widths)
@@ -468,5 +470,5 @@ static int64_t shera_list_at(shera_list_int xs, int64_t i) {
     return (
         f"/* lowering_semantics={LOWERING_SEMANTICS}; source_files_hash={source_files_hash} */\n"
         + includes + shape_defs + "\n" + "\n".join(checks) + "\n"
-        + function
+        + mathematical_int_helpers + int_helpers + function
     )
