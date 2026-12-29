@@ -304,6 +304,24 @@ Validasi tipe v0.1.1: setiap nama tipe wajib merujuk pada tipe primitive, built-
 
 Batas implementasi aman v0.1.1: `bond` hanya boleh muncul sebagai binding bertipe bond secara langsung pada parameter, return, atau local `hold`. Menyembunyikan bond di dalam field `form`, payload `shape`, `bond` lain, atau generic/container seperti `List<Handle>` / `Option<Handle>` belum didukung dan wajib ditolak checker. Ini mencegah resource linear lolos dari analisis ownership yang saat ini melacak binding bond langsung; dukungan aggregate ownership memerlukan revisi semantik dan acceptance test khusus.
 
+
+
+### 8.3.1 Capability bonds — host authority and read-use
+
+A capability bond is a bond type explicitly registered in the active host policy manifest. Its registration binds the bond type to one effect, an allow-list of operations, and a filesystem or resource scope. An unregistered bond remains an ordinary linear bond under §8.3; naming a type as a capability in source code has no authority.
+
+**Host-mint rule.** A registered capability value is minted only by the host bootstrap. The host injects it into the declared capability parameter of the entry act (main) before user code executes. Source code MUST NOT construct a registered capability bond with a literal, nor may it obtain one from an ordinary act return, a foreign return, a field, or a user-controlled argument. The checker rejects every source-level literal construction of a registered capability bond with E-CAP-002. Capability parameters are valid only at the host entry boundary or as parameters of downstream acts reached through explicit calls.
+
+**Read-use rule.** Passing a registered capability bond directly to a parameter of the same registered capability type is a non-moving read-use operation. The owner may pass the same binding to multiple authorized calls, including repeated calls in one act. This exception does not permit aliasing: binding the capability to another local, assigning it, storing it in a field/container, returning it, or passing it to a parameter that is not registered for the same capability type is rejected. The capability binding remains owned by its entry/host scope. Every bond type not registered in the policy manifest retains the strict consume-once transfer rules in §8.3, unchanged.
+
+**Effect and operation binding.** The host policy manifest maps each registered capability bond to exactly one touch effect, an explicit operation allow-list, and a scope descriptor. An act that declares a registered capability effect and performs an operation covered by that effect MUST receive the corresponding capability bond as a direct parameter; otherwise the checker emits E-CAP-001. A capability does not authorize operations outside its allow-list or resources outside its scope.
+
+**Runtime enforcement.** The host broker validates each operation against the capability's registered effect, operation, and canonicalized scope. Filesystem scope checks resolve the requested target and reject path traversal and symlink escapes outside the authorized root. Runtime scope violations raise a runtime guard and use exit code 6. Capability objects are opaque host values; their representation is not forgeable through Shera literals or JSON arguments.
+
+**Foreign declarations.** Foreign acts continue to use the exact foreign "host_binding" declaration form accepted by the compiler and carry their declared touch effects and boundary pacts. A foreign act that consumes a capability must declare a parameter of the registered capability bond type. No alternate foreign syntax is introduced.
+
+The capability manifest is policy data, not a language grammar extension. No EBNF production or token changes are authorized by this section.
+
 ### 8.4 `seal`
 ```shera
 seal MAX_INT32 ~ Int = 2147483647

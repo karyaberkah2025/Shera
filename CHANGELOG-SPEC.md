@@ -1,3 +1,11 @@
+## 2026-12-29 — B1 capability-bond semantics (specification)
+
+- Define capability bonds as policy-registered bond types bound to an effect, an allow-listed operation set, and a host-owned filesystem root scope.
+- Add the MINT RULE: capability values are host-minted and injected only into the entry act; source-level construction is rejected.
+- Add the READ-USE RULE: repeated forwarding of the same capability parameter is non-moving, while local aliasing, assignment, aggregate storage, and return remain forbidden. Non-capability bonds retain strict linear semantics.
+- Specify fail-closed policy validation, E-CAP-001 for missing required IO capability, E-CAP-002 for source forgery, canonical path/symlink containment, and runtime guard exit category 6.
+- No EBNF or foreign-act syntax changes. This is a specification revision; implementation and CLI acceptance remain pending.
+
 ## 2026-12-29 — v0.2 Phase 1 bounded DX stabilization
 
 - Resmikan strict-policy Rejection Ledger dengan status `POLICY_REJECTED`, failure reasons, candidate artifact digest, non-executable flags, dan SHA3-256 integrity checksum. Rejected build tidak menghasilkan artifact atau manifest baru.
@@ -217,3 +225,10 @@ Historical audit notes above remain as dated records and are superseded where th
 - Tightened automatic-tier development build labelling: even when all obligations are PROVEN, a development-profile build is `verified-partial`; the `verified` label is reserved for the strict profile. This prevents the build label from overstating the profile's guarantees.
 - Recorded remaining native debts: strict builds currently re-run mutation evidence for every dependency without a cache, and per-act mutation-threshold enforcement for native root acts is not yet at parity with `evaluate_policy`. The latter must be addressed before a public package registry.
 
+
+## 2026-12-29 — B1 capability authority and read-use contract
+
+- Specified policy-registered capability bonds as host-minted values injected only at the entry-act boundary; missing required authority is E-CAP-001 and source-level construction is rejected with E-CAP-002.
+- Defined read-use as non-moving direct argument passing for the same registered capability type, while aliasing, assignment, storage, and return remain forbidden.
+- Bound capability types to one effect, operation allow-list, and scope in host policy; unregistered bonds retain the v0.1.2 strict linear semantics.
+- Specified host-broker path canonicalization and runtime scope-violation exit code 6. No EBNF changes.

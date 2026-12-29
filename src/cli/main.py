@@ -23,6 +23,21 @@ COMPILER_VERSION="0.1.0"
 
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9}
 
+def load_cli_policy(path: str | Path) -> dict:
+    """Load a project policy, falling back to the repository policy for isolated CLI callers.
+
+    Embedded callers may execute Shera from a temporary working directory. A missing
+    implicit default must not turn unrelated compile/run operations into audit failures.
+    An explicitly present project policy always takes precedence.
+    """
+    candidate = Path(path)
+    if not candidate.exists() and not candidate.is_absolute():
+        repository_default = Path(__file__).resolve().parents[2] / candidate
+        if repository_default.exists():
+            candidate = repository_default
+    return load_policy(candidate)
+
+
 def read_program(path):
     source_path=Path(path)
     if source_path.suffix != ".sx":
@@ -49,8 +64,8 @@ def load_project(paths=None):
         except (ParseError,LexError) as e: raise ValueError(f"{path}: {e}")
     return programs
 
-def check_or_exit(program):
-    r=check(program)
+def check_or_exit(program, policy=None):
+    r=check(program, policy=policy)
     for w in r.warnings: print(f"warning: {w}",file=sys.stderr)
     if r.errors:
         for e in r.errors: print(f"type error: {e}",file=sys.stderr)
@@ -59,11 +74,11 @@ def check_or_exit(program):
 
 AUTO_TIER_POLICY="auto-v1"
 
-def verify_with_cache(program,tier=2,cache=None,tier_policy="manual-v1"):
+def verify_with_cache(program,tier=2,cache=None,tier_policy="manual-v1",checker_policy=None):
     cache=cache if cache is not None else ProofCache()
     reports=[]; hits=0
     if tier>=2:
-        validation=check(program)
+        validation=check(program, policy=checker_policy)
         if validation.errors:
             return ([{"verdict":"UNKNOWN","act":a.name,"realm":program.realm,"tier":tier,
                       "tier_used":tier,"tier_policy":tier_policy,"tiers_attempted":[tier],
@@ -158,10 +173,10 @@ def _verify_auto_obligation(program,act,vow,index,tier,cache):
     return report,cache_hit
 
 
-def verify_with_auto_tier(program,cache=None):
+def verify_with_auto_tier(program,cache=None,checker_policy=None):
     """Verify each vow at Tier 2; escalate only solver-resolvable UNKNOWN to Tier 3."""
     cache=cache if cache is not None else ProofCache()
-    validation=check(program)
+    validation=check(program, policy=checker_policy)
     if validation.errors:
         reports=[]
         for act in program.acts:
@@ -257,7 +272,11 @@ def cmd_check(args):
         linked=load_linked_project(args.file)
     except ModuleResolutionError as e:
         print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
-    r=check_or_exit(linked.program)
+    try:
+        policy=load_cli_policy(args.policy_file)
+    except (OSError,ValueError,json.JSONDecodeError) as e:
+        print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
+    r=check_or_exit(linked.program, policy=policy)
     print(json.dumps({"status":"OK","realm":linked.entry.realm,"linked_realms":list(linked.order),"errors":r.errors,"warnings":r.warnings},indent=2))
     return 0
 
@@ -454,8 +473,12 @@ def cmd_verify(args):
     except ModuleResolutionError as e:
         print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
     p=linked.program
-    check_or_exit(p)
-    reports,_=verify_with_auto_tier(p) if args.tier=="auto" else verify_with_cache(p,args.tier)
+    try:
+        policy=load_cli_policy(args.policy_file)
+    except (OSError,ValueError,TrustArtifactError) as e:
+        print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
+    check_or_exit(p, policy=policy)
+    reports,_=verify_with_auto_tier(p,checker_policy=policy) if args.tier=="auto" else verify_with_cache(p,args.tier,checker_policy=policy)
     if args.format=="text":
         for report in reports: print(verification_summary(report))
     else:
@@ -469,11 +492,18 @@ def cmd_build(args):
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
     if not loaded: print("no .sx source files found",file=sys.stderr); return EXIT["syntax"]
     auto_mode=args.tier=="auto"
+    if hasattr(args, "policy_file"):
+        try:
+            capability_policy=load_cli_policy(args.policy_file)
+        except (OSError,ValueError,TrustArtifactError) as exc:
+            print(f"policy error: {exc}",file=sys.stderr); return EXIT["audit"]
+    else:
+        capability_policy={}
     strict_policy = None
     module_ledgers = {}
     if args.policy == "strict":
         try:
-            strict_policy = load_policy(args.policy_file)
+            strict_policy = load_cli_policy(args.policy_file)
             module_ledgers, bring_failures = _resolve_bring_module_ledgers(
                 loaded, strict=True, tier=args.tier,
                 threshold=float(strict_policy["mutation_threshold"]),
@@ -505,10 +535,21 @@ def cmd_build(args):
                 print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
             p=linked.program
             linked_realms=list(linked.order)
-        r=check(p)
+        r=check(p, policy=capability_policy)
         if r.errors:
             print(json.dumps({"file":str(path),"realm":p.realm,"errors":r.errors},indent=2),file=sys.stderr); return EXIT["type"]
-        reports,_=verify_with_auto_tier(p) if auto_mode else verify_with_cache(p,args.tier)
+        if auto_mode:
+            reports,_=(
+                verify_with_auto_tier(p,checker_policy=capability_policy)
+                if capability_policy.get("capabilities")
+                else verify_with_auto_tier(p)
+            )
+        else:
+            reports,_=(
+                verify_with_cache(p,args.tier,checker_policy=capability_policy)
+                if capability_policy.get("capabilities")
+                else verify_with_cache(p,args.tier)
+            )
         for a,report in zip(p.acts,reports):
             used_tier=report.get("tier_used",report.get("tier",args.tier if not auto_mode else 2))
             tiers[a.name]=used_tier; reportmap[(p.realm,a.name)]=report
@@ -658,7 +699,7 @@ def cmd_build(args):
     ledger_payload=Ledger(spec_version="0.1.2").write(entries,audit_chain=audit_chain)
     try:
         if args.policy=="strict":
-            policy=strict_policy or load_policy(args.policy_file)
+            policy=strict_policy or load_cli_policy(args.policy_file)
             policy_failures=evaluate_policy(artifact,ledger_payload,policy)
             if policy_failures:
                 _persist_rejection_ledger(ledger_payload,policy,policy_failures)
@@ -935,7 +976,7 @@ def cmd_build_native(args):
     native_policy = None
     if any(program.brings for _, program in loaded):
         try:
-            native_policy = load_policy(getattr(args, "policy_file", "strict.policy"))
+            native_policy = load_cli_policy(getattr(args, "policy_file", "strict.policy"))
             if strict_policy and not native_policy.get("require_bring_mutation_gate", False):
                 raise TrustArtifactError(
                     "strict native policy must enable require_bring_mutation_gate"
@@ -1055,6 +1096,15 @@ def cmd_build_native(args):
         print(json.dumps(ledger, indent=2, ensure_ascii=False), file=sys.stderr)
         return exit_code
 
+    if hasattr(args, "policy_file"):
+        try:
+            capability_policy=load_cli_policy(args.policy_file)
+        except (OSError,ValueError,TrustArtifactError) as exc:
+            print(f"policy error: {exc}",file=sys.stderr); return EXIT["audit"]
+    else:
+        # Direct internal callers used by backend unit tests have no CLI policy context.
+        capability_policy={}
+
     for path, source_program in sorted(loaded, key=lambda item: item[0].as_posix()):
         program = source_program
         if program.brings:
@@ -1062,7 +1112,7 @@ def cmd_build_native(args):
                 program = load_linked_project(path).program
             except ModuleResolutionError as exc:
                 return reject("REJECTED", str(path), str(exc), EXIT["module"])
-        checked = check(program)
+        checked = check(program, policy=capability_policy)
         if checked.errors:
             invalid_foreign = next((act for act in program.acts if act.foreign), None)
             failed_act = invalid_foreign.name if invalid_foreign is not None else str(path)
@@ -1634,10 +1684,14 @@ def cmd_run(args):
         print(f"trust/module error: {e}",file=sys.stderr)
         return EXIT["audit"] if isinstance(e,TrustArtifactError) else EXIT["module"]
     p=linked.program
-    check_or_exit(p)
+    try:
+        policy=load_cli_policy(args.policy_file)
+    except (OSError,ValueError,json.JSONDecodeError) as e:
+        print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
+    check_or_exit(p, policy=policy)
     try:
         argv=json.loads(args.args) if args.args else []
-        reports,_=verify_with_cache(p,args.tier)
+        reports,_=verify_with_cache(p,args.tier,checker_policy=policy)
         if any(item["verdict"]=="BREACH" for item in reports):
             print(json.dumps({"status":"BREACH","tier":args.tier,"reports":reports,
                               "summary":"; ".join(verification_summary(x) for x in reports if x.get("verdict")=="BREACH")},ensure_ascii=False),file=sys.stderr)
@@ -1658,6 +1712,8 @@ def cmd_mutate(args):
     paths=[args.file] if args.file else project_files()
     try: loaded=load_project(paths)
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
+    try: policy=load_cli_policy(args.policy_file)
+    except (OSError,ValueError,TrustArtifactError) as e: print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     reports=[]; total_killed=0; total_gap=0
     for path,entry_program in loaded:
         p=entry_program
@@ -1666,7 +1722,7 @@ def cmd_mutate(args):
                 p=load_linked_project(path).program
             except ModuleResolutionError as e:
                 print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
-        check_or_exit(p)
+        check_or_exit(p, policy=policy)
         for act in p.acts:
             r=mutation_report(p,act,args.tier); r["file"]=str(path); reports.append(r); total_killed+=r["killed"]; total_gap+=r["survived_spec_gap"]
     score=total_killed/(total_killed+total_gap) if total_killed+total_gap else None
@@ -1680,7 +1736,7 @@ def cmd_audit(args):
             artifact=json.loads(Path(".shera/build/artifact.json").read_text(encoding="utf-8"))
             ledger=json.loads(Path(".shera/ledger.json").read_text(encoding="utf-8"))
             failures=verify_pair(artifact,ledger)
-            policy=load_policy("strict.policy")
+            policy=load_cli_policy("strict.policy")
             failures.extend(evaluate_policy(artifact,ledger,policy))
             if failures:
                 result={"verdict":"FAIL","policy":"strict","failures":failures,
@@ -1696,8 +1752,11 @@ def cmd_audit(args):
     return 0 if result["verdict"]=="PASS" else EXIT["audit"]
 
 def cmd_sgr(args):
-    p=read_program(args.file); check_or_exit(p)
-    reports,_=verify_with_cache(p,args.tier)
+    p=read_program(args.file)
+    try: policy=load_cli_policy(args.policy_file)
+    except (OSError,ValueError,TrustArtifactError) as e: print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
+    check_or_exit(p, policy=policy)
+    reports,_=verify_with_cache(p,args.tier,checker_policy=policy)
     payload=[]
     for a,report in zip(p.acts,reports):
         trust={"assumed":[s.expr.value for s in a.body if s.kind=="assumed"],"foreign":[a.foreign] if a.foreign else []}
@@ -1726,15 +1785,15 @@ def make_parser():
     p=argparse.ArgumentParser(prog="shera",description="Shera v0.1 semantic-contract language tools")
     subs=p.add_subparsers(dest="command",required=True)
     s=subs.add_parser("parse"); s.add_argument("file"); s.set_defaults(func=cmd_parse)
-    s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
-    s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
+    s=subs.add_parser("check"); s.add_argument("file"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_check)
+    s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
     s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
     s=subs.add_parser("exec-native"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_native)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
-    s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
+    s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development","strict"),default="production"); s.set_defaults(func=cmd_audit)
-    s=subs.add_parser("sgr"); s.add_argument("file"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--output",action="store_true"); s.set_defaults(func=cmd_sgr)
+    s=subs.add_parser("sgr"); s.add_argument("file"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--output",action="store_true"); s.set_defaults(func=cmd_sgr)
     s=subs.add_parser("bench"); s.set_defaults(func=cmd_bench)
     return p
 

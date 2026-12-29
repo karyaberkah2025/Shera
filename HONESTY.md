@@ -26,6 +26,17 @@ This section is the current quick-reference boundary. The detailed historical Ru
 | ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification loop is incomplete |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
 
+## B1 capability checker — specification accepted; implementation not closed (29 December 2026)
+
+The B1 specification revision defines host-minted capability bonds, non-moving read-use, policy registration, E-CAP-001/E-CAP-002, and path-scope enforcement without changing EBNF. This section records the actual implementation boundary; the specification is not evidence that these runtime capabilities exist.
+
+The repository now has a policy-aware static checker on the CLI compiler and analysis entry paths: check, verify, build, build-native, run, mutate, and sgr all load the active policy and pass it to the checker. It rejects registered capability literals (E-CAP-002), requires matching capability parameters for registered touch effects (E-CAP-001), permits direct repeated forwarding, and rejects local aliasing/return. This is still only static enforcement; it is not evidence of runtime capability minting or I/O isolation.
+
+The runtime boundary remains unimplemented. `stdlib/io.sx` explicitly states that the v0.1 interpreter does not provide host I/O execution. `src/runtime/capabilities.py` currently provides only a registry for explicitly registered foreign host functions; it has no filesystem-root capability object, path canonicalization/symlink containment broker, or host bootstrap injection of a capability bond. The CLI interpreter entry path does not create or inject such a bond. The existing foreign declaration syntax remains the exact form shown in `examples/shared_object/ffi_demo.sx` (`foreign "ffi_external_hash"`); no alternate foreign syntax is introduced.
+
+Consequently, real CLI acceptance for repeated file reads, path escape rejection with exit 6, and host-only main injection is **NOT IMPLEMENTED / NOT RUN**. No `std.io.read` implementation or real CLI read operation is present, so claiming these behaviors would require a stub or fake test path; that is explicitly excluded. B1 is **OPEN**. No Runner result is presented as B1 acceptance evidence, and B1 must not be marked CLOSED until all seven owner acceptance cases pass together on one exact Runner commit. B3 remains blocked. No EBNF changes were made.
+
+
 ### Example/backend compatibility
 
 The source examples demonstrate different capabilities and are not all valid inputs to every backend. `examples/native_exe/verified_algorithm.sx` is the scalar executable example. `examples/interpreter/state_machine.sx` uses a shape-typed parameter and match construct, which are outside the standalone executable ABI. `examples/shared_object/ffi_demo.sx` is a foreign act and is intentionally built through the shared-object FFI path; the `--exe` backend explicitly rejects foreign acts. Therefore, no claim is made that every current example can be built with `--exe`. CI must test each example against the backend it is designed for and must retain negative tests for unsupported backend combinations.
@@ -1162,4 +1173,5 @@ The top-level build artifact embeds validated imported-module ledger snapshots. 
 - Strict native builds re-run mutation analysis for every imported dependency on each build; there is no mutation-evidence cache yet. This is a performance debt, not a trust bypass.
 - Per-act mutation-threshold enforcement for native root acts is not yet at parity with `evaluate_policy` in `shera build`. Native strict still checks DSA semantic proof for root acts, but does not yet apply the strict policy's per-act mutation threshold to those root acts. This separate gate must be completed before a public package registry is introduced.
 - These limitations are not hidden by the imported-module gate; the native binary label remains `verified-partial`.
+
 
