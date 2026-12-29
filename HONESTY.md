@@ -1044,3 +1044,15 @@ Runner #363 tested commit `8a2db4e7e516aa9fb598acd67e7d7b2f7895e4cd`. The unifie
 ### Runner #364 — RED, preserved
 
 Runner #364 tested commit `09e0d4096db145ff87b3435038a819d6db3703f4`. The unified suite ran 357 tests and failed two assertions only because the negative-control test's accepted reason strings omitted the actual fail-closed diagnostic `DSA match requires a closed shape scrutinee`. Both unsupported payload-dependent acts returned UNKNOWN, as required; the test rejected the wording rather than the verdict. The assertion now recognizes the explicit closed-shape limitation alongside unsupported/outside-fragment diagnostics. Runner #364 remains RED in the audit history.
+
+
+### Runner #365 — GREEN; F2 closed
+
+Runner #365 tested commit `f7c931ce0f2c2f0e8cbfdac95521fac4b3fc140b` and completed SUCCESS: https://github.com/karyaberkah2025/Shera/actions/runs/52485132209. The unified acceptance pack ran 357 tests and reported OK; the workflow's `ACCEPTANCE: PASS` and `CORE ENGINEERING GATES: PASS` checks succeeded. Dedicated F2-A, F2-B, F2-C Runtime, F2-C DSA, and F2-D acceptance steps all completed successfully. The F2-D suite ran 5 tests and recorded paired interpreter/DSA outcomes:
+- `map_some`: PROVEN; interpreter returns `OptionSome[42]`.
+- `map_none`: PROVEN; interpreter preserves `OptionNone`.
+- `List<Int>` first-index access: PROVEN; interpreter returns 13.
+- `Result<Int,Int>` exhaustive match: PROVEN; both variants execute and return 0.
+- Payload-dependent `Option<Text>`, `Result<Int,Text>`, and `List<Text>` cases: UNKNOWN with explicit unsupported/closed-shape diagnostics; their interpreter fixtures execute and return false.
+
+This closes F2-A, F2-B, F2-C, and F2-D within the exact documented bounds. It does not imply full generic functions, arbitrary collection proofs, native compilation, concurrency, or OS/game readiness. F3 remains a separate phase and is not opened by this result.

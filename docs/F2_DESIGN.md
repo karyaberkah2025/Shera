@@ -1,6 +1,6 @@
 # F2 — Verified Data and Error Handling: Technical Design
 
-Status: F2-A GREEN; F2-B GREEN; F2-C GREEN; F2-D differential acceptance in progress.
+Status: F2-A GREEN; F2-B GREEN; F2-C GREEN; F2-D GREEN. F2 is closed on Runner #365.
 Target branch: `main`.
 Constraints: no EBNF changes; Packages A–D remain closed; no native backend in F2.
 F2 closes only when every gate has its own passing CI acceptance and its limitations are recorded in `HONESTY.md`.
@@ -89,6 +89,8 @@ Acceptance:
 
 The current language does not declare generic functions or generic user-defined types. Thus this gate is limited to a documented whitelist of built-in instantiations (initially `List<Int>`, `Option<Int>`, and concrete `Result` payload combinations selected by F2-C). It is not full generic-function monomorphization.
 
+F2-D evidence: Runner #365 (GitHub Actions run 52485132209) completed SUCCESS on commit `f7c931ce0f2c2f0e8cbfdac95521fac4b3fc140b`. The dedicated F2-D differential acceptance ran 5 tests successfully. The unified acceptance pack ran 357 tests and reported OK; the full workflow completed successfully.
+
 Acceptance:
 1. Each whitelisted built-in instantiation passes parser, checker, runtime, and applicable DSA tests.
 2. A pact that actually reads an unsupported payload (e.g. `Option<Text>`, `Result<Int,Text>`, or `List<Text>`) fails closed as UNKNOWN. A proof independent of an opaque payload may still be PROVEN; that is not a claim that the payload itself is modeled.
@@ -100,5 +102,5 @@ Acceptance:
 
 - F2-A, F2-B, F2-C, and F2-D each require a separate CI-visible acceptance result.
 - A gate is GREEN only when its positive tests, negative controls, and relevant regression suite pass on the exact main commit.
-- F2 remains open until all four gates are GREEN and `HONESTY.md` documents the implemented proof/runtime boundary.
-- F3 remains closed until F2 is GREEN.
+- F2 closes only after all four gates are GREEN on CI and `HONESTY.md` documents the implemented proof/runtime boundary. F2-A through F2-D are now GREEN on Runner #365.
+- F3 remains closed until a separate engineering design and explicit next-phase direction; F2 completion does not automatically authorize F3.
