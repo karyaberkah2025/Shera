@@ -614,6 +614,78 @@ def _foreign_boundary_record(act):
     }
 
 
+
+def _native_exe_wrapper(act):
+    """Emit a scalar argv/main wrapper; native pact failures map to interpreter runtime exit 6."""
+    scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
+    for param in act.params:
+        if str(param.type) not in scalar_types:
+            raise NativeLoweringError(
+                f"--exe accepts scalar argv parameters only; {param.name} has type {param.type}"
+            )
+    return_type = str(act.return_type)
+    if return_type not in scalar_types:
+        raise NativeLoweringError(
+            f"--exe accepts scalar return types only; {act.name} returns {return_type}"
+        )
+
+    declarations = []
+    parse_args = []
+    call_args = []
+    for index, param in enumerate(act.params, start=1):
+        name = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in param.name)
+        typ = str(param.type)
+        ctype = {"Bool": "bool", "Int": "int64_t", "Int8": "int8_t",
+                 "Int16": "int16_t", "Int32": "int32_t", "Int64": "int64_t"}[typ]
+        declarations.append(f"    {ctype} {name};")
+        if typ == "Bool":
+            parse_args.append(
+                f'    if (strcmp(argv[{index}], "true") == 0) {name} = true; '
+                f'else if (strcmp(argv[{index}], "false") == 0) {name} = false; '
+                f'else {{ fprintf(stderr, "invalid Bool argument: {param.name}\\n"); return 64; }}'
+            )
+        else:
+            bounds = {
+                "Int": ("INT64_MIN", "INT64_MAX"),
+                "Int8": ("INT8_MIN", "INT8_MAX"),
+                "Int16": ("INT16_MIN", "INT16_MAX"),
+                "Int32": ("INT32_MIN", "INT32_MAX"),
+                "Int64": ("INT64_MIN", "INT64_MAX"),
+            }[typ]
+            raw = f"_shera_arg_{index}"
+            end = f"_shera_end_{index}"
+            parse_args.append(
+                f"    errno = 0; char *{end} = NULL; long long {raw} = strtoll(argv[{index}], &{end}, 10);\\n"
+                f'    if (errno != 0 || {end} == argv[{index}] || *{end} != \\'\\\\0\\' || '
+                f"{raw} < (long long){bounds[0]} || {raw} > (long long){bounds[1]}) "
+                f'{{ fprintf(stderr, "invalid {typ} argument: {param.name}\\n"); return 64; }}\\n'
+                f"    {name} = ({ctype}){raw};"
+            )
+        call_args.append(name)
+
+    function = "shera_" + "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in act.name)
+    result_type = {"Bool": "bool", "Int": "int64_t", "Int8": "int8_t",
+                   "Int16": "int16_t", "Int32": "int32_t", "Int64": "int64_t"}[return_type]
+    call = f"{function}({', '.join(call_args)})"
+    output = (
+        '    printf("{\\\"result\\\":%s}\\\\n", shera_result ? "true" : "false");'
+        if return_type == "Bool"
+        else '    printf("{\\\"result\\\":%lld}\\\\n", (long long)shera_result);'
+    )
+    return (
+        "\\n#include <stdio.h>\\n#include <string.h>\\n#include <errno.h>\\n#include <setjmp.h>\\n"
+        "int main(int argc, char **argv) {\\n"
+        f"    if (argc != {len(act.params) + 1}) {{ fprintf(stderr, \\"expected {len(act.params)} scalar argument(s)\\\\n\\"); return 64; }}\\n"
+        + "\\n".join(declarations + parse_args)
+        + "\\n    if (setjmp(shera_native_guard_env) != 0) { shera_native_guard_env_active = 0; "
+          'fprintf(stderr, "runtime guard failure\\\\n"); return 6; }\\n'
+        + "    shera_native_guard_env_active = 1;\\n"
+        + f"    {result_type} shera_result = {call};\\n"
+        + "    shera_native_guard_env_active = 0;\\n"
+        + output + "\\n    return 0;\\n}\\n"
+    )
+
+
 def cmd_build_native(args):
     from src.dsa.range_proof import verify_int_range
     from src.dsa.native_proof import verify_native_semantics
@@ -675,7 +747,9 @@ def cmd_build_native(args):
     version_run = subprocess.run([compiler, "--version"], capture_output=True, text=True)
     toolchain = (version_run.stdout or version_run.stderr).splitlines()[0] if version_run.returncode == 0 else args.cc
     opt_level = getattr(args, "opt_level", "2")
-    flags = ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none"]
+    exe_mode = bool(getattr(args, "exe", False))
+    flags = (["-std=c11", f"-O{opt_level}", "-Wl,--build-id=none"] if exe_mode else
+             ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none"])
     source_date_epoch = os.environ.get("SOURCE_DATE_EPOCH", "0")
     if not source_date_epoch.isdigit():
         print("SOURCE_DATE_EPOCH must be a non-negative integer", file=sys.stderr)
@@ -804,7 +878,13 @@ def cmd_build_native(args):
                 if range_report.verdict != "PROVEN" or range_proof is None:
                     return reject("UNKNOWN", act.name, range_report.explanation or "Int requires an actual DSA range proof", EXIT["unknown"])
 
-            elide_guards = semantic.get("verdict") == "PROVEN" and semantic_proof is not None
+            if exe_mode:
+                if act.foreign:
+                    return reject("REJECTED", act.name, "--exe does not admit foreign-boundary acts", EXIT["type"])
+                scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
+                if any(str(param.type) not in scalar_types for param in act.params) or str(act.return_type) not in scalar_types:
+                    return reject("REJECTED", act.name, "--exe requires scalar argv parameters and a scalar return type", EXIT["type"])
+            elide_guards = (not exe_mode) and semantic.get("verdict") == "PROVEN" and semantic_proof is not None
             try:
                 c_source = lower_native_act(
                     act,
@@ -815,13 +895,16 @@ def cmd_build_native(args):
                     elide_guards=elide_guards,
                     program=program,
                 )
+                if exe_mode:
+                    c_source += _native_exe_wrapper(act)
             except NativeLoweringError as exc:
                 return reject("REJECTED", act.name, str(exc), EXIT["type"])
 
             safe_name = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in f"{program.realm}_{act.name}")
             c_name = f"{safe_name}.gen.c"
             c_path = temporary / c_name
-            binary_path = temporary / f"{safe_name}.so"
+            binary_suffix = "exe" if exe_mode else "so"
+            binary_path = temporary / f"{safe_name}.{binary_suffix}"
             c_path.write_text(c_source, encoding="utf-8")
             compile_inputs = [c_name]
             if act.foreign:
@@ -859,6 +942,7 @@ def cmd_build_native(args):
                 "toolchain": toolchain,
                 "flags": flags,
                 "binary": binary_path.name,
+                "artifact_kind": "standalone-executable" if exe_mode else "shared-object",
                 "binary_sha256": binary_hash,
                 "guards_retained": not elide_guards,
                 "kind": "foreign" if act.foreign else "shera",
@@ -915,11 +999,13 @@ def cmd_build_native(args):
     }
     ledger["file_domains"] = file_domains
     artifacts = [
-        {"act": item["act"], "binary": item["binary"], "artifact_sha256": item["binary_sha256"]}
+        {"act": item["act"], "binary": item["binary"], "artifact_sha256": item["binary_sha256"],
+         "kind": item.get("artifact_kind", "shared-object")}
         for item in sorted(ledger["acts"], key=lambda record: record["binary"])
     ]
     manifest = {
         "schema_version": 1,
+        "artifact_kind": "standalone-executable" if exe_mode else "shared-object",
         "source_files_hash": aggregate_hash,
         "artifact_sha256": {item["binary"]: item["artifact_sha256"] for item in artifacts},
         "artifacts": artifacts,
@@ -1205,6 +1291,75 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
         os.close(fd)
 
 
+
+def _execute_native_exe_fd(artifact_path, argv, trust_key_path):
+    """Authenticate and execute the already-open executable through /proc/self/fd."""
+    from src.ledger.native_auth import verify_native_manifest
+
+    path = Path(artifact_path)
+    fd_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, fd_flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("native executable fd is not a regular file")
+        binary_hash = _sha256_open_fd(fd)
+        manifest = json.loads((path.parent / "manifest.json").read_text(encoding="utf-8"))
+        trust_key = _external_key_path(trust_key_path, "Ed25519 public trust anchor")
+        payload = verify_native_manifest(manifest, trust_key, path.name, binary_hash)
+        candidates = [item for item in payload["acts"] if item.get("binary") == path.name]
+        if len(candidates) != 1:
+            raise ValueError("native manifest does not identify exactly one act for this executable")
+        entry = candidates[0]
+        if entry.get("verdict") == "BREACH":
+            raise ValueError("strict native execution refuses an act with DSA BREACH")
+        if not entry.get("guards_retained") or entry.get("guards_removed"):
+            raise ValueError("strict executable requires retained interpreter-equivalent runtime guards")
+        abi = entry.get("native_abi")
+        if not isinstance(abi, dict) or not isinstance(abi.get("params"), list):
+            raise ValueError("native executable manifest is missing scalar ABI metadata")
+        scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
+        if abi.get("return_type") not in scalar_types or any(
+            item.get("type") not in scalar_types for item in abi["params"]
+        ):
+            raise ValueError("strict executable ABI is not scalar-only")
+        if not isinstance(argv, list) or len(argv) != len(abi["params"]):
+            raise ValueError(f"{entry['act']} expects {len(abi['params'])} arguments, received {len(argv)}")
+        bounds = {
+            "Int": (-(1 << 63), (1 << 63) - 1),
+            "Int8": (-(1 << 7), (1 << 7) - 1),
+            "Int16": (-(1 << 15), (1 << 15) - 1),
+            "Int32": (-(1 << 31), (1 << 31) - 1),
+            "Int64": (-(1 << 63), (1 << 63) - 1),
+        }
+        cli_args = []
+        for parameter, value in zip(abi["params"], argv):
+            typ = parameter["type"]
+            if typ == "Bool":
+                if not isinstance(value, bool):
+                    raise ValueError(f"native Bool argument {parameter['name']} must be boolean")
+                cli_args.append("true" if value else "false")
+            else:
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise ValueError(f"native {typ} argument {parameter['name']} must be an integer")
+                minimum, maximum = bounds[typ]
+                if not minimum <= value <= maximum:
+                    raise ValueError(f"native {typ} argument {parameter['name']} is outside its ABI range")
+                cli_args.append(str(value))
+        fd_path = f"/proc/self/fd/{fd}"
+        if not os.path.exists(fd_path):
+            raise ValueError("strict executable requires /proc/self/fd support")
+        completed = subprocess.run(
+            [fd_path, *cli_args], pass_fds=(fd,), capture_output=True, text=True, check=False
+        )
+        return {
+            "stdout": completed.stdout, "stderr": completed.stderr,
+            "returncode": completed.returncode, "artifact_sha256": binary_hash,
+            "execution": "verified-open-fd-exec", "signature": "Ed25519",
+        }
+    finally:
+        os.close(fd)
+
+
 def cmd_exec_native(args):
     if args.policy != "strict":
         print("exec-native currently requires --policy=strict", file=sys.stderr)
@@ -1215,6 +1370,13 @@ def cmd_exec_native(args):
         return EXIT["audit"]
     try:
         argv = json.loads(args.args) if args.args else []
+        if Path(args.artifact).suffix == ".exe":
+            result = _execute_native_exe_fd(args.artifact, argv, trust_key)
+            if result["stdout"]:
+                sys.stdout.write(result["stdout"])
+            if result["stderr"]:
+                sys.stderr.write(result["stderr"])
+            return result["returncode"]
         result = _execute_native_fd(args.artifact, argv, trust_key, act_name=args.act)
         print(json.dumps(result, ensure_ascii=False))
         return 0
@@ -1332,7 +1494,7 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
+    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
     s=subs.add_parser("exec-native"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_native)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)

@@ -520,7 +520,13 @@ def lower_native_parity_act(
 #include <stddef.h>
 #include <limits.h>
 #include <stdlib.h>
-static void shera_native_panic(void) { abort(); }
+#include <setjmp.h>
+static jmp_buf shera_native_guard_env;
+static int shera_native_guard_env_active = 0;
+static void shera_native_panic(void) {
+    if (shera_native_guard_env_active) longjmp(shera_native_guard_env, 1);
+    abort();
+}
 typedef struct { const int64_t *data; size_t len; } shera_list_int;
 static int64_t shera_list_at(shera_list_int xs, int64_t i) {
     if (i < 0 || (uint64_t)i >= xs.len || xs.data == NULL) shera_native_panic();

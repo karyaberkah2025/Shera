@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from src.ast.nodes import ActDecl, Expr, Stmt, TypeRef
 
 
-LOWERING_SEMANTICS = "f3-a2-dsa-parity-c-v1"
+LOWERING_SEMANTICS = "f3-a2-dsa-parity-c-v2"
 SUPPORTED_INT_WIDTHS = (8, 16, 32, 64)
 
 _INT_TYPES = {
@@ -382,8 +382,14 @@ def lower_native_foreign_stub(
 #include <stdint.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <setjmp.h>
 
-static void shera_native_panic(void) { abort(); }
+static jmp_buf shera_native_guard_env;
+static int shera_native_guard_env_active = 0;
+static void shera_native_panic(void) {
+    if (shera_native_guard_env_active) longjmp(shera_native_guard_env, 1);
+    abort();
+}
 """
     int_helpers = """
 static int64_t shera_int_div(int64_t a, int64_t b) {
@@ -613,8 +619,14 @@ def lower_native_act(
 #include <stdint.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <setjmp.h>
 
-static void shera_native_panic(void) { abort(); }
+static jmp_buf shera_native_guard_env;
+static int shera_native_guard_env_active = 0;
+static void shera_native_panic(void) {
+    if (shera_native_guard_env_active) longjmp(shera_native_guard_env, 1);
+    abort();
+}
 """
     int_helpers = """
 static int64_t shera_int_div(int64_t a, int64_t b) {
