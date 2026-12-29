@@ -1,6 +1,6 @@
 # F2 — Verified Data and Error Handling: Technical Design
 
-Status: F2-A GREEN; F2-B GREEN; F2-C runtime/DSA implementation in progress. F2 as a whole is not complete.
+Status: F2-A GREEN; F2-B GREEN; F2-C GREEN; F2-D differential acceptance in progress. F2 as a whole is not complete.
 Target branch: `main`.
 Constraints: no EBNF changes; Packages A–D remain closed; no native backend in F2.
 F2 closes only when every gate has its own passing CI acceptance and its limitations are recorded in `HONESTY.md`.
@@ -71,6 +71,8 @@ Runtime representation:
 - `unwrap_or[option, default]` is a built-in Option operation. It returns the Some payload or the default for None and must never panic.
 - Runtime supports generic payload types that the existing type parser can describe. DSA proof support is deliberately narrower: `Option<Int>` and `Result<Int,Int>` use tagged symbolic values; `unwrap_or` is encoded for `Option<Int>`. Text payloads and unsupported nested shapes remain UNKNOWN in DSA.
 - The DSA semantics version is `f2-list-option-result-map-1`; proof-cache context fingerprints include this version.
+- Bounded `map[option, callback]` is accepted only for `Option<Int>` and a named act callback with exactly one `Int` parameter, `Int` return, no asks/vows/foreign/touch/budget/proof bounds, and exactly one `give` expression. The expression whitelist is literals, that parameter, unary minus, and `+`, `-`, `*`. Division, modulo, calls, branches, mutation, and captures are excluded.
+- The checker rejects callbacks outside this contract. The interpreter executes the callback only for `OptionSome` and preserves `OptionNone`. DSA inlines the whitelisted callback expression into the Some payload and preserves the symbolic tag; the inactive Some payload for `None` is deliberately irrelevant. This is bounded first-order callback composition, not higher-order functions, lambda support, or generic `map<T,U>`.
 - Bounded `map[option, callback]` is included only for `Option<Int>` and a named act callback with exactly one `Int` parameter, `Int` return, no asks/vows/foreign/touch/budget/proof bounds, and exactly one `give` expression. The expression whitelist is literals, that parameter, unary minus, and `+`, `-`, `*`. Division, modulo, calls, branches, mutation, and captures are excluded.
 - The checker rejects callbacks outside this contract. The interpreter executes the named callback only for `OptionSome` and preserves `OptionNone`. DSA inlines the whitelisted callback expression into the Some payload and preserves the symbolic tag. Tagged Option equality is encoded field-wise. This is bounded first-order callback composition, not higher-order functions, lambda support, or generic `map<T,U>`.
 
@@ -81,6 +83,7 @@ Acceptance:
 4. `unwrap_or` behaves correctly for both variants and is proven only in supported DSA cases.
 5. Unguarded unwrap is not introduced. Any future unwrap must be rejected or produce a statically checked safety obligation.
 6. Unsupported payload proof remains UNKNOWN.
+7. The bounded `map` positive case is PROVEN and its out-of-whitelist callback is rejected before DSA.
 
 ## F2-D — Bounded Built-in Generic Instantiation and Differential Interpreter Tests
 

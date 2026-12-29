@@ -1014,3 +1014,8 @@ Runner #356 tested commit `0af2b2915d2006c4623ea0684819be0c38585143`. The parser
 ### Runner #358 — RED, preserved
 
 Runner #358 tested commit `5f57f3dcd4a068c2a4da5af18ab3e35dcc2029a5`. The unified acceptance suite ran 352 tests and had one failure in the new bounded-map DSA test. The test helper returned the first report from `verify_program`, which corresponds to the earlier callback act `increment`, then incorrectly asserted that the report belonged to `map_increment`. This is an acceptance-test selection defect; it does not establish a failure or success of the map proof itself. The test is corrected to select the report by act name. Runner #358 remains RED in the audit history.
+
+
+### Runner #359 — GREEN
+
+Runner #359 tested commit `8e20d73e41f414b88e38167e265190818b2d776f` and completed SUCCESS: https://github.com/karyaberkah2025/Shera/actions/runs/52483593197. The unified acceptance pack ran 352 tests and reported OK. The dedicated F2-A Runtime Collections, F2-B Symbolic List bounds/runtime agreement, F2-C Runtime Option/Result, and F2-C DSA Option/Result steps all completed successfully. The new bounded `map` runtime positive cases, callback-whitelist negative control, and DSA proof test passed. The full workflow also completed all remaining engineering, benchmark, and usability steps successfully. This closes F2-C within its documented `Option<Int>` callback whitelist; it does not close F2-D or F2 as a whole.

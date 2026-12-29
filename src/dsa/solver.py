@@ -482,13 +482,18 @@ class SMTEncoder:
                 option=self.translate(e.children[1],env,option_type,symbolic_env,old_env)
                 parameter=callback.params[0].name
                 payload=option["__payloads__"]["OptionSome"]["value"]
-                mapped=self.translate(
-                    callback.body[0].expr,
-                    {parameter:"Int"},
-                    "Int",
-                    {parameter:payload},
-                    {parameter:payload},
-                )
+                if payload is None:
+                    # OptionNone has no Some payload; the inactive Some field is
+                    # unobservable because the output preserves the None tag.
+                    mapped=self.num(0,"Int")
+                else:
+                    mapped=self.translate(
+                        callback.body[0].expr,
+                        {parameter:"Int"},
+                        "Int",
+                        {parameter:payload},
+                        {parameter:payload},
+                    )
                 return {
                     "__shape__":"Option<Int>",
                     "__tag__":option["__tag__"],
