@@ -26,6 +26,17 @@ This section is the current quick-reference boundary. The detailed historical Ru
 | ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification loop is incomplete |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
 
+## B1 capability checker — specification accepted; implementation not closed (29 December 2026)
+
+The B1 specification revision defines host-minted capability bonds, non-moving read-use, policy registration, E-CAP-001/E-CAP-002, and path-scope enforcement without changing EBNF. This section records the actual implementation boundary; the specification is not evidence that these runtime capabilities exist.
+
+The current repository does not yet implement an executable Shera file-I/O capability path. `stdlib/io.sx` explicitly states that the v0.1 interpreter does not provide host I/O execution. `src/runtime/capabilities.py` currently provides only a registry for explicitly registered foreign host functions; it has no filesystem-root capability object, path canonicalization/symlink containment broker, or host bootstrap injection of a capability bond. The CLI interpreter entry path does not create or inject such a bond. The existing foreign declaration syntax remains the exact form shown in `examples/shared_object/ffi_demo.sx` (`foreign "ffi_external_hash"`); no alternate foreign syntax is introduced.
+
+Consequently, B1 acceptance items (a)–(f) are **NOT IMPLEMENTED / NOT RUN** on the current codebase. In particular, no `std.io.read` implementation or real CLI read operation is present, so claiming E-CAP-001 for actual I/O, successful repeated reads, path escape rejection with exit 6, or host-only main injection would require inventing a stub or a fake test path. That is explicitly excluded rather than represented as working. The implementation must add a real host broker and entry bootstrap before those acceptance cases can be run. The static MINT/READ-USE checker integration is also not claimed; existing ordinary bond ownership behavior is unchanged.
+
+B1 is **OPEN**. No Runner result is presented as B1 acceptance evidence, and B1 must not be marked CLOSED until all seven owner acceptance cases pass together on one exact Runner commit. B3 remains blocked. No EBNF changes were made.
+
+
 ### Example/backend compatibility
 
 The source examples demonstrate different capabilities and are not all valid inputs to every backend. `examples/native_exe/verified_algorithm.sx` is the scalar executable example. `examples/interpreter/state_machine.sx` uses a shape-typed parameter and match construct, which are outside the standalone executable ABI. `examples/shared_object/ffi_demo.sx` is a foreign act and is intentionally built through the shared-object FFI path; the `--exe` backend explicitly rejects foreign acts. Therefore, no claim is made that every current example can be built with `--exe`. CI must test each example against the backend it is designed for and must retain negative tests for unsupported backend combinations.
