@@ -6,7 +6,7 @@ from pathlib import Path
 
 from src.ledger.trust import (
     evaluate_policy, seal_pair, verify_pair, verify_trusted_execution,
-    TrustArtifactError,
+    source_files_hash, sha256_payload, TrustArtifactError,
 )
 
 
@@ -23,6 +23,8 @@ def fixture_pair(score=1.0, verdict="PROVEN", entries=None):
         "schema_version": 1,
         "dsa_semantics": "g5-proof-carrying-trust-ledger-1",
         "source_files": {"main.sx": hashlib.sha256(b"realm money\nact main [] give Int { give 7 }\n").hexdigest()},
+        "source_files_hash": source_files_hash({"main.sx": hashlib.sha256(b"realm money\nact main [] give Int { give 7 }\n").hexdigest()}),
+        "compiler_version": "0.1.0",
         "builds": [],
     }
     ledger = {
@@ -30,6 +32,9 @@ def fixture_pair(score=1.0, verdict="PROVEN", entries=None):
         "entries": entries or [],
         "audit_chain": {
             "dsa_semantics": "g5-proof-carrying-trust-ledger-1",
+            "source_files_hash": artifact["source_files_hash"],
+            "artifact_hash": sha256_payload({k: v for k, v in artifact.items() if k != "binding"}),
+            "compiler_version": artifact["compiler_version"],
             "acts": [{"realm": "money", "act": "main", "mutation_score": score, "tier": 2}],
             "obligations": [{"realm": "money", "act": "main", "verdict": verdict, "tier": 2}],
         },
@@ -108,6 +113,43 @@ class TrustArtifactTests(unittest.TestCase):
                 verify_trusted_execution(artifact_path, ledger_path, source, policy_path, project_root=root)
 
 
+    def test_cli_strict_run_rejects_source_changed_after_build_with_old_ledger_and_artifact(self):
+        import contextlib
+        import io
+        import os
+        from src.cli.main import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "main.sx"
+            source.write_text("realm demo\\nact main [] give Int { give 7 }\\n", encoding="utf-8")
+            (root / "strict.policy").write_text(json.dumps(POLICY), encoding="utf-8")
+            previous = Path.cwd()
+            try:
+                os.chdir(root)
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    build_status = main(["build", "--policy", "strict"])
+                self.assertEqual(build_status, 0, stderr.getvalue() + stdout.getvalue())
+                artifact_before = (root / ".shera" / "build" / "artifact.json").read_bytes()
+                ledger_before = (root / ".shera" / "ledger.json").read_bytes()
+                artifact_doc = json.loads(artifact_before)
+                ledger_doc = json.loads(ledger_before)
+                self.assertEqual(ledger_doc["audit_chain"]["source_files_hash"], artifact_doc["source_files_hash"])
+                self.assertEqual(ledger_doc["audit_chain"]["artifact_hash"], artifact_doc["binding"]["artifact_sha256"])
+                source.write_text(source.read_text(encoding="utf-8") + "# source changed after build\\n", encoding="utf-8")
+                self.assertEqual((root / ".shera" / "build" / "artifact.json").read_bytes(), artifact_before)
+                self.assertEqual((root / ".shera" / "ledger.json").read_bytes(), ledger_before)
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    run_status = main(["run", "--policy", "strict", "main.sx"])
+                self.assertEqual(run_status, 8)
+                self.assertNotIn('"result": 7', stdout.getvalue())
+                self.assertIn("source SHA-256 mismatch", stderr.getvalue())
+            finally:
+                os.chdir(previous)
     def test_cli_strict_run_executes_only_after_loader_accepts_bound_artifact(self):
         import contextlib
         import io

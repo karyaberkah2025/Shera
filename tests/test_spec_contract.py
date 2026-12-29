@@ -43,6 +43,15 @@ class SpecContractTests(unittest.TestCase):
         self.assertIn("Tier 1 tidak boleh menampilkan", spec)
         self.assertIn("Tier 3 adalah tier verifikasi highest-effort", spec)
         self.assertNotIn("Tier 3 dan proof certificate yang diperiksa checker independen belum tersedia", spec)
+        self.assertIn("### 11.1 Semantik verifikasi pola", spec)
+        self.assertIn("### 15.2 Auto-Tier", spec)
+        self.assertIn("partial correctness", spec)
+        self.assertIn("BOUNDED=N", spec)
+        self.assertIn("### 16.6 Closed-shape proof boundary", spec)
+        self.assertIn("### 18.5 Konsistensi source–artifact", spec)
+        self.assertIn("VIR (Verifiable Intermediate Representation)", spec)
+        self.assertIn("source_files_hash", spec)
+        self.assertIn("## 30. AUTOMATIC BUG DETECTION", spec)
 
 
 if __name__ == "__main__":

@@ -190,3 +190,13 @@ Historical audit notes above remain as dated records and are superseded where th
 - Reconciled §16.5 with the implemented Tier 3 policy and §30: supported Z3 `PROVEN` is accepted; counterexamples remain `BREACH`; timeout, unsupported, and undecided obligations remain `UNKNOWN` and fail closed.
 - Clarified that independent proof-certificate checking is future v1.0+ research, not a v0.1/v0.2 Tier 3 prerequisite. This is bounded solver verification, not exhaustive mathematical certainty.
 - Added a spec-contract regression assertion to prevent the obsolete statement from returning.
+
+
+## 2026-12-29 — v0.1.2 A–D specification and source consistency binding
+
+- Extended canonical specification Chapters 11, 15, 16, and 18 with the A–D contracts; Chapter 30 (ABDR) remains unchanged.
+- Defined VIR as the JSON lowering audit representation for v0.1.x, not a native executable.
+- Added canonical source_files_hash over participating .sx paths and content hashes; strict loader recomputes and validates it before execution.
+- Ledger records artifact_hash and compiler_version alongside the source aggregate commitment.
+- Added adversarial CLI integration coverage for source mutation while old artifact/ledger bytes remain unchanged.
+- Documented the integrity mechanism's non-PKI and non-reproducible-build limits in HONESTY.md.

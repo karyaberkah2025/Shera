@@ -30,6 +30,27 @@ def sha256_payload(value: dict) -> str:
     return hashlib.sha256(canonical_json(value)).hexdigest()
 
 
+def source_files_hash(source_files: dict[str, str]) -> str:
+    """Hash the canonical, path-bound map of participating .sx source hashes."""
+    if not isinstance(source_files, dict) or not source_files:
+        raise TrustArtifactError("source_files binding is missing or empty")
+    normalized = {}
+    for relative_path, digest in source_files.items():
+        path = Path(relative_path)
+        if not isinstance(relative_path, str) or not relative_path or path.is_absolute() or ".." in path.parts:
+            raise TrustArtifactError(f"unsafe source path: {relative_path}")
+        if path.suffix != ".sx":
+            raise TrustArtifactError(f"non-Shera source in source_files: {relative_path}")
+        if not isinstance(digest, str) or len(digest) != 64:
+            raise TrustArtifactError(f"invalid source SHA-256 record: {relative_path}")
+        try:
+            bytes.fromhex(digest)
+        except ValueError as exc:
+            raise TrustArtifactError(f"invalid source SHA-256 record: {relative_path}") from exc
+        normalized[path.as_posix()] = digest.lower()
+    return sha256_payload(dict(sorted(normalized.items())))
+
+
 def seal_pair(artifact: dict, ledger: dict) -> tuple[dict, dict]:
     """Bind canonical artifact and ledger payloads without a circular hash."""
     artifact = dict(artifact)
@@ -67,6 +88,17 @@ def verify_pair(artifact: dict, ledger: dict) -> list[str]:
         failures.append("artifact_sha256 mismatch")
     if ab.get("ledger_sha256") != expected_ledger:
         failures.append("ledger_sha256 mismatch")
+    artifact_hash = artifact.get("binding", {}).get("artifact_sha256")
+    chain = ledger.get("audit_chain")
+    if not isinstance(chain, dict):
+        failures.append("ledger audit_chain is missing")
+    else:
+        if chain.get("artifact_hash") != artifact_hash:
+            failures.append("ledger artifact_hash does not match artifact binding")
+        if chain.get("compiler_version") != artifact.get("compiler_version"):
+            failures.append("artifact and ledger compiler_version disagree")
+        if chain.get("source_files_hash") != artifact.get("source_files_hash"):
+            failures.append("artifact and ledger source_files_hash disagree")
     integrity = ledger.get("integrity")
     if not isinstance(integrity, dict) or integrity.get("algorithm") != "sha3-256":
         failures.append("ledger integrity metadata is missing or unsupported")
@@ -189,10 +221,13 @@ def verify_trusted_execution(
     if not isinstance(source_records, dict) or not source_records:
         raise TrustArtifactError("artifact source_files binding is missing or empty")
     normalized_records = {}
+    actual_records = {}
     for relative_path, expected_hash in source_records.items():
         relative_path_obj = Path(relative_path)
         if relative_path_obj.is_absolute() or ".." in relative_path_obj.parts:
             raise TrustArtifactError(f"unsafe source path in artifact: {relative_path}")
+        if relative_path_obj.suffix != ".sx":
+            raise TrustArtifactError(f"non-Shera source in artifact: {relative_path}")
         candidate = (root / relative_path_obj).resolve()
         try:
             candidate.relative_to(root)
@@ -201,12 +236,21 @@ def verify_trusted_execution(
         if not isinstance(expected_hash, str) or len(expected_hash) != 64:
             raise TrustArtifactError(f"invalid source SHA-256 record: {relative_path}")
         try:
-            actual_hash = hashlib.sha256(candidate.read_bytes()).hexdigest()
+            source_bytes = candidate.read_bytes()
         except OSError as exc:
             raise TrustArtifactError(f"trusted source cannot be read: {relative_path}") from exc
+        actual_hash = hashlib.sha256(source_bytes).hexdigest()
         if actual_hash != expected_hash:
             raise TrustArtifactError(f"source SHA-256 mismatch: {relative_path}")
-        normalized_records[str(relative_path_obj)] = expected_hash
+        normalized_path = relative_path_obj.as_posix()
+        normalized_records[normalized_path] = expected_hash
+        actual_records[normalized_path] = actual_hash
+    expected_aggregate = ledger.get("audit_chain", {}).get("source_files_hash")
+    actual_aggregate = source_files_hash(actual_records)
+    if not isinstance(expected_aggregate, str) or actual_aggregate != expected_aggregate:
+        raise TrustArtifactError("source_files_hash mismatch")
+    if artifact.get("source_files_hash") != actual_aggregate:
+        raise TrustArtifactError("artifact source_files_hash mismatch")
     try:
         relative = str(source.relative_to(root))
     except ValueError as exc:

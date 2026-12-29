@@ -8,12 +8,14 @@ from src.dsa.solver import verify_program, solver_version
 from src.cache.essence import essence_hash, act_context_hash
 from src.cache.proof_cache import ProofCache
 from src.ledger.ledger import Ledger, collect_entries
-from src.ledger.trust import (TrustArtifactError, load_policy, evaluate_policy, seal_pair, verify_pair, verify_trusted_execution)
+from src.ledger.trust import (TrustArtifactError, load_policy, evaluate_policy, seal_pair, verify_pair, verify_trusted_execution, source_files_hash, sha256_payload)
 from src.sgr.emit import act_sgr
 from src.lower.lower import lower_act
 from src.interp.interpreter import run_program, RuntimeGuardError
 from src.mutate.mutate import mutation_report
 from src.modules.loader import load_linked_project, ModuleResolutionError
+
+COMPILER_VERSION="0.1.0"
 
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9}
 
@@ -366,23 +368,30 @@ def cmd_build(args):
     entries=[]
     for _,source_program in loaded:
         entries.extend(collect_entries([source_program],tiers,reportmap))
+    source_files={}
+    for path,_ in loaded:
+        source_path=Path(path)
+        source_files[source_path.as_posix()]=hashlib.sha256(source_path.read_bytes()).hexdigest()
+    aggregate_source_hash=source_files_hash(source_files)
+    artifact={
+        "schema_version":1,"spec_version":"0.1.2",
+        "compiler_version":COMPILER_VERSION,
+        "dsa_semantics":DSA_SEMANTICS,
+        "source_files":source_files,
+        "source_files_hash":aggregate_source_hash,
+        "builds":builds,
+        "loop_verification":loop_verification,
+    }
+    artifact_hash=sha256_payload(artifact)
     audit_chain={
         "dsa_semantics":DSA_SEMANTICS,
+        "source_files_hash":aggregate_source_hash,
+        "artifact_hash":artifact_hash,
+        "compiler_version":COMPILER_VERSION,
         "acts":audit_acts,
         "obligations":audit_obligations,
     }
     ledger_payload=Ledger(spec_version="0.1.2").write(entries,audit_chain=audit_chain)
-    source_files={}
-    for path,_ in loaded:
-        source_path=Path(path)
-        source_files[str(source_path)]=hashlib.sha256(source_path.read_bytes()).hexdigest()
-    artifact={
-        "schema_version":1,"spec_version":"0.1.2",
-        "dsa_semantics":DSA_SEMANTICS,
-        "source_files":source_files,
-        "builds":builds,
-        "loop_verification":loop_verification,
-    }
     try:
         if args.policy=="strict":
             policy=load_policy(args.policy_file)

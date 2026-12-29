@@ -422,6 +422,9 @@ Nama constructor varian juga merupakan identifier global dalam program v0.1.1: t
 
 Binding pola bersifat immutable dan hanya hidup dalam arm terkait. Checker wajib menolak nama varian yang tidak dikenal, jumlah payload yang salah, tipe literal yang tidak cocok, binding yang menimpa nama dalam scope, arm varian duplikat, dan match `shape` yang tidak mencakup seluruh varian atau wildcard. Assignment ke binding luar yang mutable tetap berlaku setelah arm selesai; binding lokal arm tidak bocor ke scope luar. Interpreter wajib gagal dengan runtime guard jika tidak ada arm yang cocok.
 
+### 11.1 Semantik verifikasi pola shape (Paket B)
+
+Untuk closed shape yang didukung verifier, setiap tag varian menjadi cabang case-split yang terpisah. PROVEN hanya boleh diberikan jika seluruh varian tercakup dan kewajiban pada setiap jalur feasible terbukti. Payload binding hanya berlaku di arm terkait. Counterexample pada satu arm menghasilkan BREACH. Nested match, bentuk kontrol yang tidak didukung, atau payload yang tidak dapat dimodelkan harus fail-closed sebagai UNKNOWN (atau ditolak checker); kelengkapan sintaks arm saja bukan bukti kebenaran.
 ### 11.x Assignment dan mutabilitas local (v0.1.1)
 
 Assignment hanya memperbarui binding yang sebelumnya dideklarasikan dengan `hold` pada scope yang masih hidup. Assignment tidak mendeklarasikan nama baru. Parameter act, konstanta `seal`, nama import, dan binding pattern bersifat immutable. Assignment ke nama yang tidak dikenal atau immutable adalah type error. Tipe ekspresi kanan harus kompatibel dengan tipe binding kiri; assignment tidak mengubah tipe binding. Interpreter harus memperbarui binding yang sama, bukan membuat binding baru.
@@ -521,6 +524,11 @@ Contoh usulan: untuk `diskon`, tambah `vow x <= 1000 || result == x - 100`.
 
 Contoh nyata dari sandbox: `inc` dengan `vow result > x` pada `Int8` gagal (cx `x=127 → -128`). Tier 1 menyisipkan guard; Tier 2/3 menolak kompilasi. Setelah `ask x < 127` ditambahkan, guard dihapus.
 
+### 15.2 Auto-Tier dan batas pembuktian loop (Paket A/C)
+
+Pada kebijakan auto, setiap kewajiban vow dimulai di Tier 2. Hanya UNKNOWN yang disebabkan keterbatasan usaha solver dan dapat diselesaikan oleh strategi Tier 3 yang boleh dieskalasikan. BREACH tidak dieskalasikan; timeout, fragment tidak didukung, proof-bounds yang tidak terbukti, dan kondisi yang tidak dapat dimodelkan tetap UNKNOWN. Guard hanya boleh dihapus untuk kewajiban PROVEN. Verdict act menjadi BREACH bila ada kewajiban BREACH, PROVEN bila seluruh kewajiban yang dihimpun PROVEN, selain itu UNKNOWN.
+
+Verifikasi loop berbasis invariant memeriksa initiation (precondition mengimplikasikan invariant), preservation (invariant dan guard mengimplikasikan invariant setelah iterasi), dan exit/postcondition (invariant dan negasi guard mengimplikasikan postcondition). Ini adalah partial correctness: tidak membuktikan terminasi. Bila invariant tidak tersedia atau tidak terbukti, hasilnya UNKNOWN. Fallback bounded unrolling hanya untuk trip count statis yang diketahui dan paling banyak delapan iterasi; manifest menandai BOUNDED=N. Label BOUNDED bukan bukti untuk iterasi tak terbatas dan bukan bukti terminasi.
 ---
 
 ## 16. DSA (DETERMINISTIC SEMANTIC ANALYZER)
@@ -567,6 +575,9 @@ Verifikasi bersifat **modular**: saat memverifikasi act A yang memanggil B, comp
 ### 16.5 Backend solver
 Backend solver aktual adalah Z3 4.x melalui C API. CVC5 fallback dan verifier internal ringan untuk fragmen sederhana masih merupakan rancangan, belum diimplementasikan. Jika Z3 tidak tersedia atau kewajiban berada di luar fragmen yang dienkode, verifier harus fail-closed ke `UNKNOWN`. Tier 3 adalah tier verifikasi highest-effort dengan anggaran solver 30.000 ms: `PROVEN` diterima untuk obligation dalam fragment DSA yang didukung, counterexample menghasilkan `BREACH`, dan timeout/input tidak didukung/hasil tak dapat diputuskan menghasilkan `UNKNOWN` serta menolak build/run/verified artifact. Independent proof-certificate checker bukan prasyarat Tier 3 v0.1/v0.2; hal tersebut merupakan riset masa depan v1.0+. Ini bounded solver verification, bukan klaim kepastian matematis absolut.
 
+### 16.6 Closed-shape proof boundary
+
+DSA melakukan exhaustive case-split atas tag varian closed-shape hanya pada fragment yang secara eksplisit didukung. Setiap arm feasible harus memenuhi seluruh obligation. Satu pelanggaran menghasilkan BREACH beserta counterexample arm; seluruh arm yang tercakup dan terbukti dapat menghasilkan PROVEN. Nested match dan bentuk match/control-flow/payload yang tidak didukung menghasilkan UNKNOWN secara fail-closed. Interpreter yang mampu menjalankan pola nested tidak berarti DSA juga telah membuktikannya.
 ---
 
 ## 17. ESSENCE HASH, SGR, DAN PROOF CACHE
@@ -646,6 +657,21 @@ Kebijakan produksi default:
 
 **Bukti sandbox**: ledger sehat → `PASS`; ledger buruk → `FAIL ['assumed di realm kritis','foreign tanpa guard']`.
 
+### 18.4 Proof-Carrying Trust Ledger (Paket D)
+
+Ledger audit mengikat hasil verifikasi per-act dan per-obligation, tier, mutation score, DSA semantics version, serta inventaris assumed dan foreign. Pasangan JSON lowering artifact dan ledger diikat melalui hash payload kanonik SHA-256; ledger mempertahankan checksum SHA3-256. Strict loader memeriksa binding, policy, versi compiler, dan identitas source sebelum interpreter menjalankan source yang tercatat.
+
+JSON lowering disebut VIR (Verifiable Intermediate Representation) dan menjadi format audit utama v0.1.x: representasi transparan untuk memeriksa hasil lowering dan metadata trust. VIR saat ini bukan native executable atau bytecode; strict run tetap menjalankan source melalui interpreter setelah pemeriksaan trust.
+
+Weak-Spec Gate: pada realm kritis yang dipilih policy, mutation score harus tersedia dan mencapai threshold policy (default 0.8). Verdict DSA PROVEN tidak mengompensasi kontrak yang lemah. Score hilang atau di bawah threshold menyebabkan strict build/run ditolak.
+
+Granular Policy: policy strict dapat menolak UNKNOWN, assumed pada realm kritis, dan foreign tanpa boundary_guards: true. Realm kritis, threshold, dan flag penolakan berasal dari policy yang divalidasi.
+
+### 18.5 Konsistensi source–artifact
+
+Ledger mencatat source_files_hash, artifact_hash, dan compiler_version. source_files_hash adalah SHA-256 atas representasi kanonik map berisi path relatif setiap file .sx yang ikut build beserta SHA-256 kontennya; path diurutkan secara leksikografis sebelum hashing. Loader menghitung ulang hash konten semua file yang terdaftar, membentuk ulang hash agregat, lalu membandingkannya dengan ledger dan artefak. Perubahan, penghapusan, atau ketidakcocokan salah satu file menyebabkan strict loader menolak eksekusi. artifact_hash adalah hash payload artefak kanonik yang diikat oleh pasangan artifact/ledger; compiler_version mencatat versi compiler yang menghasilkan metadata build.
+
+Mekanisme ini mendeteksi inkonsistensi antara sumber daya dan artefak yang tercatat. Ini bukan tanda tangan digital (PKI) dan tidak membuktikan identitas pembuat. Mekanisme ini mencegah pemakaian artefak/ledger lama terhadap source yang berubah tanpa memperbarui komitmen ledger. Ia tidak mencegah pihak yang dapat mengganti source, artefak, ledger, dan seluruh hash sekaligus untuk membuat pasangan baru yang konsisten; ia juga tidak membuktikan reproducible build.
 ---
 
 ## 19. BACKEND v0.1: INTERPRETER (JUJUR)
