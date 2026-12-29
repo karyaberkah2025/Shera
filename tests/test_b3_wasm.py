@@ -323,5 +323,51 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                     os.chdir(previous)
 
 
+
+    def test_exec_wasm_authenticates_open_fd_bytes_and_records_vow_failure(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "host_add.sx"
+            source.write_text(
+                'realm b3.host\\n\\n'
+                'act host_add [left ~ Int32, right ~ Int32] give Int32\\n'
+                '    pact\\n'
+                '        vow result > 0\\n'
+                '    foreign "shera_host_add"\\n'
+                '{\\n}\\n',
+                encoding="utf-8",
+            )
+            private_key = Ed25519PrivateKey.generate()
+            private_path = root / "signing.pem"
+            public_path = root / "trust.pem"
+            private_path.write_bytes(private_key.private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            ))
+            public_path.write_bytes(private_key.public_key().public_bytes(
+                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
+            ))
+            output = root / "build"
+            built = subprocess.run([
+                "shera", "build-native", str(source), "--target=wasm32",
+                "--cc", self.clang, "--policy=strict", "--signing-key",
+                str(private_path), "--output", str(output),
+            ], capture_output=True, text=True, check=False)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            wasm_path = next(output.glob("*.wasm"))
+            executed = subprocess.run([
+                "shera", "exec-wasm", str(wasm_path), "--policy=strict",
+                "--args", "[-7, 2]", "--trust-key", str(public_path),
+            ], capture_output=True, text=True, check=False)
+            self.assertEqual(executed.returncode, 6, executed.stderr)
+            ledger = json.loads((output / "ledger.json").read_text(encoding="utf-8"))
+            events = ledger.get("runtime_events", [])
+            self.assertTrue(events)
+            self.assertTrue(any(item.get("assumption_recorded") for item in events))
+            self.assertTrue(any(item.get("verdict") == "UNKNOWN" for item in events))
+            self.assertEqual(wasm_path.read_bytes()[:4], b"\\x00asm")
+
 if __name__ == "__main__":
     unittest.main()
