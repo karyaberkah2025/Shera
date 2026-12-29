@@ -1,8 +1,6 @@
-# F3-A1 — Bounded Scalar Native Lowering
+# F3 — Native Lowering, Authenticity, and Executable Roadmap
 
-Status: implementation gate in progress. This document defines F3-A1 only.
-Baseline: F3-A1 starts from main commit 7fbf400db5c53e5c0119e2ee86a7ae3fa9b8d3e2.
-Package A–D and F2 remain closed. This document does not authorize F3-B/C/D or F4.
+This document preserves the F3-A1 scalar-lowering contract and records the next native parity gate. F3-A1, F3-B, F3-C/D, and F4 have separate acceptance evidence in the repository history; their prior RED/GREEN records remain immutable. F3-A2 is the active native-parity gate. F3-EXE is a distinct follow-on gate and MUST NOT begin until F3-A2 is GREEN on one exact `main` commit. This document does not authorize F5.
 
 ## 1. Objective and boundary
 
@@ -168,8 +166,7 @@ acceptance item A1-P1 through A1-D1 passes. A subset of unit tests passing, a
 successful C source-generation test, or a GREEN run that does not execute the
 complete matrix is not F3-A1 completion.
 
-Do not open F3-B, F3-C, F3-D, or F4 from this document. Do not modify EBNF.
-Preserve all previous RED and GREEN Runner history.
+F3-A1 is closed only by its exact historical acceptance evidence. F3-B, F3-C/D, and F4 are separate previously accepted gates; do not rewrite their history. Do not modify EBNF. Preserve all previous RED and GREEN Runner history.
 
 
 ## 10. File Domain Rules
@@ -245,3 +242,103 @@ compiler binary/toolchain, flags, and `SOURCE_DATE_EPOCH` must produce
 identical artifact hashes. This is **not cross-environment reproducibility**.
 Different operating systems, architectures, compiler/linker builds, system
 libraries, or toolchain versions are outside the claim.
+
+
+## 13. F3-A2 — DSA-bounded native parity (Gate 1)
+
+F3-A2 extends the native lowering only where the current interpreter semantics
+and the actual Tier-2 DSA verifier jointly support the exact AST fragment. A
+DSA `PROVEN` result is necessary but not sufficient: the native representation,
+runtime checks, control-flow behavior, and differential tests must also agree.
+The lowering semantics identifier MUST be bumped from the F3-A1 identifier
+before any F3-A2 C output can be emitted. Existing proofs bound to the old
+identifier are stale and MUST NOT authorize guard removal.
+
+### 13.1 Candidate constructs and admission boundary
+
+- **Closed-shape matching:** admit one top-level exhaustive match over a closed
+  shape whose payload field types all have a defined native representation.
+  Payload bindings are arm-local. The generated tag dispatch and payload
+  extraction must preserve interpreter matching, nested payload restrictions,
+  and arm-local scope. An unsupported nested pattern, field type, or open/
+  non-exhaustive match is rejected.
+- **Loop:** admit at most one top-level loop per act. The DSA report must identify
+  either `proof_mode=INVARIANT` with proven initiation and preservation
+  obligations, or `proof_mode=BOUNDED=N` with the exact bounded execution
+  metadata. The native manifest records that exact mode and N. The current DSA
+  loop verifier limits bounded unrolling to at most eight iterations and
+  restricts the body to its accepted straight-line fragment; native lowering
+  MUST enforce the same limits. Nested loops, iterators, multiple loops, and
+  unsupported control flow are rejected.
+- **List<Int>:** admit list literals, `.len`, and indexing only when the
+  native representation preserves the list length and element values. Every
+  dynamic index retains an equivalent non-negative and strictly-less-than-
+  length guard unless an identity-bound DSA proof justifies its removal.
+  Native out-of-bounds behavior must map to the same deterministic guard-failure
+  category as the interpreter. No other list element type is admitted.
+- **Option/Result:** admit only concrete instantiations in the current DSA
+  fragment, initially `Option<Int>` and `Result<Int,Int>`, with explicit
+  tagged native representations and exact payload arity. Bounded `map` is
+  admitted only for callbacks that satisfy the interpreter's total-callback
+  rules and the DSA inlining rules; callback effects, contracts, unsupported
+  operations, and other generic instantiations are rejected.
+
+The current DSA does not compose arbitrary match, loop, and collection control
+flow. Therefore an act combining constructs is admitted only if the verifier
+actually proves that combined AST; a proof for each construct in isolation is
+not compositional evidence. Any combination outside the verifier's accepted
+fragment is explicitly rejected and documented in `HONESTY.md`.
+
+### 13.2 Guard and proof rules
+
+1. DSA is run on the exact parsed program and act before lowering.
+2. The proof record binds source-set hash, act essence, DSA semantics, the new
+   F3-A2 lowering semantics identifier, verdict, tier, and control-flow mode.
+3. A proof issued under F3-A1 or any earlier lowering identifier is stale.
+4. If the DSA verdict is `UNKNOWN`, equivalent native runtime guards must be
+   retained; if the native representation cannot implement an equivalent
+   guard, reject the act. `BREACH` always rejects.
+5. No unsupported construct may be skipped, approximated, or emitted as a
+   stub. The ledger records the act and precise rejection reason.
+
+### 13.3 Required differential and negative acceptance
+
+For every admitted construct, CI executes the same fixture and input corpus
+through the interpreter and the native shared object and compares returned
+values and guard-failure categories. Required cases include all closed-shape
+tags and payload bindings; loop zero/one/multiple-iteration boundaries,
+invariant preservation and bounded N limits; empty/single/multiple-element
+lists and negative/equal-to-length/valid indexes; Option None/Some, Result
+Ok/Err, and map callback results. Negative controls must show unsupported
+types, unsupported patterns, unproven invariants, excessive bounded loops,
+out-of-range indexing, and unsupported callbacks are rejected or guarded
+rather than silently lowered.
+
+F3-A2 is GREEN only when its complete positive, differential, boundary, and
+negative matrix passes in one GitHub Actions run on the exact `main` commit.
+A successful C compile or a subset of differential examples is not closure.
+
+## 14. F3-EXE — standalone executable (Gate 2; locked until F3-A2 GREEN)
+
+F3-EXE is intentionally separate from the shared-object backend. It may begin
+only after F3-A2 is GREEN on `main`; no implementation or executable gate may
+be used to bypass that stop rule.
+
+The planned `shera build-native --exe` output is a standalone native program
+with a real `main()` entry point. Its wrapper parses only the declared scalar
+CLI argument types, calls one selected act entry, prints the result in the
+interpreter's stable JSON result format, and maps success versus runtime
+guard-failure to deterministic exit-code categories. Unsupported argument or
+return types are rejected rather than coerced.
+
+The executable itself—not merely an adjacent shared object—must be included
+in the Ed25519-signed sidecar's artifact digest set. Strict execution must
+authenticate the executable and launch the already-verified open file
+descriptor using an fd-safe execution primitive supported by the target
+platform. No original pathname may be reopened after verification. Tampering
+with either executable or sidecar is rejected.
+
+F3-EXE acceptance compares the standalone executable against
+`shera run --tier=1` on the same fixtures, checking output, successful exit,
+and guard-failure category/exit code. This gate does not claim cross-platform
+executable portability; the toolchain, ABI, and target platform are recorded.
