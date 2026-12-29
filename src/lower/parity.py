@@ -261,7 +261,7 @@ def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
 def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
            owners: dict[str, str], return_type: str, source_hash: str | None,
            serial: int = 0, *, vows=(), elide_guards=False, allow_give=True,
-           range_proof: RangeProof | None = None, dsa_semantics: str = DSA_SEMANTICS) -> tuple[list[str], int]:
+           range_proof: RangeProof | None = None, dsa_semantics: str = "") -> tuple[list[str], int]:
     code = []
     gave = False
     for stmt in statements:
