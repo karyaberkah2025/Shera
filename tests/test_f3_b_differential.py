@@ -21,6 +21,12 @@ class F3BDifferentialZeroCostTests(unittest.TestCase):
     def setUpClass(cls):
         cls.program = parse(EXAMPLE.read_text(encoding="utf-8"))
         cls.act = cls.program.acts[0]
+        build = subprocess.run(
+            ["shera", "build-native", str(EXAMPLE)],
+            capture_output=True, text=True, check=False,
+        )
+        if build.returncode != 0:
+            raise AssertionError(f"shera build-native failed ({build.returncode}): {build.stderr}")
         cls.reports = verify_program(cls.program, tier=2)
         cls.native_report = next(report for report in cls.reports if report.act == "checksum")
         cls.manifest = json.loads((OUTPUT / "manifest.json").read_text(encoding="utf-8"))
