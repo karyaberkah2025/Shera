@@ -40,8 +40,14 @@ def collect_entries(programs,tiers=None,reports=None):
                 entries.append({"kind":"weak_pact","realm":p.realm,"act":a.name})
             rv=reports.get((p.realm,a.name))
             if rv and rv.get("verdict")=="UNKNOWN":
-                entries.append({"kind":"unknown","realm":p.realm,"act":a.name,
-                                "essence":essence_hash(a,{s.name:s for s in p.seals})})
+                explicit=any(s.kind=="assumed" for s in a.body)
+                if not explicit:
+                    entries.append({"kind":"unknown","realm":p.realm,"act":a.name,
+                                    "essence":essence_hash(a,{s.name:s for s in p.seals})})
+                else:
+                    entries.append({"kind":"assumed","realm":p.realm,"act":a.name,
+                                    "statement":f"accepted UNKNOWN for {a.name}",
+                                    "reviewed_by":"owner"})
     return entries
 
 
