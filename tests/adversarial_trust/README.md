@@ -18,17 +18,17 @@ grammar, solver, or trust architecture.
 
 The weak-spec assertion reads the actual ledger written by the strict build
 attempt and checks its DSA verdict and mutation score together with the CLI's
-actual `POLICY_REJECTED` JSON. The existing CLI writes its fresh audit ledger
-before policy evaluation, but only seals/writes the matching artifact after
-policy acceptance. On strict-policy rejection, the CLI finalizes the current
-ledger with a SHA3-256 integrity checksum and an explicit `build_outcome`
-record (`POLICY_REJECTED`, policy, failure reasons, candidate artifact digest,
+actual `POLICY_REJECTED` JSON. The CLI writes its fresh audit ledger before
+policy evaluation, but only seals/writes the matching artifact after policy
+acceptance. On strict-policy rejection, the CLI finalizes that ledger with a
+SHA3-256 integrity checksum and an explicit `build_outcome` record
+(`POLICY_REJECTED`, policy, failure reasons, candidate artifact digest,
 `artifact_emitted: false`, and `execution_permitted: false`). The diagnostic
 ledger is not pair-sealed and cannot authorize execution. A prior artifact may
 remain on disk, but its old binding does not match the rejection ledger, so
 strict loading fails closed. The rejection JSON includes a human-readable
-summary and the diagnostic-ledger path. The tests assert the persisted ledger
-and CLI response using actual build evidence.
+summary and diagnostic-ledger path. The tests assert the persisted ledger and
+CLI response using actual build evidence.
 
 Run with:
 

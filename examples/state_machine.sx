@@ -1,0 +1,24 @@
+realm examples.state_machine
+
+shape DoorState {
+    Locked,
+    Unlocked,
+}
+
+act transition [state ~ DoorState, command ~ Int] give Int
+    pact
+        ask command >= 0
+        ask command <= 1
+        vow result >= -1
+        vow result <= 1
+{
+    hold outcome = 0
+    flow state
+        | Locked -> {
+            outcome = flow command == 0 then 0 else -1
+        }
+        | Unlocked -> {
+            outcome = flow command == 1 then 1 else 0
+        }
+    give outcome
+}
