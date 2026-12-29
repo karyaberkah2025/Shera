@@ -1,51 +1,32 @@
-# Shera in 5 minutes
+# Build and run your first Shera program
 
-This guide uses the current Shera CLI and repository examples. It does not imply that every language feature or type is implemented.
+This tutorial follows the current CLI and the accepted implementation boundary. It takes you from installation to a pact-checked run and a signed standalone native executable.
 
-## 1. Install
+## 1. Install Shera
 
-Requirements:
+Requirements: Python 3.11+, Git, native Z3 4.x runtime (`libz3`) for static DSA verification, a C compiler such as GCC or Clang for native artifacts, and OpenSSL for the example Ed25519 key pair.
 
-- Python 3.11 or newer.
-- Native Z3 4.x runtime (`libz3`) for static verification.
-- Git.
-
-On Debian/Ubuntu:
+On Debian or Ubuntu:
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y python3 python3-venv python3-pip libz3-4 git
+sudo apt-get install -y git python3 python3-venv python3-pip libz3-4 build-essential openssl
 git clone https://github.com/karyaberkah2025/Shera.git
 cd Shera
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -e .
 shera --help
 ```
 
-## 2. Run your first act
+The editable install exposes the `shera` command from this checkout. Keep the virtual environment active when using the CLI.
 
-`examples/hello.sx`:
+## 2. Understand an act and its pact
 
-```shera
-realm examples.hello
+A Shera program declares a `realm`. An `act` declares its inputs and result type. Its `pact` contains assumptions (`ask`) and guarantees (`vow`).
 
-act main [] give Text {
-    give "Hello, Shera!"
-}
-```
-
-Run it:
-
-```sh
-shera run --tier=1 examples/hello.sx
-```
-
-Tier 1 executes with interpreter runtime pact guards. Tier 2 additionally attempts static verification for the supported DSA fragment. Unsupported obligations remain `UNKNOWN`; they are not silently treated as safe.
-
-## 3. Add a pact and verify it
-
-`examples/max.sx`:
+The existing `examples/max.sx` is a small complete example:
 
 ```shera
 realm examples.max
@@ -60,55 +41,40 @@ act max [a ~ Int, b ~ Int] give Int
 }
 ```
 
-Verify:
+The two inputs are unconstrained, so the act must return one of them and that value must be at least as large as both inputs. The pact describes the contract; the body implements it.
+
+## 3. Run the act
+
+Run the interpreter with runtime pact guards:
+
+```sh
+shera run --tier=1 examples/max.sx --act max --args '[8, 3]'
+```
+
+The JSON output contains `"result": 8` and `"runtime_guards": "ACTIVE"`. Tier 1 means static DSA verification is not run; runtime pact guards remain active.
+
+## 4. Verify the pact
+
+Ask Shera to check the supported DSA fragment:
 
 ```sh
 shera verify --tier=2 examples/max.sx
 ```
 
-A `PROVEN` result means the reported obligations were discharged in the supported DSA model. It is not a blanket proof of unsupported effects, external code, or runtime behavior outside that model.
+A `PROVEN` result means the reported obligation was discharged in the supported DSA model. It is not a blanket proof of unsupported language features, foreign code, or all possible runtime behavior.
 
-## 4. Use concrete safe primitives
-
-`stdlib/safe_primitives.sx` provides two integer division acts:
-
-- `safe_div`: requires a non-zero divisor and specifies truncating integer division.
-- `safe_div_exact`: additionally requires the dividend to be divisible by the divisor.
-
-Check their contracts:
+For the bounded automatic policy, use:
 
 ```sh
-shera verify --tier=2 stdlib/safe_primitives.sx
+shera verify --tier=auto examples/max.sx
+shera build --tier=auto
 ```
 
-Both acts target the current scalar Int DSA fragment. Runtime pact guards remain active. These examples do not prove list indexing safety: DSA does not currently model `List.len` or symbolic list indexing.
+Auto-Tier starts at Tier 2 and escalates only solver-resolvable `UNKNOWN` obligations to Tier 3. It does not turn unsupported semantics into proofs.
 
-## 5. Three-file access-control dogfooding
+## 5. Anatomy of a BREACH
 
-The access-control example exercises the module loader using three realms:
-
-- `examples/access_control/types.sx`: declares `Role` with `User` and `Admin`.
-- `logic.sx`: matches on the role; User is denied and Admin is allowed.
-- `main.sx`: imports the policy and attempts access as `User`.
-
-Run the entry program:
-
-```sh
-shera check examples/access_control/main.sx
-shera run examples/access_control/main.sx
-```
-
-The result is `false`. The logic module also contains a separate negative-control act, `claim_every_role_is_admin`, with the deliberately false claim `vow result == true`. Verify the logic module:
-
-```sh
-shera verify --tier=2 examples/access_control/logic.sx
-```
-
-The expected command status is 4 (`BREACH`); the report identifies `Role.User` as the counterexample. The negative-control act is not executed by the application entry point, so its deliberately false vow does not disable or bypass runtime guards. This demonstrates rejection of a false universal authorization claim. It does not claim interprocedural proof across the imported act call.
-
-## 6. Anatomy of a BREACH
-
-A `BREACH` is not a generic compiler error. It means the solver found an input/state satisfying the act's assumptions while falsifying a vow.
+A `BREACH` means the solver found a concrete input/state that satisfies the act's assumptions but violates a `vow`. It is a counterexample to the contract, not a generic parser error.
 
 Run the intentionally unsafe Int8 fixture:
 
@@ -116,48 +82,119 @@ Run the intentionally unsafe Int8 fixture:
 shera verify --tier=2 --format=text tests/golden/inc_overflow.sx
 ```
 
-The human-readable output includes a counterexample like:
+The report identifies a counterexample at the signed Int8 upper boundary:
 
 ```text
-BREACH pada ...: counterexample x = 127; result = -128; ...
+BREACH ... counterexample x = 127; result = -128; ...
 ```
 
-Read it as a reproducible failing case:
+Read the witness as follows:
 
-1. `x = 127` is an input allowed by the act's assumptions.
-2. `result = -128` is the computed signed Int8 result after overflow.
-3. The reported vow is false for that concrete input.
+1. `x = 127` is an input allowed by the act's assumptions (there is no precondition excluding it).
+2. `result = -128` is the wrapped signed Int8 result after evaluating `x + 1`.
+3. The vow `result > x` is false for this input, so the solver reports `BREACH`.
+4. The command exits with status **4**. This non-zero status is the expected negative-control result.
 
-The counterexample tells the developer where the contract and implementation disagree. Fix the arithmetic or strengthen the precondition, then rerun the same verification command. Do not simply weaken the vow to silence the report.
+Fix the implementation or state a correct precondition, then rerun the same verification. Do not weaken or delete a meaningful vow merely to hide the counterexample.
 
-## 7. Read verification states and exit codes
+Other useful statuses:
 
-For human-readable output:
+- `PROVEN`: every reported obligation was proven in the supported model.
+- `BREACH`: a concrete counterexample was found (exit 4).
+- `UNKNOWN`: the obligation is outside the supported fragment, undecided, or timed out (exit 5). It is never equivalent to success.
+- `NOT_RUN`: static verification was not requested (for example, Tier 1).
+
+## 6. Build a standalone native executable
+
+The executable example `examples/verified_algorithm.sx` has a scalar `Int32` parameter and return value, which fit the currently admitted executable ABI.
+
+First, create a signing key and a separate public trust key. Keep the private key outside source control:
 
 ```sh
-shera verify --tier=2 --format=text examples/max.sx
+mkdir -p .shera/keys
+openssl genpkey -algorithm ED25519 -out .shera/keys/native-private.pem
+openssl pkey -in .shera/keys/native-private.pem -pubout -out .shera/keys/native-public.pem
 ```
 
-- **PROVEN** — every reported obligation was proven in the supported model.
-- **BREACH** — the solver found a counterexample to a contract.
-- **UNKNOWN** — the obligation could not be proven in the supported fragment. UNKNOWN is not BREACH and is never success.
-- **NOT_RUN** — static verification was not run at that tier.
+Run the same act through the interpreter:
 
-Useful CLI exit codes:
+```sh
+shera run --tier=1 examples/verified_algorithm.sx --act checksum --args '[15]'
+```
+
+Its result is `472` (`15 * 31 + 7`).
+
+Build the executable:
+
+```sh
+shera build-native examples/verified_algorithm.sx \
+  --exe \
+  --output .shera/native \
+  --signing-key .shera/keys/native-private.pem
+```
+
+Shera writes the generated executable, `manifest.json`, and `ledger.json` under `.shera/native/`. Resolve the exact executable filename from the manifest rather than guessing its generated name:
+
+```sh
+artifact="$(python -c 'import json; from pathlib import Path; m=json.loads(Path(".shera/native/manifest.json").read_text()); print(next(x["binary"] for x in m["artifacts"] if x["kind"] == "standalone-executable"))')"
+```
+
+Execute it through Shera's strict authenticated launcher:
+
+```sh
+shera exec-native ".shera/native/$artifact" \
+  --policy strict \
+  --trust-key .shera/keys/native-public.pem \
+  --args '[15]'
+```
+
+The output is JSON containing `"result": 472`. The launcher verifies the Ed25519 manifest and executable digest, then executes the already-open file descriptor. Do not put the private signing key or public trust anchor inside the repository.
+
+### What `--exe` currently accepts
+
+Standalone executable output currently accepts scalar parameters and a scalar return type: `Bool`, `Int8`, `Int16`, `Int32`, `Int64`, and mathematical `Int` only when an actual DSA range proof establishes signed-Int64 representability. Runtime pact guards remain active in the executable.
+
+The current executable ABI rejects aggregate/shape parameters or returns and foreign acts. It also relies on Linux `/proc/self/fd` for strict descriptor-based execution; cross-platform executable portability is not claimed. Use the shared-object native path for the currently supported foreign C integration.
+
+## 7. Native shared objects and FFI
+
+Without `--exe`, `shera build-native` builds shared objects by default. Foreign acts require an existing hand-written C implementation under `native/`, supplied with `--link-source`. For example, the repository acceptance workflow builds `examples/ffi_demo.sx` with `native/ffi_impl.c`.
+
+```sh
+shera build-native examples/ffi_demo.sx \
+  --link-source native/ffi_impl.c \
+  --output .shera/ffi
+```
+
+A foreign implementation is an explicit trust boundary: its behavior is not proven by Shera's DSA solver. The act's `ask`/`vow` boundary guards and the external-code assumption must remain visible in the generated trust metadata. Foreign acts are not admitted by the current standalone `--exe` ABI.
+
+## 8. Examples and implementation boundaries
+
+The repository's examples demonstrate different capabilities and are not all valid inputs to every backend:
+
+- Scalar examples such as `verified_algorithm.sx` are candidates for `build-native --exe`.
+- `state_machine.sx` uses a shape-typed parameter and a match; its aggregate ABI is outside the current standalone executable subset.
+- `ffi_demo.sx` is a foreign act and is intentionally built through the shared-object FFI path, not `--exe`.
+- Multi-realm examples such as `real_world_demo/` and `access_control/` exercise module linking and interpreter behavior; their imported or aggregate constructs must be checked against the native lowerer's admitted subset before requesting native output.
+
+CI runs the repository's unit, differential, native-authentication, FFI, and example parser/check acceptance. A successful check of an example is not, by itself, proof that it is executable through every backend.
+
+## 9. Exit codes and further references
 
 | Code | Meaning |
 |---:|---|
-| 0 | Command succeeded; no BREACH/UNKNOWN result |
+| 0 | Command succeeded |
 | 2 | Syntax/parse error |
-| 3 | Type-check error |
-| 4 | BREACH counterexample |
-| 5 | UNKNOWN verification result |
+| 3 | Type-check or unsupported native-lowering rejection |
+| 4 | DSA `BREACH` |
+| 5 | DSA `UNKNOWN` |
 | 6 | Runtime pact guard failure |
-| 8 | Strict audit/policy rejection |
+| 8 | Trust/policy rejection |
 | 9 | Module resolution error |
 
-Do not interpret UNKNOWN as safe. If a type or expression is outside the DSA fragment, Shera must report UNKNOWN rather than inventing a proof.
+Before depending on a feature, consult:
 
-## Current standard-library and DSA boundaries
-
-The current `stdlib/option.sx` and `stdlib/result.sx` files declare concrete tagged shapes (`MaybeInt` and `Outcome`). They are not generic executable `Option<T>` / `Result<T,E>` types; generic wrapper runtime use fails closed. DSA supports a bounded subset of scalar expressions and one top-level match over a closed shape with supported payloads. It does not currently model general lists, `List.len`, symbolic list indexing, nested matches, or interprocedural act calls. See [standard-library readiness](../stdlib/README.md), [implementation boundaries](../IMPLEMENTATION.md), and [HONESTY](../HONESTY.md) before relying on a feature.
+- [HONESTY.md](../HONESTY.md) — current capabilities and explicit non-goals.
+- [IMPLEMENTATION.md](../IMPLEMENTATION.md) — implementation inventory.
+- [The canonical v0.1.2 specification](../spec/SHERA-SPEC-v0.1.2.md) — language contract.
+- [Standard-library readiness](../stdlib/README.md) — current `Option`/`Result` boundaries.

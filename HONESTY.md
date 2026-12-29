@@ -6,6 +6,30 @@ Shera is a **Formally Verified Systems Programming Language**: a real systems pr
 
 A complete standard library, production-grade concurrency, package/registry ecosystem, and broad platform/runtime support remain roadmap work (v0.3+ or later). Standalone native executable output is now implemented and accepted for scalar CLI parameters and scalar returns: `build-native --exe` emits a real `main()`, signs the executable digest in the Ed25519 manifest, and strict execution launches the authenticated open descriptor through `/proc/self/fd`. The wrapper retains pact guards and maps guard failure to interpreter runtime exit code 6. Aggregate CLI ABI, foreign acts, and cross-platform portability are not claimed. Unsupported constructs remain explicit rejections, never placeholders.
 
+## Current capability matrix — 29 December 2026
+
+This section is the current quick-reference boundary. The detailed historical Runner records and earlier audit findings below are retained as project history; they must not be read as evidence that every current capability has the same scope.
+
+| Capability | Current status | Boundary |
+|---|---|---|
+| Installable CLI / interpreter | Implemented | Python package; `shera run` with runtime pact guards |
+| Pact verification | Implemented for a bounded fragment | Z3-backed DSA; `PROVEN`, `BREACH`, and `UNKNOWN` remain distinct |
+| Auto-Tier | Implemented | `verify --tier=auto` and `build --tier=auto`; bounded Tier 2 → Tier 3 escalation only |
+| Trust Ledger | Implemented | Source/toolchain/verification/artifact binding; native signing uses external Ed25519 keys |
+| Native shared object | Implemented | `.so` output by default; foreign C integration is a declared trust boundary |
+| Standalone native executable | Implemented for a restricted ABI | `build-native --exe`; scalar CLI parameters and scalar return only; foreign acts and aggregate ABI rejected |
+| Complete standard library | Not implemented | v0.3+ roadmap |
+| Garbage collector / general memory-management model | Not implemented | No production GC; ownership/borrowing and resource-lifetime guarantees are not complete |
+| Production concurrency | Not implemented | No production-grade task/thread/async runtime |
+| Package manager and public registry | Not implemented | Roadmap; do not imply `bring` is a package installer |
+| Broad platform portability | Not implemented | Strict executable execution currently relies on Linux `/proc/self/fd` |
+| ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification loop is incomplete |
+| Bootable OS/kernel | Not implemented | Long-term design goal only |
+
+### Example/backend compatibility
+
+The source examples demonstrate different capabilities and are not all valid inputs to every backend. `examples/verified_algorithm.sx` is the scalar executable example. `examples/state_machine.sx` uses a shape-typed parameter and match construct, which are outside the standalone executable ABI. `examples/ffi_demo.sx` is a foreign act and is intentionally built through the shared-object FFI path; the `--exe` backend explicitly rejects foreign acts. Therefore, no claim is made that every current example can be built with `--exe`. CI must test each example against the backend it is designed for and must retain negative tests for unsupported backend combinations.
+
 ## F3-A2 native parity: current implementation boundary
 
 The F3-A2 lowerer now has a separately versioned native semantics identity. Its admitted parity candidates are `List<Int>` literals, length and indexing when the real DSA Int64 range proof covers every relevant value, plus one top-level exhaustive match over a declared closed shape whose payloads are limited to `Bool` and `IntN` (`Int8/16/32/64`). List indexing keeps an explicit native bounds guard. Shape payload bindings are local to their arm. These candidates passed the F3-A2 differential acceptance on Runner #419, commit `9d3e006eb3ce3c6c0e8c6a74ab2d0d29397d0b32`; implementation code alone is not acceptance evidence.

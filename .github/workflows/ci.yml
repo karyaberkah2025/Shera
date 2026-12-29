@@ -81,6 +81,20 @@ jobs:
             shera parse "$file" >/dev/null
             shera check "$file" >/dev/null
           done
+      - name: Verified example interpreter and signed standalone executable
+        run: |
+          set -euo pipefail
+          interpreter_output="$(shera run --tier=1 examples/verified_algorithm.sx --act checksum --args '[15]')"
+          python -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["result"] == 472, d' "$interpreter_output"
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf "$key_dir"' EXIT
+          openssl genpkey -algorithm ED25519 -out "$key_dir/native-private.pem"
+          openssl pkey -in "$key_dir/native-private.pem" -pubout -out "$key_dir/native-public.pem"
+          shera build-native examples/verified_algorithm.sx --exe --output "$key_dir/native" --signing-key "$key_dir/native-private.pem"
+          artifact="$(python -c 'import json,sys; from pathlib import Path; m=json.loads(Path(sys.argv[1]).read_text()); print(next(x["binary"] for x in m["artifacts"] if x["kind"] == "standalone-executable"))' "$key_dir/native/manifest.json")"
+          native_output="$(shera exec-native "$key_dir/native/$artifact" --policy strict --trust-key "$key_dir/native-public.pem" --args '[15]')"
+          python -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["result"] == 472, d' "$native_output"
+          python -m unittest tests.test_f3_exe -v
       - name: Positive and negative DSA golden cases
         run: |
           set -euo pipefail

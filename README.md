@@ -10,6 +10,17 @@ Shera is not a DSL limited to AI-generated critical logic. The current core impl
 
 The current v0.2 core-implementation roadmap and non-goals are specified in the canonical document and implementation ledger. A complete standard library, production-grade concurrency, package/registry ecosystem, and broad platform/runtime support are roadmap targets (v0.3+), not features claimed as complete today. Shera is not currently an end-to-end verified backend, a replacement for Python/JavaScript/Rust, a web framework, or a game engine. A dedicated comparative performance program is intended to measure Shera against Rust, JavaScript, Python, Go, Rattle, and other relevant languages. Only languages with a verified project identity and reproducible toolchain will enter the comparison set. The comparisons must be reproducible and separate compile/build time, execution time, memory/allocation, artifact size, and verification overhead where applicable. The current tree-walking Shera interpreter must not be presented as a fair comparison with optimized native binaries without clearly labeling execution modes and toolchain settings. No result is asserted before those benchmark runs exist.
 
+### Developer workflow and shipped capabilities
+
+The current developer workflow is: install the CLI, write a `.sx` source file, run it with interpreter pact guards, verify supported obligations, build a native artifact, test it, and retain its trust metadata.
+
+- **Interpreter:** `shera run` executes Shera acts with runtime `ask`/`vow` guards.
+- **Native artifacts:** `shera build-native` emits signed-manifest shared objects (`.so`) by default; `shera build-native --exe` emits standalone executables (`.exe`) for the currently admitted scalar ABI.
+- **Auto-Tier:** `shera verify --tier=auto` and `shera build --tier=auto` apply the bounded Tier 2 → Tier 3 escalation policy. Unsupported semantics remain `UNKNOWN`; escalation does not manufacture support.
+- **Trust Ledger:** native manifests and ledger records bind source, compiler/toolchain, lowering semantics, verification verdicts, and artifact digests. Signed native artifacts use an external Ed25519 key.
+
+These capabilities have deliberately different boundaries. Standalone `.exe` output does not currently admit foreign acts or aggregate CLI parameters/returns. The complete standard library, package manager/registry, production concurrency, and broad platform support remain roadmap work (v0.3+). See [HONESTY.md](HONESTY.md) for the exact boundary and [docs/TUTORIAL.md](docs/TUTORIAL.md) for a reproducible first build.
+
 ## Current implementation
 
 Shera already has a real lexer, parser, checker, DSA verification path, interpreter, CLI, native shared-object backend, signed sidecars, and CI acceptance. `shera build-native --exe` now emits a standalone `.exe` with a real `main()` for acts whose CLI parameters and return type are scalar. The executable digest is covered by the Ed25519-signed manifest, and strict `exec-native` authenticates an already-open file descriptor before launching through `/proc/self/fd`. Executable pact guards remain active so runtime guard failures preserve the interpreter's exit-code category. Aggregate CLI ABI, foreign acts, and cross-platform executable portability are not claimed; unsupported cases are rejected explicitly.
