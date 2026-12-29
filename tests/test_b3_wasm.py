@@ -343,7 +343,6 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                 "{",
                 "}",
             ]) + chr(10), encoding="utf-8")
-            )
             private_key = Ed25519PrivateKey.generate()
             private_path = root / "signing.pem"
             public_path = root / "trust.pem"
@@ -372,7 +371,7 @@ class B3WasmScalarAcceptance(unittest.TestCase):
             self.assertTrue(events)
             self.assertTrue(any(item.get("assumption_recorded") for item in events))
             self.assertTrue(any(item.get("verdict") == "UNKNOWN" for item in events))
-            self.assertEqual(wasm_path.read_bytes()[:4], b"\\x00asm")
+            self.assertEqual(wasm_path.read_bytes()[:4], bytes([0, 97, 115, 109]))
 
 if __name__ == "__main__":
     unittest.main()
