@@ -196,7 +196,8 @@ def _shape_declarations(program: Program, shapes: dict[str, Any], used_shapes: s
 
 
 def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
-                owners: dict[str, str], serial: int) -> tuple[list[str], int]:
+                owners: dict[str, str], serial: int, source_hash: str | None,
+                dsa_semantics: str, range_proof: RangeProof | None) -> tuple[list[str], int]:
     scrutinee_type = _infer(stmt.expr, env, shapes, owners)
     if scrutinee_type not in shapes:
         raise NativeLoweringError("native match requires a declared closed shape")
@@ -244,8 +245,8 @@ def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
             _infer(arm, branch_env, shapes, owners, "Int")
             code.append(f"        (void)({_emit(arm, branch_env, 'Int', shapes, owners)});")
         elif isinstance(arm, list):
-            nested, _ = _block(arm, branch_env, shapes, owners, "Int", None, serial + 1,
-                              allow_give=False, range_proof=range_proof)
+            nested, _ = _block(arm, branch_env, shapes, owners, "Int", source_hash, serial + 1,
+                              allow_give=False, range_proof=range_proof, dsa_semantics=dsa_semantics)
             code.extend("        " + line.strip() for line in nested)
         else:
             raise NativeLoweringError("unsupported native match arm body")
@@ -260,7 +261,7 @@ def _match_stmt(stmt: Stmt, env: dict[str, str], shapes: dict[str, Any],
 def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
            owners: dict[str, str], return_type: str, source_hash: str | None,
            serial: int = 0, *, vows=(), elide_guards=False, allow_give=True,
-           range_proof: RangeProof | None = None) -> tuple[list[str], int]:
+           range_proof: RangeProof | None = None, dsa_semantics: str = DSA_SEMANTICS) -> tuple[list[str], int]:
     code = []
     gave = False
     for stmt in statements:
@@ -284,7 +285,7 @@ def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
                 raise NativeLoweringError(f"assignment type mismatch: {stmt.name}")
             code.append(f"    {_safe_c_identifier(stmt.name)} = {_emit(stmt.expr, env, typ, shapes, owners)};")
         elif stmt.kind == "match":
-            nested, serial = _match_stmt(stmt, env, shapes, owners, serial)
+            nested, serial = _match_stmt(stmt, env, shapes, owners, serial, source_hash, dsa_semantics, range_proof)
             code.extend(nested)
         elif stmt.kind == "give":
             if not allow_give:
@@ -292,7 +293,7 @@ def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
             typ = _infer(stmt.expr, env, shapes, owners, return_type)
             if typ != return_type:
                 raise NativeLoweringError(f"give type mismatch: {typ} != {return_type}")
-            code.append(f"    {_ctype(return_type, shapes, source_hash or '', 'dsa', range_proof)} shera_result = {_emit(stmt.expr, env, return_type, shapes, owners)};")
+            code.append(f"    {_ctype(return_type, shapes, source_hash or '', dsa_semantics, range_proof)} shera_result = {_emit(stmt.expr, env, return_type, shapes, owners)};")
             env["result"] = return_type
             if not elide_guards:
                 if return_type not in _SCALAR and vows:
@@ -433,7 +434,7 @@ def lower_native_parity_act(
             code.append(f"    if (!({_emit(ask, env, 'Bool', shapes, owners)})) shera_native_panic();")
     body, _ = _block(act.body, env, shapes, owners, return_type, source_files_hash,
                      vows=act.vows, elide_guards=elide_guards,
-                     range_proof=range_proof)
+                     range_proof=range_proof, dsa_semantics=dsa_semantics)
     code.extend(body)
     if not any(stmt.kind == "give" for stmt in act.body):
         raise NativeLoweringError("native act must end with give")
