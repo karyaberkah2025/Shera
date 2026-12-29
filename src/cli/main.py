@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, json, sys, traceback
+import argparse, copy, json, sys, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
 from src.lexer.lexer import LexError
@@ -43,36 +43,167 @@ def check_or_exit(program):
         raise SystemExit(EXIT["type"])
     return r
 
-def verify_with_cache(program,tier=2,cache=None):
-    cache=cache or ProofCache(); reports=[]; hits=0
-    # Validate before consulting cached verdicts. Invalid source must never
-    # reuse a historical PROVEN result. Validate once to keep large projects linear.
+AUTO_TIER_POLICY="auto-v1"
+DSA_SEMANTICS="g3-symbolic-state-records-1"
+
+def verify_with_cache(program,tier=2,cache=None,tier_policy="manual-v1"):
+    cache=cache if cache is not None else ProofCache()
+    reports=[]; hits=0
     if tier>=2:
         validation=check(program)
         if validation.errors:
             return ([{"verdict":"UNKNOWN","act":a.name,"realm":program.realm,"tier":tier,
+                      "tier_used":tier,"tier_policy":tier_policy,"tiers_attempted":[tier],
                       "explanation":"type-check failed before DSA: "+"; ".join(validation.errors),
                       "solver":"checker-gate"} for a in program.acts],0)
     for act in program.acts:
         h=essence_hash(act,{s.name:s for s in program.seals})
         context_hash=act_context_hash(program,act)
-        key=cache.key(h,tier,solver_version(),"0.1.2",{"dsa_semantics":"g3-symbolic-state-records-1","act_context":context_hash})
+        key=cache.key(h,tier,solver_version(),"0.1.2",{
+            "dsa_semantics":DSA_SEMANTICS,
+            "tier_policy":tier_policy,
+            "act_context":context_hash
+        })
         if tier>=2 and act.foreign:
             from src.dsa.solver import verify_act
             report=verify_act(program,act,tier,h,_validated=True).to_dict()
+            report.update({"tier_policy":tier_policy,"tier_used":tier,"tiers_attempted":[tier]})
             cache.put(key,report); reports.append(report); continue
         cached=cache.get(key)
         if cached:
             hits+=1
-            rebound=dict(cached); rebound["act"]=act.name; rebound["realm"]=program.realm; rebound["essence"]=h; rebound["elapsed_ms"]=0
+            rebound=dict(cached)
+            rebound["act"]=act.name; rebound["realm"]=program.realm
+            rebound["essence"]=h; rebound["elapsed_ms"]=0
+            rebound.setdefault("tier_policy",tier_policy)
+            rebound.setdefault("tier_used",tier)
+            rebound.setdefault("tiers_attempted",[tier])
             reports.append(rebound); continue
         if tier==1:
-            report={"verdict":"NOT_RUN","act":act.name,"realm":program.realm,"tier":1,"explanation":"Tier 1 uses runtime guards; static verification is intentionally not run","essence":h,"solver":"runtime-guard"}
+            report={"verdict":"NOT_RUN","act":act.name,"realm":program.realm,"tier":1,
+                    "explanation":"Tier 1 uses runtime guards; static verification is intentionally not run",
+                    "essence":h,"solver":"runtime-guard"}
         else:
             from src.dsa.solver import verify_act
             report=verify_act(program,act,tier,h,_validated=True).to_dict()
+        report.update({"tier_policy":tier_policy,"tier_used":tier,"tiers_attempted":[tier]})
         cache.put(key,report); reports.append(report)
     return reports,hits
+
+
+def _auto_tier_can_resolve(report):
+    """Escalate solver uncertainty, not missing semantics or external boundaries."""
+    if report.get("verdict")!="UNKNOWN":
+        return False
+    if report.get("solver") in {
+        "checker-gate","foreign-boundary","unavailable-or-unsupported","runtime-guard"
+    }:
+        return False
+    explanation=(report.get("explanation") or "").lower()
+    no_escalation=("unsupported","not yet supported","outside the","act has no vow",
+                   "proof bounds","foreign implementation","type-check failed")
+    return not any(reason in explanation for reason in no_escalation)
+
+
+def _verify_auto_obligation(program,act,vow,index,tier,cache):
+    from src.dsa.solver import verify_act, str_expr
+    candidate=copy.copy(act)
+    candidate.vows=[vow] if vow is not None else []
+    obligation_id=(
+        f"{program.realm}::{act.name}::vow:{index+1}"
+        if vow is not None else f"{program.realm}::{act.name}::missing-vow"
+    )
+    expression=str_expr(vow) if vow is not None else "<missing vow>"
+    h=essence_hash(candidate,{s.name:s for s in program.seals})
+    context_hash=act_context_hash(program,candidate)
+    key=cache.key(h,tier,solver_version(),"0.1.2",{
+        "dsa_semantics":DSA_SEMANTICS,"tier_policy":AUTO_TIER_POLICY,
+        "act_context":context_hash,"obligation_id":obligation_id
+    })
+    cached=cache.get(key)
+    if cached:
+        report=dict(cached); report["elapsed_ms"]=0
+        return report,1
+    report=verify_act(program,candidate,tier,h,_validated=True).to_dict()
+    report.update({
+        "obligation_id":obligation_id,"obligation_expression":expression,
+        "tier_policy":AUTO_TIER_POLICY,"tier_used":tier,"tiers_attempted":[tier]
+    })
+    cache.put(key,report)
+    return report,0
+
+
+def verify_with_auto_tier(program,cache=None):
+    """Verify each vow at Tier 2; escalate only solver-resolvable UNKNOWN to Tier 3."""
+    cache=cache if cache is not None else ProofCache()
+    validation=check(program)
+    if validation.errors:
+        reports=[]
+        for act in program.acts:
+            obligation={"obligation_id":f"{program.realm}::{act.name}::type-check",
+                        "obligation_expression":"type-check","verdict":"UNKNOWN",
+                        "tier_used":2,"tiers_attempted":[2],"counter_example":None,
+                        "solver":"checker-gate","guard_decision":"retained"}
+            reports.append({
+                "verdict":"UNKNOWN","act":act.name,"realm":program.realm,
+                "tier":2,"tier_used":2,"tier_policy":AUTO_TIER_POLICY,
+                "tiers_attempted":[2],"obligation":"type-check","obligations":[obligation],
+                "explanation":"type-check failed before DSA: "+"; ".join(validation.errors),
+                "solver":"checker-gate","essence":essence_hash(act,{s.name:s for s in program.seals})
+            })
+        return reports,0
+
+    reports=[]; total_hits=0
+    for act in program.acts:
+        vows=list(act.vows)
+        work=[(i,vow) for i,vow in enumerate(vows)] if vows else [(None,None)]
+        obligation_reports=[]
+        for index,vow in work:
+            normalized_index=index if index is not None else 0
+            tier2,hits=_verify_auto_obligation(program,act,vow,normalized_index,2,cache)
+            total_hits+=hits
+            selected=tier2; attempted=[2]
+            if _auto_tier_can_resolve(tier2):
+                tier3,hits=_verify_auto_obligation(program,act,vow,normalized_index,3,cache)
+                total_hits+=hits
+                selected=tier3; attempted.append(3)
+            selected=dict(selected)
+            selected["tiers_attempted"]=attempted
+            selected["tier_used"]=selected.get("tier",2)
+            selected["tier_policy"]=AUTO_TIER_POLICY
+            obligation_reports.append(selected)
+
+        verdicts=[item["verdict"] for item in obligation_reports]
+        if "BREACH" in verdicts:
+            verdict="BREACH"
+            explanation="at least one contract obligation is BREACH; BREACH was not escalated"
+        elif any(value!="PROVEN" for value in verdicts):
+            verdict="UNKNOWN"
+            explanation="one or more contract obligations remain UNKNOWN after eligible Tier 3 escalation"
+        else:
+            verdict="PROVEN"
+            explanation=f"all {len(obligation_reports)} contract obligation(s) are PROVEN"
+        tier_used=max((item.get("tier_used",2) for item in obligation_reports),default=2)
+        tiers_attempted=sorted({tier for item in obligation_reports for tier in item.get("tiers_attempted",[2])})
+        counter_example=next((item.get("counter_example") for item in obligation_reports
+                              if item.get("verdict")=="BREACH" and item.get("counter_example")),None)
+        first_unproven=next((item for item in obligation_reports if item.get("verdict")!="PROVEN"),None)
+        for item in obligation_reports:
+            item["guard_decision"]="removed" if verdict=="PROVEN" else "retained"
+        reports.append({
+            "verdict":verdict,"act":act.name,"realm":program.realm,
+            "tier":tier_used,"tier_used":tier_used,"tier_policy":AUTO_TIER_POLICY,
+            "tiers_attempted":tiers_attempted,
+            "obligation":first_unproven.get("obligation_expression") if first_unproven else None,
+            "counter_example":counter_example,"explanation":explanation,
+            "solver":",".join(sorted({str(item.get("solver") or "unknown") for item in obligation_reports})),
+            "elapsed_ms":sum(item.get("elapsed_ms",0) for item in obligation_reports),
+            "timeout_ms":max((item.get("timeout_ms") or 0 for item in obligation_reports),default=0) or None,
+            "essence":essence_hash(act,{s.name:s for s in program.seals}),
+            "obligations":obligation_reports
+        })
+    return reports,total_hits
+
 
 def cmd_parse(args):
     p=read_program(args.file)
@@ -97,7 +228,8 @@ def cmd_verify(args):
         print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
     p=linked.program
     check_or_exit(p)
-    reports,_=verify_with_cache(p,args.tier); print(json.dumps(reports,indent=2,ensure_ascii=False))
+    reports,_=verify_with_auto_tier(p) if args.tier=="auto" else verify_with_cache(p,args.tier)
+    print(json.dumps(reports,indent=2,ensure_ascii=False))
     if args.tier==1: return 0
     if any(x["verdict"]=="BREACH" for x in reports): return EXIT["breach"]
     if any(x["verdict"]=="UNKNOWN" for x in reports): return EXIT["unknown"]
@@ -107,7 +239,8 @@ def cmd_build(args):
     try: loaded=load_project()
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
     if not loaded: print("no .sx source files found",file=sys.stderr); return EXIT["syntax"]
-    all_reports=[]; tiers={}; reportmap={}; builds=[]
+    auto_mode=args.tier=="auto"
+    all_reports=[]; tiers={}; reportmap={}; builds=[]; manifest_obligations=[]
     for path,entry_program in loaded:
         p=entry_program
         linked_realms=[p.realm]
@@ -121,13 +254,47 @@ def cmd_build(args):
         r=check(p)
         if r.errors:
             print(json.dumps({"file":str(path),"realm":p.realm,"errors":r.errors},indent=2),file=sys.stderr); return EXIT["type"]
-        reports,_=verify_with_cache(p,args.tier)
+        reports,_=verify_with_auto_tier(p) if auto_mode else verify_with_cache(p,args.tier)
         for a,report in zip(p.acts,reports):
-            tiers[a.name]=args.tier; reportmap[(p.realm,a.name)]=report
-            if args.tier>=3 and report["verdict"]!="PROVEN": return EXIT["breach"] if report["verdict"]=="BREACH" else EXIT["unknown"]
-            if args.tier==2 and report["verdict"]=="BREACH": return EXIT["breach"]
-        builds.append({"file":str(path),"realm":p.realm,"linked_realms":linked_realms,"acts":[lower_act(a,args.tier,rp) for a,rp in zip(p.acts,reports)],"reports":reports})
+            used_tier=report.get("tier_used",report.get("tier",args.tier if not auto_mode else 2))
+            tiers[a.name]=used_tier; reportmap[(p.realm,a.name)]=report
+            if report["verdict"]=="BREACH":
+                return EXIT["breach"]
+            if args.strict and report["verdict"]!="PROVEN":
+                return EXIT["unknown"] if report["verdict"] in ("UNKNOWN","NOT_RUN") else EXIT["breach"]
+            if not auto_mode and args.tier>=3 and report["verdict"]!="PROVEN":
+                return EXIT["breach"] if report["verdict"]=="BREACH" else EXIT["unknown"]
+
+        lowered=[]; file_obligations=[]
+        for a,report in zip(p.acts,reports):
+            used_tier=report.get("tier_used",report.get("tier",args.tier if not auto_mode else 2))
+            lowered.append(lower_act(a,used_tier,report,tier_policy=AUTO_TIER_POLICY if auto_mode else None))
+            if auto_mode:
+                for obligation in report.get("obligations",[]):
+                    item={
+                        "id":obligation["obligation_id"],"realm":p.realm,"act":a.name,
+                        "scope":"vow" if obligation.get("obligation_expression")!="<missing vow>" else "act-contract",
+                        "expression":obligation.get("obligation_expression"),
+                        "verdict":obligation["verdict"],"tier_used":obligation["tier_used"],
+                        "tiers_attempted":obligation["tiers_attempted"],
+                        "tier_policy":AUTO_TIER_POLICY,"solver":obligation.get("solver"),
+                        "counter_example":obligation.get("counter_example"),
+                        "guard_decision":obligation["guard_decision"]
+                    }
+                    manifest_obligations.append(item); file_obligations.append(item)
+        file_label=(
+            "verified" if all(report["verdict"]=="PROVEN" for report in reports)
+            else "verified-partial"
+        ) if auto_mode else None
+        build_item={"file":str(path),"realm":p.realm,"linked_realms":linked_realms,
+                    "acts":lowered,"reports":reports}
+        if auto_mode:
+            build_item["tier_policy"]=AUTO_TIER_POLICY
+            build_item["binary_label"]=file_label
+            build_item["verification_obligations"]=file_obligations
+        builds.append(build_item)
         all_reports.extend(reports)
+
     entries=[]
     # Preserve source-realm provenance in the trust ledger. Build/type-check
     # linked graphs above, but ledger entries are collected from the original
@@ -137,9 +304,24 @@ def cmd_build(args):
         entries.extend(collect_entries([source_program],tiers,reportmap))
     Ledger().write(entries)
     out=Path(".shera/build"); out.mkdir(parents=True,exist_ok=True)
-    (out/"manifest.json").write_text(json.dumps({"spec_version":"0.1.1","tier":args.tier,"builds":builds,"trust_ledger":".shera/ledger.json"},indent=2))
-    label={1:"unverified",2:"verified-partial",3:"verified"}[args.tier]
-    print(json.dumps({"status":"BUILT","tier":args.tier,"binary_label":label,"files":len(loaded),"acts":len(all_reports)},indent=2))
+    if auto_mode:
+        label="verified" if all(report["verdict"]=="PROVEN" for report in all_reports) else "verified-partial"
+    else:
+        label={1:"unverified",2:"verified-partial",3:"verified"}[args.tier]
+    manifest={
+        "spec_version":"0.1.2","tier":args.tier,
+        "tier_policy":AUTO_TIER_POLICY if auto_mode else f"manual-v1:tier-{args.tier}",
+        "strict":bool(args.strict),"binary_label":label,
+        "builds":builds,"trust_ledger":".shera/ledger.json"
+    }
+    if auto_mode:
+        manifest["verification_obligations"]=manifest_obligations
+    (out/"manifest.json").write_text(json.dumps(manifest,indent=2,ensure_ascii=False))
+    print(json.dumps({
+        "status":"BUILT","tier":args.tier,"tier_policy":manifest["tier_policy"],
+        "binary_label":label,"files":len(loaded),"acts":len(all_reports),
+        "obligations":len(manifest_obligations) if auto_mode else None
+    },indent=2))
     return 0
 
 def cmd_run(args):
@@ -208,13 +390,22 @@ def cmd_bench(args):
     print(json.dumps(results,indent=2,ensure_ascii=False))
     return 0
 
+def parse_tier(value):
+    if value=="auto": return value
+    try: tier=int(value)
+    except (TypeError,ValueError) as exc:
+        raise argparse.ArgumentTypeError("tier must be 1, 2, 3, or auto") from exc
+    if tier not in (1,2,3):
+        raise argparse.ArgumentTypeError("tier must be 1, 2, 3, or auto")
+    return tier
+
 def make_parser():
     p=argparse.ArgumentParser(prog="shera",description="Shera v0.1 semantic-contract language tools")
     subs=p.add_subparsers(dest="command",required=True)
     s=subs.add_parser("parse"); s.add_argument("file"); s.set_defaults(func=cmd_parse)
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
-    s=subs.add_parser("verify"); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file"); s.set_defaults(func=cmd_verify)
-    s=subs.add_parser("build"); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.set_defaults(func=cmd_build)
+    s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.set_defaults(func=cmd_verify)
+    s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.set_defaults(func=cmd_build)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development"),default="production"); s.set_defaults(func=cmd_audit)
