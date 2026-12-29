@@ -29,7 +29,8 @@ class F3StandaloneExecutableTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="shera-f3exe-")
         self.root = Path(self.temp.name)
-        self.source = self.root / "main.sx"
+        self.source_relative = Path("tests/.f3_exe_fixture.sx")
+        self.source = ROOT / self.source_relative
         self.source.write_text(
             """realm tests.f3exe
 act positive [x ~ Int8] give Int8
@@ -56,7 +57,7 @@ act positive [x ~ Int8] give Int8
         ))
         self.output = self.root / "native"
         built = subprocess.run(
-            [*cli_prefix(), "build-native", str(self.source), "--output", str(self.output),
+            [*cli_prefix(), "build-native", self.source_relative.as_posix(), "--output", str(self.output),
              "--signing-key", str(self.private), "--exe"],
             cwd=ROOT, capture_output=True, text=True, check=False,
         )
@@ -66,6 +67,7 @@ act positive [x ~ Int8] give Int8
         self.exe = self.output / self.exe_entry["binary"]
 
     def tearDown(self):
+        self.source.unlink(missing_ok=True)
         self.temp.cleanup()
 
     def test_signed_executable_is_manifest_covered_and_matches_interpreter(self):

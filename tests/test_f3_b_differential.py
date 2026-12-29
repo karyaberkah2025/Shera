@@ -52,7 +52,7 @@ class F3BDifferentialZeroCostTests(unittest.TestCase):
         self.assertEqual(self.entry["guard_decision"], "removed")
         self.assertTrue(self.entry["guards_removed"])
         self.assertFalse(self.entry["guards_retained"])
-        self.assertEqual(self.entry["lowering_semantics"], "f3-a2-dsa-parity-c-v1")
+        self.assertEqual(self.entry["lowering_semantics"], "f3-a2-dsa-parity-c-v2")
         self.assertEqual(len(self.entry["binary_sha256"]), 64)
         import hashlib
         self.assertEqual(
