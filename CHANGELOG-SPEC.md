@@ -1,4 +1,8 @@
 
+## 2026-12-29 — Paket D: Proof-Carrying Trust Ledger (implementation in progress)
+
+Introduces canonical SHA-256 binding between the JSON lowering artifact and trust ledger, a strict policy file, per-obligation audit records, per-act mutation scores, source-file SHA-256 validation, and a strict execution gate. Hash binding is an integrity mechanism, not external signature authentication. Package completion requires CI unit and loader integration acceptance.
+
 ## 2026-12-29 — Paket C: fail-closed loop verification
 
 - Added a bounded DSA fragment for one top-level `flow` loop per act. A loop invariant must be the first statement in the loop body as `proof { assert ... }`.

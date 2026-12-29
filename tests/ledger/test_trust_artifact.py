@@ -28,7 +28,7 @@ def fixture_pair(score=1.0, verdict="PROVEN", entries=None):
         "schema_version": 3,
         "entries": entries or [],
         "audit_chain": {
-            "dsa_semantics": "g4-loop-invariants-bounded-1",
+            "dsa_semantics": "g5-proof-carrying-trust-ledger-1",
             "acts": [{"realm": "money", "act": "main", "mutation_score": score, "tier": 2}],
             "obligations": [{"realm": "money", "act": "main", "verdict": verdict, "tier": 2}],
         },
@@ -105,6 +105,55 @@ class TrustArtifactTests(unittest.TestCase):
             source.write_text(source.read_text() + "# tampered\n", encoding="utf-8")
             with self.assertRaisesRegex(TrustArtifactError, "source SHA-256 mismatch"):
                 verify_trusted_execution(artifact_path, ledger_path, source, policy_path)
+
+
+    def test_cli_strict_run_executes_only_after_loader_accepts_bound_artifact(self):
+        import contextlib
+        import io
+        import os
+        from src.cli.main import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "main.sx"
+            source.write_text("realm money\nact main [] give Int { give 7 }\n", encoding="utf-8")
+            artifact, ledger = fixture_pair()
+            artifact["source_files"] = {
+                "main.sx": hashlib.sha256(source.read_bytes()).hexdigest()
+            }
+            artifact, ledger = seal_pair(artifact, {k: v for k, v in ledger.items() if k != "integrity"})
+            material = {k: v for k, v in ledger.items() if k != "integrity"}
+            ledger["integrity"] = {
+                "algorithm": "sha3-256",
+                "digest": hashlib.sha3_256(json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+            }
+            build = root / ".shera" / "build"
+            build.mkdir(parents=True)
+            (root / ".shera" / "ledger.json").write_text(json.dumps(ledger), encoding="utf-8")
+            (build / "artifact.json").write_text(json.dumps(artifact), encoding="utf-8")
+            (root / "strict.policy").write_text(json.dumps(POLICY), encoding="utf-8")
+            previous = Path.cwd()
+            try:
+                os.chdir(root)
+                stdout = io.StringIO()
+                with contextlib.redirect_stdout(stdout):
+                    status = main(["run", "--policy", "strict", "main.sx"])
+                self.assertEqual(status, 0, stdout.getvalue())
+                self.assertIn('"result": 7', stdout.getvalue())
+                self.assertIn('"status": "TRUSTED"', stdout.getvalue())
+
+                tampered = json.loads((build / "artifact.json").read_text(encoding="utf-8"))
+                tampered["builds"] = [{"injected": "payload"}]
+                (build / "artifact.json").write_text(json.dumps(tampered), encoding="utf-8")
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    status = main(["run", "--policy", "strict", "main.sx"])
+                self.assertEqual(status, 8)
+                self.assertNotIn('"result": 7', stdout.getvalue())
+                self.assertIn("artifact_sha256 mismatch", stderr.getvalue())
+            finally:
+                os.chdir(previous)
 
 
 if __name__ == "__main__":

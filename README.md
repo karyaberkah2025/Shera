@@ -21,7 +21,9 @@ shera parse examples/hello.sx
 shera check examples/hello.sx
 shera verify --tier=2 examples/max.sx
 shera build --tier=2
+shera build --tier=auto --policy=strict
 shera run --tier=1 examples/hello.sx
+shera run --policy=strict examples/hello.sx
 shera run --tier=2 examples/hello.sx
 shera run examples/shape_match.sx
 shera mutate --suggest
@@ -30,7 +32,7 @@ shera sgr examples/max.sx
 shera bench
 ```
 
-Tier is a compiler/toolchain policy, not a chatbot mode. `shera run --tier=1` executes under interpreter pact guards; `--tier=2` runs the supported Z3 DSA fragment first and blocks a proven counterexample while retaining runtime guards for unsupported `UNKNOWN` obligations; `--tier=3` uses a longer solver budget but fails closed as `UNKNOWN` for obligations lacking an independently checked proof certificate. Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`. `UNKNOWN` is never treated as `PROVEN`. The current build output is a lowering manifest, not a native executable. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
+Tier is a compiler/toolchain policy, not a chatbot mode. `shera run --tier=1` executes under interpreter pact guards; `--tier=2` runs the supported Z3 DSA fragment first and blocks a proven counterexample while retaining runtime guards for unsupported `UNKNOWN` obligations; `--tier=3` uses a longer solver budget but fails closed as `UNKNOWN` for obligations lacking an independently checked proof certificate. Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`. `UNKNOWN` is never treated as `PROVEN`. The current build output is a lowering manifest and JSON lowering artifact, not a native executable. Strict execution requires a current `.shera/build/artifact.json`, `.shera/ledger.json`, and `strict.policy`; the loader verifies their canonical SHA-256 binding, every source-file SHA-256, per-obligation verdict/tier, mutation score, and trust entries before the interpreter runs. Internal hashes detect one-sided artifact or ledger modification, but without external signatures or a trusted secret they do not authenticate an attacker who can replace and recompute both files. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
 
 ## Benchmarks and evidence
 

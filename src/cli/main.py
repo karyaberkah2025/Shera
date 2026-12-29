@@ -481,7 +481,25 @@ def cmd_mutate(args):
     return 0 if score is not None and score>=0.8 else EXIT["mutation"]
 
 def cmd_audit(args):
-    result=Ledger().audit(args.policy); print(json.dumps(result,indent=2,ensure_ascii=False))
+    result=Ledger().audit(args.policy)
+    if args.policy=="strict":
+        try:
+            artifact=json.loads(Path(".shera/build/artifact.json").read_text(encoding="utf-8"))
+            ledger=json.loads(Path(".shera/ledger.json").read_text(encoding="utf-8"))
+            failures=verify_pair(artifact,ledger)
+            policy=load_policy("strict.policy")
+            failures.extend(evaluate_policy(artifact,ledger,policy))
+            if failures:
+                result={"verdict":"FAIL","policy":"strict","failures":failures,
+                        "entry_count":len(ledger.get("entries",[]))}
+            else:
+                result={"verdict":"PASS","policy":"strict","failures":[],
+                        "entry_count":len(ledger.get("entries",[])),
+                        "artifact_sha256":artifact["binding"]["artifact_sha256"],
+                        "ledger_sha256":ledger["binding"]["ledger_sha256"]}
+        except (OSError,json.JSONDecodeError,KeyError,TrustArtifactError) as exc:
+            result={"verdict":"FAIL","policy":"strict","failures":[str(exc)],"entry_count":0}
+    print(json.dumps(result,indent=2,ensure_ascii=False))
     return 0 if result["verdict"]=="PASS" else EXIT["audit"]
 
 def cmd_sgr(args):

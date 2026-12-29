@@ -56,6 +56,11 @@ def verify_pair(artifact: dict, ledger: dict) -> list[str]:
         failures.append("artifact and ledger binding metadata disagree")
     if ab.get("algorithm") != "sha256-canonical-payload-v1":
         failures.append("unsupported artifact/ledger binding algorithm")
+    artifact_semantics = artifact.get("dsa_semantics")
+    ledger_chain = ledger.get("audit_chain")
+    ledger_semantics = ledger_chain.get("dsa_semantics") if isinstance(ledger_chain, dict) else None
+    if not isinstance(artifact_semantics, str) or artifact_semantics != ledger_semantics:
+        failures.append("artifact and ledger DSA semantics versions disagree")
     expected_artifact = sha256_payload(_artifact_material(artifact))
     expected_ledger = sha256_payload(_ledger_material(ledger))
     if ab.get("artifact_sha256") != expected_artifact:
@@ -181,18 +186,33 @@ def verify_trusted_execution(
     source = Path(source_path)
     source = (root / source).resolve() if not source.is_absolute() else source.resolve()
     source_records = artifact.get("source_files")
-    if not isinstance(source_records, dict):
-        raise TrustArtifactError("artifact source_files binding is missing")
+    if not isinstance(source_records, dict) or not source_records:
+        raise TrustArtifactError("artifact source_files binding is missing or empty")
+    normalized_records = {}
+    for relative_path, expected_hash in source_records.items():
+        relative_path_obj = Path(relative_path)
+        if relative_path_obj.is_absolute() or ".." in relative_path_obj.parts:
+            raise TrustArtifactError(f"unsafe source path in artifact: {relative_path}")
+        candidate = (root / relative_path_obj).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError as exc:
+            raise TrustArtifactError(f"source path escapes project root: {relative_path}") from exc
+        if not isinstance(expected_hash, str) or len(expected_hash) != 64:
+            raise TrustArtifactError(f"invalid source SHA-256 record: {relative_path}")
+        try:
+            actual_hash = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        except OSError as exc:
+            raise TrustArtifactError(f"trusted source cannot be read: {relative_path}") from exc
+        if actual_hash != expected_hash:
+            raise TrustArtifactError(f"source SHA-256 mismatch: {relative_path}")
+        normalized_records[str(relative_path_obj)] = expected_hash
     try:
         relative = str(source.relative_to(root))
     except ValueError as exc:
         raise TrustArtifactError("source is outside the trusted project root") from exc
-    expected = source_records.get(relative)
-    if not isinstance(expected, str):
+    if relative not in normalized_records:
         raise TrustArtifactError(f"source is not part of this trusted build: {relative}")
-    actual = hashlib.sha256(source.read_bytes()).hexdigest()
-    if actual != expected:
-        raise TrustArtifactError(f"source SHA-256 mismatch: {relative}")
     return {
         "status": "TRUSTED",
         "policy": policy.get("name", "strict"),
