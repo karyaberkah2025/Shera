@@ -1004,3 +1004,8 @@ Runner #354 tested commit `a70f03c19cdc640a2215b999211fcf6b3758f0cf`. The F2-C r
 ### Runner #355 — RED, preserved
 
 Runner #355 tested commit `f88654fd089a230f23286476b81add5f337123fc`. The F2-C fixtures were changed from the invalid `match` statement to Shera's actual `flow` match construct, but placed the first pattern on the line after the opening `|`. The parser requires the first pattern immediately after that delimiter (for example, `flow value | OptionSome[x] -> ...`); it correctly rejected the newline-separated fixture. This is another assistant-authored fixture formatting error, not a reason to change the parser or EBNF. The fixtures are corrected in place. Runner #355 remains RED in the audit history.
+
+
+### Runner #356 — RED, preserved
+
+Runner #356 tested commit `0af2b2915d2006c4623ea0684819be0c38585143`. The parser fixtures now used valid `flow` syntax, and the unified suite narrowed to one runtime failure: `Interpreter.match_pattern()` expects shape field metadata as a list of `(field_name, field_type)` tuples, while the new built-in Option/Result helper supplied a dictionary. This is an assistant-authored runtime representation mismatch. The fix makes built-in variant metadata use the interpreter's existing tuple-list contract; checker and DSA retain their own dictionary representation. Runner #356 remains RED in the audit history.

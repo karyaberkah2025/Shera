@@ -22,9 +22,9 @@ def builtin_variants(type_name):
     if parsed is None: return None
     name,args=parsed
     if name=="Option" and len(args)==1:
-        return {"OptionNone":{}, "OptionSome":{"value":args[0]}}
+        return {"OptionNone":[], "OptionSome":[("value",args[0])]}
     if name=="Result" and len(args)==2:
-        return {"ResultOk":{"value":args[0]}, "ResultErr":{"error":args[1]}}
+        return {"ResultOk":[("value",args[0])], "ResultErr":[("error",args[1])]}
     return None
 
 
