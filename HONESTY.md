@@ -1147,3 +1147,19 @@ The B2 implementation adds a local module trust sidecar for every realm imported
 | Runner acceptance | Pending | The gate is not accepted until the exact commit's GitHub Actions run is GREEN. |
 
 The top-level build artifact embeds validated imported-module ledger snapshots. Its existing artifact/ledger binding therefore includes those snapshots. Strict execution rechecks the top-level pair, policy, and source hashes. Sidecar SHA3 is an integrity checksum, not an authentication signature; do not describe it as protection against an attacker who can rewrite and recompute the sidecar.
+
+## Gate B2-G1 — Native bring parity
+
+- `shera build-native --policy=strict` now runs the same transitive imported-module ledger preflight as `shera build`, before compiler invocation, temporary output creation, or binary emission.
+- Native strict preflight uses `strict.policy` and rejects missing, stale, tampered, UNKNOWN, unresolved, or below-threshold module evidence with exit code 8 and the root-to-module import chain.
+- Native development builds generate module sidecars through the real mutation engine. The strict phase must be run after development evidence generation and after every source/spec change.
+- The native source aggregate includes source files from the resolved transitive `bring` graph, including when the user selects only the entry file.
+- Both native `manifest.json` and `ledger.json` embed imported module ledger snapshots and import chains. When a signing key is supplied, the Ed25519 signature covers the manifest snapshots.
+- Native development outputs are labelled `verified-partial` (or `unverified` for Tier 1); they are never labelled `verified`.
+
+### Remaining B2 native debt
+
+- Strict native builds re-run mutation analysis for every imported dependency on each build; there is no mutation-evidence cache yet. This is a performance debt, not a trust bypass.
+- Per-act mutation-threshold enforcement for native root acts is not yet at parity with `evaluate_policy` in `shera build`. Native strict still checks DSA semantic proof for root acts, but does not yet apply the strict policy's per-act mutation threshold to those root acts. This separate gate must be completed before a public package registry is introduced.
+- These limitations are not hidden by the imported-module gate; the native binary label remains `verified-partial`.
+

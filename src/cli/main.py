@@ -332,8 +332,20 @@ def _bring_import_chains(entry_realm, modules):
     return chains
 
 
+def _module_source_path_for_realm(project_root, realm):
+    parts = realm.split(".")
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        raise ModuleResolutionError(f"invalid module realm for source path: {realm!r}")
+    if parts[0] == "std":
+        if len(parts) < 2:
+            raise ModuleResolutionError("the std realm requires a module name")
+        return Path(project_root).resolve() / "stdlib" / Path(*parts[1:]).with_suffix(".sx")
+    return Path(project_root).resolve() / Path(*parts).with_suffix(".sx")
+
+
 def _bring_module_contexts(loaded):
-    """Collect every imported realm and all root-to-dependency import chains."""
+    """Collect imported module source paths and every root-to-dependency chain."""
+    root = Path.cwd().resolve()
     source_by_realm = {
         program.realm: (Path(path), program)
         for path, program in loaded
@@ -344,6 +356,10 @@ def _bring_module_contexts(loaded):
             continue
         linked = load_linked_project(path)
         chains = _bring_import_chains(entry_program.realm, linked.modules)
+        for realm, module_program in linked.modules.items():
+            source_by_realm.setdefault(
+                realm, (_module_source_path_for_realm(root, realm), module_program)
+            )
         for realm in linked.order:
             if realm == entry_program.realm:
                 continue
@@ -351,6 +367,31 @@ def _bring_module_contexts(loaded):
                 " -> ".join(chains.get(realm, [entry_program.realm, realm]))
             )
     return source_by_realm, chains_by_realm
+
+
+def _native_source_file_hashes(loaded):
+    """Hash every source in the resolved native bring graph, including selected-file builds."""
+    root = Path.cwd().resolve()
+    sources = {}
+    for path, program in loaded:
+        source_path = Path(path).resolve()
+        try:
+            relative = source_path.relative_to(root).as_posix()
+        except ValueError as exc:
+            raise ModuleResolutionError(f"source is outside project root: {source_path}") from exc
+        sources[relative] = hashlib.sha256(source_path.read_bytes()).hexdigest()
+        if not program.brings:
+            continue
+        linked = load_linked_project(source_path)
+        for realm in linked.order:
+            module_path = _module_source_path_for_realm(root, realm)
+            if not module_path.is_file():
+                raise ModuleResolutionError(
+                    f"resolved module source is missing for {realm}: {module_path}"
+                )
+            relative_module = module_path.relative_to(root).as_posix()
+            sources[relative_module] = hashlib.sha256(module_path.read_bytes()).hexdigest()
+    return dict(sorted(sources.items()))
 
 
 def _resolve_bring_module_ledgers(loaded, *, strict, tier=2, threshold=0.8):
@@ -890,6 +931,33 @@ def cmd_build_native(args):
         getattr(args, "strict", False)
         or getattr(args, "policy", "development") == "strict"
     )
+    module_ledgers = {}
+    native_policy = None
+    if any(program.brings for _, program in loaded):
+        try:
+            native_policy = load_policy(getattr(args, "policy_file", "strict.policy"))
+            if strict_policy and not native_policy.get("require_bring_mutation_gate", False):
+                raise TrustArtifactError(
+                    "strict native policy must enable require_bring_mutation_gate"
+                )
+            module_ledgers, bring_failures = _resolve_bring_module_ledgers(
+                loaded,
+                strict=strict_policy,
+                tier=getattr(args, "tier", 2),
+                threshold=float(native_policy["mutation_threshold"]),
+            )
+        except (TrustArtifactError, ModuleLedgerError, ModuleResolutionError, OSError, ValueError) as exc:
+            print(f"native bring trust policy error: UNKNOWN: {exc}", file=sys.stderr)
+            return EXIT["audit"]
+        if bring_failures:
+            print(json.dumps({
+                "status": "POLICY_REJECTED" if strict_policy else "MODULE_LEDGER_FAILED",
+                "policy": native_policy.get("name", "strict"),
+                "failures": bring_failures,
+                "summary": "Native build ditolak: bukti mutation untuk graf bring tidak valid.",
+                "artifact_emitted": False,
+            }, indent=2, ensure_ascii=False), file=sys.stderr)
+            return EXIT["audit"]
     if signing_key:
         try:
             signing_key = _external_key_path(signing_key, "private signing key")
@@ -917,10 +985,11 @@ def cmd_build_native(args):
     build_env = dict(os.environ)
     build_env["SOURCE_DATE_EPOCH"] = source_date_epoch
 
-    source_files = {
-        Path(path).as_posix(): hashlib.sha256(Path(path).read_bytes()).hexdigest()
-        for path, _ in sorted(loaded, key=lambda item: item[0].as_posix())
-    }
+    try:
+        source_files = _native_source_file_hashes(loaded)
+    except (OSError, ModuleResolutionError) as exc:
+        print(f"native source binding error: {exc}", file=sys.stderr)
+        return EXIT["module"]
     link_source_hashes = {
         path.as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in link_sources
@@ -958,6 +1027,9 @@ def cmd_build_native(args):
         "shera_source_files_hash": shera_source_hash,
         "compiler_invocations": [],
         "acts": [],
+        "policy": "strict" if strict_policy else "development",
+        "binary_label": "unverified" if getattr(args, "tier", 2) == 1 else "verified-partial",
+        "module_ledgers": [module_ledgers[realm] for realm in sorted(module_ledgers)],
         "artifact_emitted": False,
     }
 
@@ -1176,6 +1248,9 @@ def cmd_build_native(args):
         "compiler_sha256": hashlib.sha256(Path(compiler).resolve().read_bytes()).hexdigest(),
         "flags": flags,
         "source_date_epoch": int(source_date_epoch),
+        "policy": "strict" if strict_policy else "development",
+        "binary_label": "unverified" if getattr(args, "tier", 2) == 1 else "verified-partial",
+        "module_ledgers": [module_ledgers[realm] for realm in sorted(module_ledgers)],
         "link_sources": [path.as_posix() for path in link_sources],
         "link_source_hashes": link_source_hashes,
         "header_hashes": header_hashes,
@@ -1654,7 +1729,7 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
+    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
     s=subs.add_parser("exec-native"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_native)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
