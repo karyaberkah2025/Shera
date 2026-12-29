@@ -217,3 +217,10 @@ Historical audit notes above remain as dated records and are superseded where th
 - Tightened automatic-tier development build labelling: even when all obligations are PROVEN, a development-profile build is `verified-partial`; the `verified` label is reserved for the strict profile. This prevents the build label from overstating the profile's guarantees.
 - Recorded remaining native debts: strict builds currently re-run mutation evidence for every dependency without a cache, and per-act mutation-threshold enforcement for native root acts is not yet at parity with `evaluate_policy`. The latter must be addressed before a public package registry.
 
+
+## 2026-12-29 — B1 capability authority and read-use contract
+
+- Specified policy-registered capability bonds as host-minted values injected only at the entry-act boundary; source-level construction is rejected with E-CAP-001.
+- Defined read-use as non-moving direct argument passing for the same registered capability type, while aliasing, assignment, storage, and return remain forbidden.
+- Bound capability types to one effect, operation allow-list, and scope in host policy; unregistered bonds retain the v0.1.2 strict linear semantics.
+- Specified host-broker path canonicalization and runtime scope-violation exit code 6. No EBNF changes.
