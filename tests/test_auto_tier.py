@@ -160,6 +160,28 @@ class AutomaticTierTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    def test_auto_build_is_verified_only_when_every_obligation_is_proven(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            self.make_build_project(root)
+            previous=os.getcwd()
+            try:
+                os.chdir(root)
+                with patch("src.cli.main.project_files",return_value=[Path("main.sx")]):
+                    stdout=io.StringIO()
+                    with contextlib.redirect_stdout(stdout):
+                        code=main(["build","--tier=auto"])
+                self.assertEqual(code,0,stdout.getvalue())
+                manifest=json.loads((root/".shera/build/manifest.json").read_text())
+                self.assertEqual(manifest["binary_label"],"verified")
+                obligations=manifest["verification_obligations"]
+                self.assertEqual(len(obligations),2)
+                self.assertTrue(all(item["verdict"]=="PROVEN" for item in obligations))
+                self.assertTrue(all(item["tier_used"] in (2,3) for item in obligations))
+                self.assertEqual(manifest["builds"][0]["acts"][0]["guards"],[])
+            finally:
+                os.chdir(previous)
+
     def test_strict_build_rejects_remaining_unknown(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); self.make_build_project(root); previous=os.getcwd()
