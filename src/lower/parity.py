@@ -132,7 +132,7 @@ def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any]
         return f"((shera_list_int){{.data={data}, .len={len(expr.children)}}})"
     if expr.kind == "member" and expr.value == "len":
         base = _emit(expr.children[0], env, "List<Int>", shapes, owners)
-        return f"({base}).len"
+        return f"shera_list_len(({base}))"
     if expr.kind == "call":
         target = expr.children[0]
         if target.kind == "ident" and target.value in owners:
@@ -166,6 +166,43 @@ def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any]
         raise NativeLoweringError("old(shape) is outside the F3-A2 native fragment")
     if expr.kind == "result" and expected in shapes:
         raise NativeLoweringError("shape-valued result references are outside the F3-A2 native fragment")
+    if expr.kind == "unary":
+        child = _emit(expr.children[0], env, expected if expr.value == "-" else "Bool", shapes, owners)
+        if expr.value == "!":
+            return f"(!({child}))"
+        if expr.value == "-":
+            if expected in _INT_TYPES:
+                suffix = f"i{_INT_TYPES[expected][5]}"
+                return f"shera_{suffix}_neg({child})"
+            return f"(-({child}))"
+    if expr.kind == "binary":
+        op = expr.value
+        if op in ("&&", "||", "implies"):
+            left = _emit(expr.children[0], env, "Bool", shapes, owners)
+            right = _emit(expr.children[1], env, "Bool", shapes, owners)
+            return f"((!({left})) || ({right}))" if op == "implies" else f"(({left}) {op} ({right}))"
+        if op in ("==", "!=", "<", "<=", ">", ">="):
+            operand_type = _infer(expr.children[0], env, shapes, owners)
+            left = _emit(expr.children[0], env, operand_type, shapes, owners)
+            right = _emit(expr.children[1], env, operand_type, shapes, owners)
+            return f"(({left}) {op} ({right}))"
+        left = _emit(expr.children[0], env, expected, shapes, owners)
+        right = _emit(expr.children[1], env, expected, shapes, owners)
+        if expected in _INT_TYPES:
+            suffix = f"i{_INT_TYPES[expected][5]}"
+            helper = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "mod"}[op]
+            return f"shera_{suffix}_{helper}(({left}), ({right}))"
+        if expected == "Int" and op == "/":
+            return f"shera_int_div(({left}), ({right}))"
+        if expected == "Int" and op == "%":
+            return f"shera_int_mod(({left}), ({right}))"
+        return f"(({left}) {op} ({right}))"
+    if expr.kind == "ite":
+        condition, yes, no = expr.children
+        cond = _emit(condition, env, "Bool", shapes, owners)
+        yes_code = _emit(yes, env, expected, shapes, owners)
+        no_code = _emit(no, env, expected, shapes, owners)
+        return f"(({cond}) ? ({yes_code}) : ({no_code}))"
     if expr.kind == "member" or expr.kind == "call":
         raise NativeLoweringError("unsupported aggregate expression in native lowering")
     return _emit_expr(expr, env, expected)
@@ -358,6 +395,41 @@ def lower_native_parity_act(
     params = []
     widths = set()
     used_shapes = set()
+    list_parameter_names = {param.name for param in act.params if str(param.type) == "List<Int>"}
+    def uses_list_parameter(expr):
+        if expr is None:
+            return False
+        if (
+            expr.kind == "member" and expr.children
+            and expr.children[0].kind == "ident"
+            and expr.children[0].value in list_parameter_names
+        ):
+            return True
+        if (
+            expr.kind == "call" and expr.children
+            and expr.children[0].kind == "ident"
+            and expr.children[0].value in list_parameter_names
+        ):
+            return True
+        return any(uses_list_parameter(child) for child in expr.children)
+    def list_used_in_block(statements):
+        for stmt in statements:
+            if uses_list_parameter(stmt.expr) or list_used_in_block(stmt.body):
+                return True
+            for _, arm in stmt.arms:
+                if isinstance(arm, Expr) and uses_list_parameter(arm):
+                    return True
+                if isinstance(arm, list) and list_used_in_block(arm):
+                    return True
+        return False
+    list_parameter_used = (
+        any(uses_list_parameter(expr) for expr in [*act.asks, *act.vows])
+        or list_used_in_block(act.body)
+    )
+    if list_parameter_names and not list_parameter_used:
+        raise NativeLoweringError(
+            "List<Int> parameter is not used by a DSA-proven len/index operation; native admission is denied"
+        )
     for param in act.params:
         typ = str(param.type)
         if typ.startswith(("Option<", "Result<")):
@@ -453,6 +525,10 @@ typedef struct { const int64_t *data; size_t len; } shera_list_int;
 static int64_t shera_list_at(shera_list_int xs, int64_t i) {
     if (i < 0 || (uint64_t)i >= xs.len || xs.data == NULL) shera_native_panic();
     return xs.data[i];
+}
+static int64_t shera_list_len(shera_list_int xs) {
+    if (xs.len > (size_t)INT64_MAX) shera_native_panic();
+    return (int64_t)xs.len;
 }
 """
     shape_defs = _shape_declarations(program, shapes, used_shapes)
