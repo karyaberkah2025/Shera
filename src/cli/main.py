@@ -617,6 +617,7 @@ def _foreign_boundary_record(act):
 
 def _native_exe_wrapper(act):
     """Emit a scalar argv/main wrapper; native pact failures map to interpreter runtime exit 6."""
+    from src.lower.lower import NativeLoweringError
     scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
     for param in act.params:
         if str(param.type) not in scalar_types:
@@ -656,7 +657,7 @@ def _native_exe_wrapper(act):
             end = f"_shera_end_{index}"
             parse_args.append(
                 f"    errno = 0; char *{end} = NULL; long long {raw} = strtoll(argv[{index}], &{end}, 10);\\n"
-                f'    if (errno != 0 || {end} == argv[{index}] || *{end} != \\'\\\\0\\' || '
+                f"    if (errno != 0 || {end} == argv[{index}] || *{end} != 0 || "
                 f"{raw} < (long long){bounds[0]} || {raw} > (long long){bounds[1]}) "
                 f'{{ fprintf(stderr, "invalid {typ} argument: {param.name}\\n"); return 64; }}\\n'
                 f"    {name} = ({ctype}){raw};"
@@ -748,6 +749,9 @@ def cmd_build_native(args):
     toolchain = (version_run.stdout or version_run.stderr).splitlines()[0] if version_run.returncode == 0 else args.cc
     opt_level = getattr(args, "opt_level", "2")
     exe_mode = bool(getattr(args, "exe", False))
+    if exe_mode and not signing_key:
+        print("--exe requires an external Ed25519 signing key", file=sys.stderr)
+        return EXIT["audit"]
     flags = (["-std=c11", f"-O{opt_level}", "-Wl,--build-id=none"] if exe_mode else
              ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none"])
     source_date_epoch = os.environ.get("SOURCE_DATE_EPOCH", "0")
