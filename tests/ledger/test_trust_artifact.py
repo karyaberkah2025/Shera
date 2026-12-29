@@ -105,7 +105,7 @@ class TrustArtifactTests(unittest.TestCase):
             self.assertEqual(result["status"], "TRUSTED")
             source.write_text(source.read_text() + "# tampered\n", encoding="utf-8")
             with self.assertRaisesRegex(TrustArtifactError, "source SHA-256 mismatch"):
-                verify_trusted_execution(artifact_path, ledger_path, source, policy_path)
+                verify_trusted_execution(artifact_path, ledger_path, source, policy_path, project_root=root)
 
 
     def test_cli_strict_run_executes_only_after_loader_accepts_bound_artifact(self):

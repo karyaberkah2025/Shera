@@ -371,7 +371,7 @@ def cmd_build(args):
         "acts":audit_acts,
         "obligations":audit_obligations,
     }
-    ledger_payload=Ledger().write(entries,audit_chain=audit_chain)
+    ledger_payload=Ledger(spec_version="0.1.2").write(entries,audit_chain=audit_chain)
     source_files={}
     for path,_ in loaded:
         source_path=Path(path)
