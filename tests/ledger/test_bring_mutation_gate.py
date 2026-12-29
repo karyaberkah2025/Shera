@@ -109,6 +109,11 @@ class BringMutationGateTests(unittest.TestCase):
 
     def test_strict_build_rejects_weak_transitive_module_and_reports_chain(self):
         self.dev_build()
+        sidecar = json.loads(
+            module_ledger_path(self.root, "dep.c").read_text(encoding="utf-8")
+        )
+        score = sidecar["module"]["mutation"]["score"]
+        self.assertLess(score, 0.8, json.dumps(sidecar["module"]["mutation"], indent=2))
         status, stdout, stderr = self.strict_build()
         self.assertEqual(status, 8, stdout + stderr)
         self.assertIn("dep.c", stderr)
@@ -136,7 +141,7 @@ class BringMutationGateTests(unittest.TestCase):
         self.dev_build()
         path = module_ledger_path(self.root, "dep.c")
         ledger = json.loads(path.read_text(encoding="utf-8"))
-        ledger["module"]["mutation"]["score"] = 1.0
+        ledger["module"]["mutation"]["score"] = 0.0
         path.write_text(json.dumps(ledger), encoding="utf-8")
         status, stdout, stderr = self.strict_build()
         self.assertEqual(status, 8, stdout + stderr)
