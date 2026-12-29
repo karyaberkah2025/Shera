@@ -157,5 +157,52 @@ act echo [value ~ Option<Int>] give Option<Int> {
         with self.assertRaisesRegex(RuntimeGuardError,"runtime semantics for Option"):
             interpreter.call("echo",[None])
 
+
+    def test_list_literal_length_and_indexing_execute(self):
+        source = """realm runtime.list_index
+act main [] give Int {
+    hold values ~ List<Int> = [4, 7, 9]
+    give values[1] + values.len
+}
+"""
+        self.assertEqual(Interpreter(parse(source)).call("main", []), 10)
+
+    def test_list_indexing_rejects_negative_and_equal_length_indices(self):
+        source = """realm runtime.list_bounds
+act get [items ~ List<Int>, index ~ Int] give Int {
+    give items[index]
+}
+"""
+        interpreter = Interpreter(parse(source))
+        for values, index in (([5, 8], -1), ([5, 8], 2), ([], 0)):
+            with self.subTest(values=values, index=index):
+                with self.assertRaisesRegex(RuntimeGuardError, "list index out of bounds"):
+                    interpreter.call("get", [values, index])
+
+    def test_cli_maps_list_out_of_bounds_to_runtime_exit_code_six(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from src.cli.main import main
+
+        source = """realm runtime.cli_list_bounds
+act get [items ~ List<Int>, index ~ Int] give Int {
+    give items[index]
+}
+"""
+        program = parse(source)
+        output = io.StringIO()
+        errors = io.StringIO()
+        with patch(
+            "src.cli.main.load_linked_project",
+            return_value=SimpleNamespace(program=program, order=("runtime.cli_list_bounds",)),
+        ), patch("src.cli.main.verify_with_cache", return_value=([], 0)):
+            with redirect_stdout(output), redirect_stderr(errors):
+                code = main(["run", "unused.sx", "--act", "get", "--args", "[[5,8],2]"])
+        self.assertEqual(code, 6)
+        self.assertIn("list index out of bounds", errors.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,96 @@
+# F2 — Verified Data and Error Handling: Technical Design
+
+Status: engineering design baseline; not a completion claim.
+Target branch: `main`.
+Constraints: no EBNF changes; Packages A–D remain closed; no native backend in F2.
+F2 closes only when every gate has its own passing CI acceptance and its limitations are recorded in `HONESTY.md`.
+
+## Audit baseline
+
+The audit of the current `main` revision found:
+
+- The parser already accepts list literals and postfix indexing.
+- The checker already infers `List<T>`, validates integer list indices, and recognizes `.len`.
+- The interpreter already validates list element types at act boundaries, evaluates `.len`, evaluates indexing, and raises `RuntimeGuardError` for negative or out-of-range indices. The CLI maps runtime guards to exit code 6.
+- Existing interpreter tests cover list element validation and length, but did not cover successful indexing, negative/out-of-range indexing, or the CLI exit code.
+- DSA has no symbolic List representation. Its SMT type encoder supports Bool, Int, and signed Int8/16/32/64 only. `translate` treats `.member` as a record field and rejects non-variant calls, so List length/indexing cannot be proved.
+- Generic `Option<T>` and `Result<T,E>` pass type-arity validation but are explicitly rejected by runtime validation. Existing `stdlib/option.sx` and `stdlib/result.sx` are concrete shapes (`MaybeInt` and `Outcome`), not generic wrappers.
+- Closed-shape matching exists in the interpreter and a bounded single top-level match fragment exists in DSA. Nested/multiple matches and opaque Text payload proof remain unsupported.
+- The grammar has no generic function declarations, lambda expressions, or first-class function type syntax. Generic user-defined types are also unsupported.
+
+## F2-A — Runtime Collections
+
+Scope:
+- Preserve the existing `List<T>` runtime implementation.
+- Lock down `List<Int>` literal construction, `.len`, valid indexing, and element validation with regression tests.
+- Negative indices and indices equal to or greater than length must raise `RuntimeGuardError`; CLI execution must return exit code 6.
+- No list mutation, append, slicing, nested lists, or arbitrary generic collection claim is included in this gate.
+
+Acceptance:
+1. A List literal returns the expected element through indexing.
+2. `.len` returns the exact runtime length.
+3. Negative index, index == length, and indexing an empty list at zero raise the runtime guard.
+4. CLI reports exit code 6 for an out-of-bounds access.
+5. Wrong element types remain rejected at the act boundary.
+
+## F2-B — Sound DSA Collections
+
+Initial proof domain: immutable `List<Int>` parameters and expressions, integer indices, and the existing straight-line symbolic body fragment. No list mutation, nested lists, symbolic list equality, or arbitrary element types.
+
+Proposed symbolic representation:
+- Model each symbolic list as a pair: a non-negative mathematical integer length and an SMT array from mathematical integer indices to mathematical integer elements.
+- A list parameter receives a symbolic length and symbolic array. A list literal receives its exact length and an array populated with its literal elements.
+- `items.len` translates to the symbolic length.
+- `items[index]` translates to array select.
+- Each indexing operation creates an independent safety obligation: `0 <= index && index < items.len`. The obligation must be implied by the act's asks and the path constraints at that program point. It must not be assumed merely because the expression is being evaluated.
+- An unproved safety obligation is BREACH with a concrete index/length counterexample. Unsupported list forms remain UNKNOWN.
+- Extend the DSA semantics version and bind the new version into artifact/ledger metadata. Old artifacts must not be treated as if they used the new semantics.
+
+Acceptance:
+1. Guarded `safe_get` over `List<Int>` proves PROVEN at Tier 2.
+2. An index equal to length and an unguarded index each produce BREACH with concrete index and length.
+3. Runtime guard behavior agrees with DSA counterexamples for concrete reproductions.
+4. Valid concrete indices execute and return the same selected element represented by the symbolic expression.
+5. Unsupported element/container expressions return UNKNOWN, never PROVEN.
+6. Negative controls ensure the safety obligation cannot be discharged by a postcondition unrelated to index bounds.
+
+Implementation note: the current Z3 C API bridge does not expose array sorts/select/store. F2-B must add and test those bindings (or another formally equivalent encoding) rather than approximating a list with a fixed number of scalar slots. If an alternative bounded encoding is chosen, its length bound must be explicit in the proof scope and cannot silently restrict arbitrary runtime lists.
+
+## F2-C — Option/Result Runtime and Matching
+
+Runtime representation:
+- `Option<T>`: tagged `None` with no payload, or `Some` with exactly one payload of T.
+- `Result<T,E>`: tagged `Ok` with one T payload, or `Err` with one E payload.
+- Validate tag, payload arity, and recursively validate payload types at act boundaries.
+- Matching must be exhaustive for the built-in variants; malformed values and non-exhaustive runtime matches fail closed.
+- `unwrap_or` is permitted only for Option and must return the Some payload or the provided default for None. It must never panic.
+- DSA initially supports only explicitly implemented primitive payload combinations. Text payloads and unsupported nested shapes remain UNKNOWN.
+
+Design blocker requiring honest scope control:
+- A general `map` requires a callback/function value or lambda. The current grammar has neither; the checker/interpreter do not implement higher-order calls, and DSA does not prove interprocedural act calls. Therefore a generic `map`-PROVEN claim cannot be implemented honestly as a routine Option helper under the current constraints. Do not fake it with a fixed transformation. Before accepting map, define and test a bounded callback contract and sound DSA composition; otherwise record map as deferred/UNKNOWN for F2.
+
+Acceptance:
+1. Runtime constructs, transports, validates, and matches Option and Result values.
+2. Exhaustive Some/None and Ok/Err matches execute correctly.
+3. Missing/malformed variants are rejected.
+4. `unwrap_or` behaves correctly for both variants and is proven only in supported DSA cases.
+5. Unguarded unwrap is not introduced. Any future unwrap must be rejected or produce a statically checked safety obligation.
+6. Unsupported payload proof remains UNKNOWN.
+
+## F2-D — Bounded Built-in Generic Instantiation and Differential Interpreter Tests
+
+The current language does not declare generic functions or generic user-defined types. Thus this gate is limited to a documented whitelist of built-in instantiations (initially `List<Int>`, `Option<Int>`, and concrete `Result` payload combinations selected by F2-C). It is not full generic-function monomorphization.
+
+Acceptance:
+1. Each whitelisted built-in instantiation passes parser, checker, runtime, and applicable DSA tests.
+2. Non-whitelisted or unsupported instantiations fail closed as UNKNOWN or a clear checker rejection; they never inherit a PROVEN result from another type.
+3. The same fixture corpus runs through interpreter execution and DSA; the report records both outcomes and their relationship.
+4. DSA BREACH counterexamples are replayed against the interpreter and produce the corresponding runtime guard failure where the obligation is a runtime safety guard.
+5. No native backend, concurrency, registry, or EBNF change is part of F2.
+
+## Gate and stop policy
+
+- F2-A, F2-B, F2-C, and F2-D each require a separate CI-visible acceptance result.
+- A gate is GREEN only when its positive tests, negative controls, and relevant regression suite pass on the exact main commit.
+- F2 remains open until all four gates are GREEN and `HONESTY.md` documents the implemented proof/runtime boundary.
+- F3 remains closed until F2 is GREEN.
