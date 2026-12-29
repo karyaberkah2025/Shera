@@ -252,10 +252,15 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                 instance.exports(store)["shera_host_add"](store, handle, -7, 2)
             self.assertEqual(broker.calls, 1)
             self.assertEqual(broker.events[-1]["status"], "RETURNED")
-            broker.events.append({"operation": "shera_host_add", "status": "VOW_FAILURE_OR_POST_IMPORT_TRAP",
-                                  "assumption_recorded": True, "verdict": "UNKNOWN"})
-            self.assertTrue(broker.events[-1]["assumption_recorded"])
-            self.assertEqual(broker.events[-1]["verdict"], "UNKNOWN")
+            event = {"operation": "shera_host_add", "status": "VOW_FAILURE_OR_POST_IMPORT_TRAP",
+                     "assumption_recorded": True, "verdict": "UNKNOWN"}
+            from src.runtime.wasm_host import _append_wasm_runtime_ledger
+            ledger_path = Path(directory) / "ledger.json"
+            ledger_path.write_text(json.dumps({"status": "BUILT"}), encoding="utf-8")
+            _append_wasm_runtime_ledger(ledger_path, [event])
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            self.assertTrue(ledger["runtime_events"][0]["assumption_recorded"])
+            self.assertEqual(ledger["runtime_events"][0]["verdict"], "UNKNOWN")
 
     def test_wasm_rejects_every_host_import_except_registered_operation(self):
         act = self._host_add_act()
