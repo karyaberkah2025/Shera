@@ -12,6 +12,8 @@ from src.ledger.trust import (TrustArtifactError, load_policy, evaluate_policy, 
 from src.sgr.emit import act_sgr
 from src.lower.lower import lower_act
 from src.interp.interpreter import run_program, RuntimeGuardError
+from src.runtime.capabilities import HostFunctionRegistry
+from src.runtime.filesystem import FilesystemReadBroker
 from src.mutate.mutate import mutation_report
 from src.modules.loader import load_linked_project, ModuleResolutionError, parse_bring
 from src.ledger.module_trust import (
@@ -1690,7 +1692,29 @@ def cmd_run(args):
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     check_or_exit(p, policy=policy)
     try:
-        argv=json.loads(args.args) if args.args else []
+        argv=json.loads(args.args) if args.args is not None else []
+        if not isinstance(argv, list):
+            raise RuntimeGuardError("--args must be a JSON array")
+        selected_name=args.act or ("main" if any(a.name=="main" for a in p.acts) else None)
+        selected=next((a for a in p.acts if a.name==selected_name), None)
+        if selected is None:
+            candidates=[a for a in p.acts if not a.params]
+            selected=next((a for a in p.acts if a.name==selected_name), candidates[0] if candidates else None)
+        cap_positions=[i for i,param in enumerate(selected.params if selected else []) if str(param.type)=="FileReadCap"]
+        if cap_positions:
+            if selected.name != "main":
+                raise RuntimeGuardError("FileReadCap bootstrap is restricted to entry act main; non-entry act JSON invocation denied")
+            if cap_positions != [0]:
+                raise RuntimeGuardError("FileReadCap bootstrap requires the capability parameter to be first")
+            if args.args is not None and len(argv) >= len(selected.params):
+                raise RuntimeGuardError("JSON argument forgery denied for registered FileReadCap parameter")
+            broker=FilesystemReadBroker(Path.cwd())
+            capability=broker.mint()
+            registry=HostFunctionRegistry()
+            registry.register("fs.read_text", lambda values, vm: broker.read_text(values[0], values[1]), ("IO",))
+            argv=[capability, *argv]
+        else:
+            registry=HostFunctionRegistry()
         reports,_=verify_with_cache(p,args.tier,checker_policy=policy)
         if any(item["verdict"]=="BREACH" for item in reports):
             print(json.dumps({"status":"BREACH","tier":args.tier,"reports":reports,
@@ -1700,7 +1724,7 @@ def cmd_run(args):
             print(json.dumps({"status":"UNKNOWN","tier":3,"reports":reports,
                               "summary":"; ".join(verification_summary(x) for x in reports if x.get("verdict")=="UNKNOWN")},ensure_ascii=False),file=sys.stderr)
             return EXIT["unknown"]
-        value=run_program(p,args.act,argv)
+        value=run_program(p,args.act,argv,host_functions=registry)
         print(json.dumps({"result":value,"tier":args.tier,"verification":reports,
                           "runtime_guards":"ACTIVE","linked_realms":list(linked.order),
                           "trust":trust},ensure_ascii=False))
