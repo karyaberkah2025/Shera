@@ -114,6 +114,7 @@ class F4HygieneTrustTests(unittest.TestCase):
             self.assertEqual(len(compiler_calls), 1)
             command = compiler_calls[0]
             source_args = command[command.index("-shared") + 1:command.index("-o")]
+            source_args = [item for item in source_args if not item.startswith("-")]
             self.assertEqual(len(source_args), 2, command)
             self.assertTrue(source_args[0].endswith(".gen.c"), source_args)
             self.assertTrue(source_args[1].endswith("native/ffi_impl.c"), source_args)
