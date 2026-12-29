@@ -378,7 +378,15 @@ def lower_native_foreign_stub(
     body.append("    return shera_result;")
 
     helpers = _intn_helpers(used_widths)
-    includes = """#include <stdbool.h>
+    if target == "wasm32":
+        includes = """#include <stdbool.h>
+#include <stdint.h>
+#include <limits.h>
+
+static void shera_native_panic(void) { __builtin_trap(); }
+"""
+    else:
+        includes = """#include <stdbool.h>
 #include <stdint.h>
 #include <limits.h>
 #include <stdlib.h>
@@ -432,6 +440,7 @@ def lower_native_act(
     semantic_proof: NativeSemanticProof | None = None,
     elide_guards: bool = False,
     program=None,
+    target: str = "native",
 ) -> str:
     """Return C source for one act in the versioned DSA-bounded native subset.
 
@@ -451,6 +460,11 @@ def lower_native_act(
             }:
                 return True
         return any(has_advanced_expr(child) for child in expr.children)
+
+    if target not in ("native", "wasm32"):
+        raise NativeLoweringError(f"unsupported native target: {target}")
+    if target == "wasm32" and act.foreign:
+        raise NativeLoweringError("WASM host imports are excluded until the capability-handle ABI and host broker are implemented; foreign acts are not stubbed")
 
     shape_names = {shape.name for shape in getattr(program, "shapes", [])}
     advanced_types = {"List<Int>", "Option<Int>", "Result<Int,Int>"} | shape_names
@@ -488,6 +502,8 @@ def lower_native_act(
         # Preserve the A1 explicit unsupported-statement diagnostic for loops
         # when callers use the legacy AST-only lowerer without Program context.
         has_advanced = False
+    if target == "wasm32" and has_advanced:
+        raise NativeLoweringError("wasm32 currently admits only the scalar F3-A1 emitter subset; aggregate F3-A2 constructs are explicitly excluded")
     if has_advanced:
         from src.lower.parity import lower_native_parity_act
         return lower_native_parity_act(

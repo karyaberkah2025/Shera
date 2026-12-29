@@ -1008,6 +1008,23 @@ def cmd_build_native(args):
             print(str(exc), file=sys.stderr)
             return EXIT["audit"]
 
+    target = getattr(args, "target", "native")
+    if target not in ("native", "wasm32"):
+        print(f"unsupported build target: {target}", file=sys.stderr)
+        return EXIT["syntax"]
+    if target == "wasm32":
+        if exe_mode if "exe_mode" in locals() else bool(getattr(args, "exe", False)):
+            print("wasm32 does not support --exe", file=sys.stderr)
+            return EXIT["type"]
+        if link_sources:
+            print("wasm32 currently rejects hand-written C link sources; no unverified imports are admitted", file=sys.stderr)
+            return EXIT["type"]
+        scalar_types = {"Bool", "Int8", "Int16", "Int32", "Int64"}
+        for _, candidate_program in loaded:
+            for candidate_act in candidate_program.acts:
+                if candidate_act.foreign or any(str(p.type) not in scalar_types for p in candidate_act.params) or str(candidate_act.return_type) not in scalar_types:
+                    print(f"wasm32 scalar subset rejection: {candidate_act.name} has a foreign boundary or non-IntN/Bool ABI", file=sys.stderr)
+                    return EXIT["type"]
     compiler = shutil.which(args.cc)
     if not compiler:
         print(f"native C compiler not found: {args.cc}", file=sys.stderr)
@@ -1019,8 +1036,12 @@ def cmd_build_native(args):
     if exe_mode and not signing_key:
         print("--exe requires an external Ed25519 signing key", file=sys.stderr)
         return EXIT["audit"]
-    flags = (["-std=c11", f"-O{opt_level}", "-Wl,--build-id=none"] if exe_mode else
-             ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none"])
+    flags = (
+        ["--target=wasm32-unknown-unknown", "-std=c11", f"-O{opt_level}", "-ffreestanding", "-fno-builtin", "-nostdlib", "-Wl,--no-entry", "-Wl,--export-all", "-Wl,--strip-all"]
+        if target == "wasm32" else
+        (["-std=c11", f"-O{opt_level}", "-Wl,--build-id=none"] if exe_mode else
+         ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none"])
+    )
     source_date_epoch = os.environ.get("SOURCE_DATE_EPOCH", "0")
     if not source_date_epoch.isdigit():
         print("SOURCE_DATE_EPOCH must be a non-negative integer", file=sys.stderr)
@@ -1057,11 +1078,13 @@ def cmd_build_native(args):
         shutil.rmtree(temporary)
     temporary.mkdir(parents=True, exist_ok=True)
 
+    lowering_semantics = f"{LOWERING_SEMANTICS}+target={target}"
     ledger = {
         "schema_version": 1,
+        "target": target,
         "source_files_hash": aggregate_hash,
         "dsa_semantics": DSA_SEMANTICS,
-        "lowering_semantics": LOWERING_SEMANTICS,
+        "lowering_semantics": lowering_semantics,
         "toolchain": toolchain,
         "flags": flags,
         "link_sources": [path.as_posix() for path in link_sources],
@@ -1178,6 +1201,7 @@ def cmd_build_native(args):
                     semantic_proof=semantic_proof,
                     elide_guards=elide_guards,
                     program=program,
+                    target=target,
                 )
                 if exe_mode:
                     c_source += _native_exe_wrapper(act)
@@ -1187,7 +1211,7 @@ def cmd_build_native(args):
             safe_name = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in f"{program.realm}_{act.name}")
             c_name = f"{safe_name}.gen.c"
             c_path = temporary / c_name
-            binary_suffix = "exe" if exe_mode else "so"
+            binary_suffix = "wasm" if target == "wasm32" else ("exe" if exe_mode else "so")
             binary_path = temporary / f"{safe_name}.{binary_suffix}"
             c_path.write_text(c_source, encoding="utf-8")
             compile_inputs = [c_name]
@@ -1222,11 +1246,11 @@ def cmd_build_native(args):
                 "semantic_proof": "PROVEN" if semantic_proof is not None else "NOT_ISSUED",
                 "guard_decision": "removed" if elide_guards else "retained",
                 "guards_removed": bool(elide_guards),
-                "lowering_semantics": LOWERING_SEMANTICS,
+                "lowering_semantics": lowering_semantics,
                 "toolchain": toolchain,
                 "flags": flags,
                 "binary": binary_path.name,
-                "artifact_kind": "standalone-executable" if exe_mode else "shared-object",
+                "artifact_kind": "wasm-module" if target == "wasm32" else ("standalone-executable" if exe_mode else "shared-object"),
                 "binary_sha256": binary_hash,
                 "guards_retained": not elide_guards,
                 "kind": "foreign" if act.foreign else "shera",
@@ -1289,12 +1313,12 @@ def cmd_build_native(args):
     ]
     manifest = {
         "schema_version": 1,
-        "artifact_kind": "standalone-executable" if exe_mode else "shared-object",
+        "artifact_kind": "wasm-module" if target == "wasm32" else ("standalone-executable" if exe_mode else "shared-object"),
         "source_files_hash": aggregate_hash,
         "artifact_sha256": {item["binary"]: item["artifact_sha256"] for item in artifacts},
         "artifacts": artifacts,
         "dsa_semantics": DSA_SEMANTICS,
-        "lowering_semantics": LOWERING_SEMANTICS,
+        "lowering_semantics": lowering_semantics,
         "toolchain": toolchain,
         "compiler": str(Path(compiler).resolve()),
         "compiler_sha256": hashlib.sha256(Path(compiler).resolve().read_bytes()).hexdigest(),
@@ -1814,7 +1838,7 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
-    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
+    s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--target",choices=("native","wasm32"),default="native"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
     s=subs.add_parser("exec-native"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_native)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
