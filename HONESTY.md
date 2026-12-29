@@ -989,3 +989,8 @@ F2-B implementation:
 - DSA semantics version `f2-list-array-1` is included in the trust artifact metadata and proof-cache context fingerprint.
 
 F2-B proof boundary: only immutable `List<Int>`, Int indices, and the encoded bounded expression/control-flow fragment are proven. Other List element types, nested/mutable Lists, List equality, and List-valued returns are not claimed; unsupported cases fail closed as UNKNOWN. F2-C has not yet passed CI.
+
+
+### Runner #353 — RED, preserved
+
+Runner #353 tested commit `ac99aeaec224a7407617da2db654060cdc1b73a9`. The F2-C implementation reserved the unqualified variant names `None`, `Some`, `Ok`, and `Err` globally. This broke existing user-defined `Outcome` shapes and changed established checker diagnostics for local/parameter shadowing. The unified suite reported 350 tests with 4 failures and 7 errors; in particular, the existing DSA shape-match tests using `Ok`/`Err` failed before reaching DSA. This was an assistant-authored backward-compatibility/design mistake. No Package A-D test or shape definition will be removed or rewritten. The correction uses prefixed built-in constructors (`OptionNone`, `OptionSome`, `ResultOk`, `ResultErr`) and leaves unqualified variant names available to user shapes. Runner #353 remains RED in the audit history.

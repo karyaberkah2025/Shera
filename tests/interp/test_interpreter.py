@@ -154,12 +154,12 @@ act echo [value ~ Option<Int>] give Option<Int> {
 }
 """
         interpreter=Interpreter(parse(source))
-        some={"tag":"Some","values":[4]}
-        none={"tag":"None","values":[]}
+        some={"tag":"OptionSome","values":[4]}
+        none={"tag":"OptionNone","values":[]}
         self.assertEqual(interpreter.call("echo",[some]),some)
         self.assertEqual(interpreter.call("echo",[none]),none)
         with self.assertRaisesRegex(RuntimeGuardError,"expected Int"):
-            interpreter.call("echo",[{"tag":"Some","values":["bad"]}])
+            interpreter.call("echo",[{"tag":"OptionSome","values":["bad"]}])
 
 
     def test_list_literal_length_and_indexing_execute(self):

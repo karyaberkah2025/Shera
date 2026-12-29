@@ -143,12 +143,12 @@ class SMTEncoder:
         # Built-in generic wrappers are lowered to the same closed tagged-value
         # representation as user shapes for this deliberately bounded proof set.
         self.shapes.setdefault("Option<Int>",{
-            "None":{},
-            "Some":{"value":"Int"},
+            "OptionNone":{},
+            "OptionSome":{"value":"Int"},
         })
         self.shapes.setdefault("Result<Int,Int>",{
-            "Ok":{"value":"Int"},
-            "Err":{"error":"Int"},
+            "ResultOk":{"value":"Int"},
+            "ResultErr":{"error":"Int"},
         })
         self.variant_owners={
             variant_name:shape_name
@@ -422,10 +422,10 @@ class SMTEncoder:
                 default=self.translate(
                     e.children[2],env,"Int",symbolic_env,old_env
                 )
-                some_index=self.variant_indices["Option<Int>"]["Some"]
+                some_index=self.variant_indices["Option<Int>"]["OptionSome"]
                 some_tag=self.num(some_index,"Int")
                 condition=self.backend.mk_eq(self.ctx,option["__tag__"],some_tag)
-                payload=option["__payloads__"]["Some"]["value"]
+                payload=option["__payloads__"]["OptionSome"]["value"]
                 return self.backend.mk_ite(self.ctx,condition,payload,default)
             if target.kind=="ident" and target.value in self.variant_owners:
                 return self.variant_value(

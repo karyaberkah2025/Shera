@@ -22,9 +22,9 @@ def builtin_variants(type_name):
     if parsed is None: return None
     name,args=parsed
     if name=="Option" and len(args)==1:
-        return {"None":{}, "Some":{"value":args[0]}}
+        return {"OptionNone":{}, "OptionSome":{"value":args[0]}}
     if name=="Result" and len(args)==2:
-        return {"Ok":{"value":args[0]}, "Err":{"error":args[1]}}
+        return {"ResultOk":{"value":args[0]}, "ResultErr":{"error":args[1]}}
     return None
 
 
@@ -124,13 +124,13 @@ class Interpreter:
             if not isinstance(value,dict) or set(value)!={"tag","values"}:
                 raise RuntimeGuardError(f"{context}: expected tagged Option value")
             tag=value.get("tag"); payload=value.get("values")
-            if tag=="None" and payload==[]:
-                return {"tag":"None","values":[]}
-            if tag=="Some" and isinstance(payload,list) and len(payload)==1:
-                return {"tag":"Some","values":[
+            if tag=="OptionNone" and payload==[]:
+                return {"tag":"OptionNone","values":[]}
+            if tag=="OptionSome" and isinstance(payload,list) and len(payload)==1:
+                return {"tag":"OptionSome","values":[
                     self.validate_runtime_value(payload[0],type_ref.args[0],f"{context}.Some")
                 ]}
-            if tag not in ("None","Some"):
+            if tag not in ("OptionNone","OptionSome"):
                 raise RuntimeGuardError(f"{context}: unknown Option variant {tag!r}")
             raise RuntimeGuardError(f"{context}: malformed Option variant {tag!r}")
         if name=="Result":
@@ -139,12 +139,12 @@ class Interpreter:
             if not isinstance(value,dict) or set(value)!={"tag","values"}:
                 raise RuntimeGuardError(f"{context}: expected tagged Result value")
             tag=value.get("tag"); payload=value.get("values")
-            if tag in ("Ok","Err") and isinstance(payload,list) and len(payload)==1:
-                payload_type=type_ref.args[0] if tag=="Ok" else type_ref.args[1]
+            if tag in ("ResultOk","ResultErr") and isinstance(payload,list) and len(payload)==1:
+                payload_type=type_ref.args[0] if tag=="ResultOk" else type_ref.args[1]
                 return {"tag":tag,"values":[
                     self.validate_runtime_value(payload[0],payload_type,f"{context}.{tag}")
                 ]}
-            if tag not in ("Ok","Err"):
+            if tag not in ("ResultOk","ResultErr"):
                 raise RuntimeGuardError(f"{context}: unknown Result variant {tag!r}")
             raise RuntimeGuardError(f"{context}: malformed Result variant {tag!r}")
         if name in self.form_type_refs or name in self.bond_type_refs:
@@ -196,7 +196,7 @@ class Interpreter:
         if e.kind=="bool": return "Bool"
         if e.kind=="ident":
             if e.value in types: return types[e.value]
-            if e.value=="None": return "Option<Unknown>"
+            if e.value=="OptionNone": return "Option<Unknown>"
             if e.value in self.variant_owners: return self.variant_owners[e.value]
         if e.kind=="old": return types.get("old_"+e.value,types.get(e.value,"Unknown"))
         if e.kind=="result": return types.get("result",hint or "Unknown")
@@ -208,11 +208,11 @@ class Interpreter:
             return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
         if e.kind=="call":
             target=e.children[0]
-            if target.kind=="ident" and target.value=="Some" and len(e.children)==2:
+            if target.kind=="ident" and target.value=="OptionSome" and len(e.children)==2:
                 return f"Option<{self.expr_type(e.children[1],types) or 'Unknown'}>"
-            if target.kind=="ident" and target.value=="Ok" and len(e.children)==2:
+            if target.kind=="ident" and target.value=="ResultOk" and len(e.children)==2:
                 return f"Result<{self.expr_type(e.children[1],types) or 'Unknown'},Unknown>"
-            if target.kind=="ident" and target.value=="Err" and len(e.children)==2:
+            if target.kind=="ident" and target.value=="ResultErr" and len(e.children)==2:
                 return f"Result<Unknown,{self.expr_type(e.children[1],types) or 'Unknown'}>"
             if target.kind=="ident" and target.value=="unwrap_or" and len(e.children)==3:
                 parsed=split_generic_type(self.expr_type(e.children[1],types) or "")
@@ -325,8 +325,8 @@ class Interpreter:
         if k in ("text","bool"): return e.value
         if k=="ident":
             if e.value in env: return env[e.value]
-            if e.value=="None": return {"tag":"None","values":[]}
-            if e.value in ("Some","Ok","Err"):
+            if e.value=="OptionNone": return {"tag":"OptionNone","values":[]}
+            if e.value in ("OptionSome","ResultOk","ResultErr"):
                 raise RuntimeGuardError(f"variant {e.value} requires one payload argument")
             if e.value in self.variant_owners:
                 shape_name=self.variant_owners[e.value]
@@ -388,7 +388,7 @@ class Interpreter:
             raise RuntimeGuardError(f"member {e.value} not available")
         if k=="call":
             target=e.children[0]
-            if target.kind=="ident" and target.value in ("Some","Ok","Err"):
+            if target.kind=="ident" and target.value in ("OptionSome","ResultOk","ResultErr"):
                 if len(e.children)!=2:
                     raise RuntimeGuardError(f"variant {target.value} expects one payload argument")
                 payload=self.eval_expr(e.children[1],env,types)
@@ -398,9 +398,9 @@ class Interpreter:
                     raise RuntimeGuardError("unwrap_or expects an Option and a default value")
                 option=self.eval_expr(e.children[1],env,types)
                 default=self.eval_expr(e.children[2],env,types)
-                if isinstance(option,dict) and option.get("tag")=="Some" and len(option.get("values",[]))==1:
+                if isinstance(option,dict) and option.get("tag")=="OptionSome" and len(option.get("values",[]))==1:
                     return option["values"][0]
-                if isinstance(option,dict) and option.get("tag")=="None" and option.get("values")==[]:
+                if isinstance(option,dict) and option.get("tag")=="OptionNone" and option.get("values")==[]:
                     return default
                 raise RuntimeGuardError("unwrap_or received a malformed Option value")
             if target.kind=="ident" and target.value in self.variant_owners:

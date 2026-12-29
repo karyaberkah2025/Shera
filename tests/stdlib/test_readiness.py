@@ -14,26 +14,26 @@ class StandardLibraryReadinessTests(unittest.TestCase):
         result = parse((ROOT / "stdlib" / "result.sx").read_text(encoding="utf-8"))
         self.assertEqual(option.realm, "std.option")
         self.assertEqual(option.shapes[0].name, "MaybeInt")
-        self.assertEqual([name for name, _ in option.shapes[0].variants], ["Empty", "Present"])
+        self.assertEqual([name for name, _ in option.shapes[0].variants], ["None", "Some"])
         self.assertEqual(result.realm, "std.result")
         self.assertEqual(result.shapes[0].name, "Outcome")
-        self.assertEqual([name for name, _ in result.shapes[0].variants], ["Success", "Failure"])
+        self.assertEqual([name for name, _ in result.shapes[0].variants], ["Ok", "Err"])
         self.assertEqual(check(option).errors, [])
         self.assertEqual(check(result).errors, [])
 
     def test_generic_option_and_result_runtime_constructors_match_and_unwrap(self):
         source = """realm stdlib.readiness
 act make_some [] give Option<Int> {
-    give Some[42]
+    give OptionSome[42]
 }
 act make_none [] give Option<Int> {
-    give None
+    give OptionNone
 }
 act make_ok [] give Result<Int,Text> {
-    give Ok[7]
+    give ResultOk[7]
 }
 act make_err [] give Result<Int,Text> {
-    give Err["bad"]
+    give ResultErr["bad"]
 }
 act read_option [value ~ Option<Int>] give Int {
     give unwrap_or[value, 9]
@@ -41,10 +41,10 @@ act read_option [value ~ Option<Int>] give Int {
 act read_result [value ~ Result<Int,Text>] give Int {
     hold output ~ Int = 0
     match value {
-        Ok[code] => {
+        ResultOk[code] => {
             output = code
         }
-        Err[message] => {
+        ResultErr[message] => {
             output = 0
         }
     }
@@ -58,10 +58,10 @@ act read_result [value ~ Result<Int,Text>] give Int {
         none = interpreter.call("make_none", [])
         ok = interpreter.call("make_ok", [])
         err = interpreter.call("make_err", [])
-        self.assertEqual(some, {"tag": "Some", "values": [42]})
-        self.assertEqual(none, {"tag": "None", "values": []})
-        self.assertEqual(ok, {"tag": "Ok", "values": [7]})
-        self.assertEqual(err, {"tag": "Err", "values": ["bad"]})
+        self.assertEqual(some, {"tag": "OptionSome", "values": [42]})
+        self.assertEqual(none, {"tag": "OptionNone", "values": []})
+        self.assertEqual(ok, {"tag": "ResultOk", "values": [7]})
+        self.assertEqual(err, {"tag": "ResultErr", "values": ["bad"]})
         self.assertEqual(interpreter.call("read_option", [some]), 42)
         self.assertEqual(interpreter.call("read_option", [none]), 9)
         self.assertEqual(interpreter.call("read_result", [ok]), 7)
@@ -80,13 +80,13 @@ act echo_result [value ~ Result<Int,Text>] give Result<Int,Text> {
         with self.assertRaisesRegex(RuntimeGuardError, "unknown Option variant"):
             interpreter.call("echo_option", [{"tag": "Missing", "values": []}])
         with self.assertRaisesRegex(RuntimeGuardError, "expected Text"):
-            interpreter.call("echo_result", [{"tag": "Err", "values": [7]}])
+            interpreter.call("echo_result", [{"tag": "ResultErr", "values": [7]}])
 
     def test_option_match_requires_both_variants(self):
         source = """realm stdlib.readiness_non_exhaustive
 act incomplete [value ~ Option<Int>] give Int {
     match value {
-        Some[x] => {
+        OptionSome[x] => {
             give x
         }
     }
@@ -101,7 +101,7 @@ act incomplete [value ~ Option<Int>] give Int {
     def test_builtin_variant_names_cannot_be_redefined_by_user_shapes(self):
         source = """realm stdlib.readiness_reserved
 shape Collision {
-    Some[value ~ Int],
+    OptionSome[value ~ Int],
 }
 """
         errors = check(parse(source)).errors

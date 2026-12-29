@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from src.ast.nodes import *
 
 BUILTIN_TYPE_NAMES = {"List", "Option", "Result"}
-BUILTIN_VARIANT_NAMES = {"None", "Some", "Ok", "Err"}
+BUILTIN_VARIANT_NAMES = {"OptionNone", "OptionSome", "ResultOk", "ResultErr"}
 BUILTIN_FUNCTION_NAMES = {"unwrap_or"}
 
 
@@ -28,9 +28,9 @@ def builtin_variants(type_name):
         return None
     name,args=parsed
     if name=="Option" and len(args)==1:
-        return {"None":{}, "Some":{"value":args[0]}}
+        return {"OptionNone":{}, "OptionSome":{"value":args[0]}}
     if name=="Result" and len(args)==2:
-        return {"Ok":{"value":args[0]}, "Err":{"error":args[1]}}
+        return {"ResultOk":{"value":args[0]}, "ResultErr":{"error":args[1]}}
     return None
 
 
@@ -259,8 +259,10 @@ class Checker:
                 self.error(f"{a.name}: duplicate parameter {x.name}")
             if x.name in self.seals:
                 self.error(f"{a.name}: parameter {x.name} cannot shadow a seal")
-            if x.name in self.variant_owners or x.name in BUILTIN_VARIANT_NAMES or x.name in BUILTIN_FUNCTION_NAMES:
-                self.error(f"{a.name}: parameter {x.name} cannot shadow a reserved constructor or built-in function")
+            if x.name in self.variant_owners:
+                self.error(f"{a.name}: parameter {x.name} cannot shadow a shape variant constructor")
+            elif x.name in BUILTIN_VARIANT_NAMES or x.name in BUILTIN_FUNCTION_NAMES:
+                self.error(f"{a.name}: parameter {x.name} cannot shadow a reserved built-in constructor or function")
             parameter_names.add(x.name)
             env[x.name]=str(x.type)
         # Do not overwrite a parameter binding after reporting a collision.
@@ -383,8 +385,10 @@ class Checker:
                 typ=str(s.type) if s.type else inferred
                 if s.type and inferred and not compatible(inferred,typ): self.error(f"{act}: hold {s.name} expected {typ}, got {inferred}")
                 if s.name in local: self.error(f"{act}: duplicate binding {s.name}")
-                if s.name in self.variant_owners or s.name in BUILTIN_VARIANT_NAMES or s.name in BUILTIN_FUNCTION_NAMES:
-                    self.error(f"{act}: local binding {s.name} cannot shadow a reserved constructor or built-in function")
+                if s.name in self.variant_owners:
+                    self.error(f"{act}: local binding {s.name} cannot shadow a shape variant constructor")
+                elif s.name in BUILTIN_VARIANT_NAMES or s.name in BUILTIN_FUNCTION_NAMES:
+                    self.error(f"{act}: local binding {s.name} cannot shadow a reserved built-in constructor or function")
                 local[s.name]=typ or "Unknown"
                 mutable.add(s.name)
             elif s.kind=="assign":
@@ -606,7 +610,7 @@ class Checker:
         if k=="bool": return "Bool"
         if k=="ident":
             if e.value in env: return env[e.value]
-            if e.value=="None": return "Option<Unknown>"
+            if e.value=="OptionNone": return "Option<Unknown>"
             if e.value in self.acts: return "Act"
             if e.value in self.forms: return e.value
             if e.value in self.variant_owners:
@@ -668,13 +672,13 @@ class Checker:
             self.error(f"unknown field {e.value} on {base}"); return "Unknown"
         if k=="call":
             target=e.children[0]
-            if target.kind=="ident" and target.value in ("Some","Ok","Err"):
+            if target.kind=="ident" and target.value in ("OptionSome","ResultOk","ResultErr"):
                 if len(e.children)!=2:
                     self.error(f"{target.value}: expected exactly one payload argument")
                     return "Unknown"
                 payload_type=self.infer(e.children[1],env,allow_result,allow_old)
-                if target.value=="Some": return f"Option<{payload_type or 'Unknown'}>"
-                if target.value=="Ok": return f"Result<{payload_type or 'Unknown'},Unknown>"
+                if target.value=="OptionSome": return f"Option<{payload_type or 'Unknown'}>"
+                if target.value=="ResultOk": return f"Result<{payload_type or 'Unknown'},Unknown>"
                 return f"Result<Unknown,{payload_type or 'Unknown'}>"
             if target.kind=="ident" and target.value=="unwrap_or":
                 if len(e.children)!=3:

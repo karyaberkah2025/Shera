@@ -1,7 +1,6 @@
 realm std.option
 
-# Legacy concrete example; generic Option<T> is a built-in runtime type.
 shape MaybeInt {
-    Empty,
-    Present[value ~ Int],
+    None,
+    Some[value ~ Int],
 }

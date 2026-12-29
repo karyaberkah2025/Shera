@@ -65,7 +65,7 @@ Implementation note: the current Z3 C API bridge does not expose array sorts/sel
 Runtime representation:
 - `Option<T>`: tagged `None` with no payload, or `Some` with exactly one payload of T.
 - `Result<T,E>`: tagged `Ok` with one T payload, or `Err` with one E payload.
-- Source constructors/patterns are `None`, `Some[x]`, `Ok[x]`, and `Err[e]`. These names are reserved; user shapes cannot redefine them.
+- Source constructors/patterns are `OptionNone`, `OptionSome[x]`, `ResultOk[x]`, and `ResultErr[e]`. The prefixed names are reserved; unqualified `None`/`Some`/`Ok`/`Err` remain available to existing user-defined shapes for backward compatibility.
 - Validate tag, payload arity, and recursively validate payload types at act boundaries.
 - Matching must be exhaustive for the built-in variants; malformed values and non-exhaustive runtime matches fail closed.
 - `unwrap_or[option, default]` is a built-in Option operation. It returns the Some payload or the default for None and must never panic.

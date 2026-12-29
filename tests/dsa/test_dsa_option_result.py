@@ -27,8 +27,8 @@ act match_option [value ~ Option<Int>] give Int
         vow result == 0
 {
     match value {
-        Some[x] => 0
-        None => 0
+        OptionSome[x] => 0
+        OptionNone => 0
     }
     give 0
 }
@@ -43,8 +43,8 @@ act match_result [value ~ Result<Int,Int>] give Int
         vow result == 0
 {
     match value {
-        Ok[x] => 0
-        Err[e] => 0
+        ResultOk[x] => 0
+        ResultErr[e] => 0
     }
     give 0
 }
