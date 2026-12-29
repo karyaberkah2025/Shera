@@ -319,8 +319,8 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                         self.assertEqual(cmd_build_native(args), EXIT["breach"])
                         self.assertFalse((root / "wasm").exists())
                         self.assertFalse((root / "wasm.tmp" / "breach.wasm").exists())
-                finally:
-                    os.chdir(previous)
+                    finally:
+                        os.chdir(previous)
 
 
 
