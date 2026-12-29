@@ -73,6 +73,8 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
         entry = entries[0]
         if entry.get("verdict") == "BREACH":
             raise ValueError("strict WASM execution refuses DSA BREACH")
+        if entry.get("verdict") == "UNKNOWN" and not entry.get("guards_retained"):
+            raise ValueError("strict WASM execution refuses UNKNOWN without retained runtime guards")
         if entry.get("kind") == "foreign":
             if entry.get("foreign_symbol") != "shera_host_add" or not entry.get("assumption_recorded"):
                 raise ValueError("WASM foreign import is not an admitted capability operation")
@@ -84,7 +86,12 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
             imports = list(module.imports)
             if len(imports) != 1 or imports[0].module != "env" or imports[0].name != "shera_host_call":
                 raise ValueError("WASM module imports exceed the single registered host operation")
-            linker.define_func("env", "shera_host_call", imports[0].type,
+            import_type = imports[0].type
+            if (len(import_type.params) != 3 or len(import_type.results) != 1
+                    or any(str(value) != "i32" for value in import_type.params)
+                    or str(import_type.results[0]) != "i32"):
+                raise ValueError("shera_host_call import must have the fixed (i32,i32,i32)->i32 ABI")
+            linker.define_func("env", "shera_host_call", import_type,
                                lambda handle, left, right: broker.invoke(handle, left, right, wasmtime))
         instance = linker.instantiate(store, module)
         abi = entry.get("native_abi") or {}
