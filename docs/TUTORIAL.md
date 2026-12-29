@@ -149,6 +149,31 @@ shera exec-native ".shera/native/$artifact" \
 
 The output is JSON containing `"result": 472`. The launcher verifies the Ed25519 manifest and executable digest, then executes the already-open file descriptor. Do not put the private signing key or public trust anchor inside the repository.
 
+### Two-phase native builds for projects using `bring`
+
+A strict native build validates every imported module in the transitive `bring` graph. The first phase creates module evidence with the actual mutation engine; the second phase re-runs that engine and validates the saved evidence against current source, spec, essence, engine version, and mutation corpus hashes.
+
+Development phase (repeat it whenever an imported `.sx` source or the canonical spec changes):
+
+```sh
+shera build-native app/main.sx \
+  --policy development \
+  --policy-file strict.policy \
+  --output .shera/native-dev
+```
+
+Strict native phase:
+
+```sh
+shera build-native app/main.sx \
+  --policy strict \
+  --policy-file strict.policy \
+  --signing-key /secure/path/native-private.pem \
+  --output .shera/native-strict
+```
+
+A missing, stale, tampered, unresolved, or below-threshold imported-module ledger is rejected with exit code 8 before native output is created. The signed native manifest and its ledger both embed the validated module snapshots and import chains. Development native outputs are always labelled `verified-partial` (or `unverified` at Tier 1), never `verified`.
+
 ### What `--exe` currently accepts
 
 Standalone executable output currently accepts scalar parameters and a scalar return type: `Bool`, `Int8`, `Int16`, `Int32`, `Int64`, and mathematical `Int` only when an actual DSA range proof establishes signed-Int64 representability. Runtime pact guards remain active in the executable.

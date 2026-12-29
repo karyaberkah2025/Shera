@@ -206,3 +206,14 @@ Historical audit notes above remain as dated records and are superseded where th
 - Ledger records artifact_hash and compiler_version alongside the source aggregate commitment.
 - Added adversarial CLI integration coverage for source mutation while old artifact/ledger bytes remain unchanged.
 - Documented the integrity mechanism's non-PKI and non-reproducible-build limits in HONESTY.md.
+
+## 2026-12-29 — B2-G1 native bring mutation parity
+
+- Applied the transitive bring mutation-evidence gate to `build-native --policy=strict` before compiler invocation or native output creation.
+- Added the native two-phase workflow: development builds materialize real mutation-engine module sidecars; strict native builds re-run mutation analysis and reject missing, stale, tampered, unresolved, or below-threshold imported-module evidence.
+- Bound imported module snapshots and import chains into native `manifest.json` and `ledger.json`; the Ed25519 manifest signature covers these snapshots when signing is enabled.
+- Included resolved transitive module source files in the native source aggregate, including selected-entry builds.
+- Native development outputs are labelled `verified-partial`, never `verified`.
+- Tightened automatic-tier development build labelling: even when all obligations are PROVEN, a development-profile build is `verified-partial`; the `verified` label is reserved for the strict profile. This prevents the build label from overstating the profile's guarantees.
+- Recorded remaining native debts: strict builds currently re-run mutation evidence for every dependency without a cache, and per-act mutation-threshold enforcement for native root acts is not yet at parity with `evaluate_policy`. The latter must be addressed before a public package registry.
+
