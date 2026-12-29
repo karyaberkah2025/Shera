@@ -1,3 +1,11 @@
+## 2026-12-29 — B1 capability-bond semantics (specification)
+
+- Define capability bonds as policy-registered bond types bound to an effect, an allow-listed operation set, and a host-owned filesystem root scope.
+- Add the MINT RULE: capability values are host-minted and injected only into the entry act; source-level construction is rejected.
+- Add the READ-USE RULE: repeated forwarding of the same capability parameter is non-moving, while local aliasing, assignment, aggregate storage, and return remain forbidden. Non-capability bonds retain strict linear semantics.
+- Specify fail-closed policy validation, E-CAP-001 for missing required IO capability, E-CAP-002 for source forgery, canonical path/symlink containment, and runtime guard exit category 6.
+- No EBNF or foreign-act syntax changes. This is a specification revision; implementation and CLI acceptance remain pending.
+
 ## 2026-12-29 — v0.2 Phase 1 bounded DX stabilization
 
 - Resmikan strict-policy Rejection Ledger dengan status `POLICY_REJECTED`, failure reasons, candidate artifact digest, non-executable flags, dan SHA3-256 integrity checksum. Rejected build tidak menghasilkan artifact atau manifest baru.
