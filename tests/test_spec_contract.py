@@ -7,7 +7,9 @@ CURRENT_SPEC = ROOT / "spec" / "SHERA-SPEC-v0.1.2.md"
 
 class SpecContractTests(unittest.TestCase):
     def test_exactly_one_current_canonical_spec_is_declared(self):
-        files = sorted(path.name for path in (ROOT / "spec").glob("*.md"))
+        # Engineering design documents may live beside the canonical language
+        # specification. Only SHERA-SPEC*.md files participate in this check.
+        files = sorted(path.name for path in (ROOT / "spec").glob("SHERA-SPEC*.md"))
         self.assertEqual(files, ["SHERA-SPEC-v0.1.2.md"])
         archived_spec = ROOT / "spec" / "archive" / "SHERA-SPEC-v0.1.1.md"
         self.assertTrue(archived_spec.is_file())
