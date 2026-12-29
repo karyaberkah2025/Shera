@@ -457,7 +457,7 @@ def lower_native_act(
         or (stmt.type is not None and str(stmt.type) in advanced_types)
         or has_advanced_expr(stmt.expr)
         or any(
-            has_advanced_expr(pattern) or
+            (has_advanced_expr(pattern) if isinstance(pattern, Expr) else False) or
             (has_advanced_expr(arm) if isinstance(arm, Expr) else False)
             for pattern, arm in stmt.arms
         )
