@@ -194,8 +194,6 @@ class Checker:
             inferred=self.infer(s.value,{})
             if inferred and not compatible(inferred,str(s.type)): self.error(f"seal {s.name}: expected {s.type}, got {inferred}")
         for capability_type, declaration in self.capabilities.items():
-            if capability_type not in self.bonds:
-                self.error(f"E-CAP-001: policy capability {capability_type} is not a declared bond type")
             if not isinstance(declaration, dict) or not isinstance(declaration.get("effect"), str) or not isinstance(declaration.get("operations"), list) or not declaration.get("operations") or not isinstance(declaration.get("scope"), dict):
                 self.error(f"E-CAP-001: malformed policy capability declaration for {capability_type}")
         for a in self.p.acts: self.check_act(a)

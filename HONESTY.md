@@ -30,7 +30,7 @@ This section is the current quick-reference boundary. The detailed historical Ru
 
 The B1 specification revision defines host-minted capability bonds, non-moving read-use, policy registration, E-CAP-001/E-CAP-002, and path-scope enforcement without changing EBNF. This section records the actual implementation boundary; the specification is not evidence that these runtime capabilities exist.
 
-The repository now has a partial policy-aware static checker. The `shera check` and `shera run` entry paths load the policy and pass it to the checker, which rejects registered capability literals (E-CAP-002), requires matching capability parameters for registered touch effects (E-CAP-001), permits direct repeated forwarding, and rejects local aliasing/return. However, the other compiler/analysis entry paths (`verify`, `build`, `build-native`, `mutate`, and `sgr`) have not all been wired through the same policy-aware checker; this is a known enforcement bypass and means the checker work is not yet an end-to-end compiler gate.
+The repository now has a policy-aware static checker on the CLI compiler and analysis entry paths: check, verify, build, build-native, run, mutate, and sgr all load the active policy and pass it to the checker. It rejects registered capability literals (E-CAP-002), requires matching capability parameters for registered touch effects (E-CAP-001), permits direct repeated forwarding, and rejects local aliasing/return. This is still only static enforcement; it is not evidence of runtime capability minting or I/O isolation.
 
 The runtime boundary remains unimplemented. `stdlib/io.sx` explicitly states that the v0.1 interpreter does not provide host I/O execution. `src/runtime/capabilities.py` currently provides only a registry for explicitly registered foreign host functions; it has no filesystem-root capability object, path canonicalization/symlink containment broker, or host bootstrap injection of a capability bond. The CLI interpreter entry path does not create or inject such a bond. The existing foreign declaration syntax remains the exact form shown in `examples/shared_object/ffi_demo.sx` (`foreign "ffi_external_hash"`); no alternate foreign syntax is introduced.
 
@@ -1175,9 +1175,3 @@ The top-level build artifact embeds validated imported-module ledger snapshots. 
 - These limitations are not hidden by the imported-module gate; the native binary label remains `verified-partial`.
 
 
-
-## B1 capability checker — implementation boundary
-
-The B1 policy-aware static checker recognizes capability bond types declared in the active policy manifest. It rejects source-level capability bond literals with E-CAP-001, requires a matching direct capability parameter for acts declaring a registered capability effect, and treats direct passing to a matching capability parameter as non-moving read-use. Capability aliasing, assignment, storage, and return remain rejected. Unregistered bond types retain the existing strict linear ownership path.
-
-**Not yet implemented / not accepted:** the current interpreter host-function registry is a generic foreign-call allow-list, not a filesystem capability broker. It does not yet mint opaque FileReadCap values at the entry-act boundary, validate canonicalized paths and symlink escapes against a configured root, or expose the required CLI bootstrap. Therefore repeated real file reads, host bootstrap injection, and out-of-scope runtime exit-6 behavior are not claimed by this checker change. These are mandatory remaining B1 acceptance items; B1 is NOT CLOSED until their end-to-end CLI tests pass in the same GREEN Runner.

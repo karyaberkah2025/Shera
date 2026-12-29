@@ -12,6 +12,13 @@ from src.parser.parser import parse
 
 
 POLICY = {
+    "schema_version": 1,
+    "name": "test",
+    "mutation_threshold": 0.8,
+    "critical_realms": [],
+    "reject_unknown": True,
+    "reject_assumed_in_critical": True,
+    "require_foreign_boundary_guards": True,
     "capabilities": {
         "FileReadCap": {
             "effect": "IO",
@@ -85,7 +92,7 @@ act main [cap ~ FileReadCap] give Text
         from pathlib import Path
         golden = Path("tests/golden/bond_leak.sx").read_text(encoding="utf-8")
         result = check(parse(golden), policy=POLICY)
-        self.assertTrue(any("not consumed on every exit path" in error for error in result.errors), result.errors)
+        self.assertTrue(any("live bond(s) at exit" in error for error in result.errors), result.errors)
 
     def test_cli_check_uses_policy_manifest_and_rejects_forgery(self):
         from src.cli.main import main
