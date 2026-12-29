@@ -35,6 +35,12 @@ act make_ok [] give Result<Int,Text> {
 act make_err [] give Result<Int,Text> {
     give ResultErr["bad"]
 }
+act increment [x ~ Int] give Int {
+    give x + 1
+}
+act map_increment [value ~ Option<Int>] give Option<Int> {
+    give map[value, increment]
+}
 act read_option [value ~ Option<Int>] give Int {
     give unwrap_or[value, 9]
 }
@@ -62,6 +68,8 @@ act read_result [value ~ Result<Int,Text>] give Int {
         self.assertEqual(err, {"tag": "ResultErr", "values": ["bad"]})
         self.assertEqual(interpreter.call("read_option", [some]), 42)
         self.assertEqual(interpreter.call("read_option", [none]), 9)
+        self.assertEqual(interpreter.call("map_increment", [some]), {"tag": "OptionSome", "values": [43]})
+        self.assertEqual(interpreter.call("map_increment", [none]), {"tag": "OptionNone", "values": []})
         self.assertEqual(interpreter.call("read_result", [ok]), 7)
         self.assertEqual(interpreter.call("read_result", [err]), 0)
 
@@ -91,6 +99,21 @@ act incomplete [value ~ Option<Int>] give Int {
         errors = check(parse(source)).errors
         self.assertTrue(
             any("non-exhaustive match for Option<Int>" in error for error in errors),
+            errors,
+        )
+
+    def test_map_rejects_callback_outside_total_expression_whitelist(self):
+        source = """realm stdlib.readiness_map_negative
+act divide [x ~ Int] give Int {
+    give x / 0
+}
+act unsafe_map [value ~ Option<Int>] give Option<Int> {
+    give map[value, divide]
+}
+"""
+        errors = check(parse(source)).errors
+        self.assertTrue(
+            any("map callback must be a total pure Int -> Int act" in error for error in errors),
             errors,
         )
 

@@ -66,6 +66,27 @@ class Interpreter:
     def _variants_for_type(self,type_name):
         variants=builtin_variants(type_name)
         return variants if variants is not None else self.shapes.get(type_name,{})
+    @staticmethod
+    def _is_total_int_callback(callback):
+        if (
+            callback.foreign or callback.asks or callback.vows or callback.touch
+            or callback.proof_bounds or callback.budget_bounds
+            or len(callback.params)!=1
+            or str(callback.params[0].type)!="Int"
+            or str(callback.return_type)!="Int"
+            or len(callback.body)!=1
+            or callback.body[0].kind!="give"
+        ):
+            return False
+        parameter=callback.params[0].name
+        def total(expr):
+            if expr.kind=="number": return True
+            if expr.kind=="ident": return expr.value==parameter
+            if expr.kind=="unary": return expr.value=="-" and total(expr.children[0])
+            if expr.kind=="binary":
+                return expr.value in ("+","-","*") and all(total(child) for child in expr.children)
+            return False
+        return total(callback.body[0].expr)
     def tick(self):
         self.steps+=1
         if self.steps>self.max_steps: raise RuntimeGuardError("runtime guard: step limit exceeded")
@@ -214,6 +235,8 @@ class Interpreter:
                 return f"Result<{self.expr_type(e.children[1],types) or 'Unknown'},Unknown>"
             if target.kind=="ident" and target.value=="ResultErr" and len(e.children)==2:
                 return f"Result<Unknown,{self.expr_type(e.children[1],types) or 'Unknown'}>"
+            if target.kind=="ident" and target.value=="map" and len(e.children)==3:
+                return "Option<Int>"
             if target.kind=="ident" and target.value=="unwrap_or" and len(e.children)==3:
                 parsed=split_generic_type(self.expr_type(e.children[1],types) or "")
                 if parsed and parsed[0]=="Option" and len(parsed[1])==1:
@@ -393,6 +416,22 @@ class Interpreter:
                     raise RuntimeGuardError(f"variant {target.value} expects one payload argument")
                 payload=self.eval_expr(e.children[1],env,types)
                 return {"tag":target.value,"values":[payload]}
+            if target.kind=="ident" and target.value=="map":
+                if len(e.children)!=3:
+                    raise RuntimeGuardError("map expects an Option<Int> and a named total Int -> Int act callback")
+                option=self.eval_expr(e.children[1],env,types)
+                callback_expr=e.children[2]
+                if callback_expr.kind!="ident" or callback_expr.value not in self.acts or callback_expr.value in env:
+                    raise RuntimeGuardError("map callback must be an unshadowed act name")
+                callback=self.acts[callback_expr.value]
+                if not self._is_total_int_callback(callback):
+                    raise RuntimeGuardError("map callback is outside the total Int -> Int whitelist")
+                if isinstance(option,dict) and option.get("tag")=="OptionNone" and option.get("values")==[]:
+                    return {"tag":"OptionNone","values":[]}
+                if isinstance(option,dict) and option.get("tag")=="OptionSome" and len(option.get("values",[]))==1:
+                    mapped=self.call(callback_expr.value,[option["values"][0]])
+                    return {"tag":"OptionSome","values":[mapped]}
+                raise RuntimeGuardError("map received a malformed Option value")
             if target.kind=="ident" and target.value=="unwrap_or":
                 if len(e.children)!=3:
                     raise RuntimeGuardError("unwrap_or expects an Option and a default value")

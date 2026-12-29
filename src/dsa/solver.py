@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from src.ast.nodes import *
 
-DSA_SEMANTICS = "f2-list-option-result-1"
+DSA_SEMANTICS = "f2-list-option-result-map-1"
 
 @dataclass
 class VerificationReport:
@@ -130,8 +130,9 @@ class Z3Ctypes:
             pass
 
 class SMTEncoder:
-    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000,forms=None,shapes=None):
+    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000,forms=None,shapes=None,acts=None):
         self.act=act; self.constants=constants or {}; self.timeout_ms=timeout_ms
+        self.acts={a.name:a for a in (acts or [])}
         self.forms={f.name:{field.name:str(field.type) for field in f.fields} for f in (forms or [])}
         self.shapes={
             shape.name:{
@@ -211,6 +212,8 @@ class SMTEncoder:
         if e.kind=="result": return env.get("result",fallback)
         if e.kind=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="map" and len(e.children)==3:
+                return "Option<Int>"
             if target.kind=="ident" and target.value in self.variant_owners:
                 return self.variant_owners[target.value]
             if target.kind=="ident" and target.value=="unwrap_or" and len(e.children)==3:
@@ -330,6 +333,63 @@ class SMTEncoder:
         if prefix not in self.sorts:
             return []
         return [(prefix,self.sorts[prefix],self.widths[prefix])]
+    @staticmethod
+    def _is_total_int_callback(callback):
+        if (
+            callback.foreign or callback.asks or callback.vows or callback.touch
+            or callback.proof_bounds or callback.budget_bounds
+            or len(callback.params)!=1
+            or str(callback.params[0].type)!="Int"
+            or str(callback.return_type)!="Int"
+            or len(callback.body)!=1
+            or callback.body[0].kind!="give"
+        ):
+            return False
+        parameter=callback.params[0].name
+        def total(expr):
+            if expr.kind=="number": return True
+            if expr.kind=="ident": return expr.value==parameter
+            if expr.kind=="unary": return expr.value=="-" and total(expr.children[0])
+            if expr.kind=="binary":
+                return expr.value in ("+","-","*") and all(total(child) for child in expr.children)
+            return False
+        return total(callback.body[0].expr)
+
+    def _tagged_value_equal(self,left,right,path="value"):
+        if not (
+            isinstance(left,dict) and isinstance(right,dict)
+            and left.get("__shape__") is not None
+            and left.get("__shape__")==right.get("__shape__")
+        ):
+            raise UnsupportedFragment(f"tagged value shape mismatch at {path}")
+        shape_name=left["__shape__"]
+        variants=self.shapes.get(shape_name)
+        if variants is None:
+            raise UnsupportedFragment(f"unknown tagged value shape {shape_name}")
+        terms=[self.backend.mk_eq(self.ctx,left["__tag__"],right["__tag__"])]
+        for variant_name,fields in variants.items():
+            active=self.backend.mk_eq(
+                self.ctx,left["__tag__"],
+                self.num(self.variant_indices[shape_name][variant_name],"Int")
+            )
+            field_terms=[]
+            left_fields=left["__payloads__"].get(variant_name,{})
+            right_fields=right["__payloads__"].get(variant_name,{})
+            for field_name in fields:
+                a=left_fields.get(field_name)
+                b=right_fields.get(field_name)
+                if a is None or b is None:
+                    field_terms.append(self.backend.mk_not(self.ctx,active))
+                elif isinstance(a,dict) or isinstance(b,dict):
+                    field_terms.append(self._tagged_value_equal(
+                        a,b,f"{path}.{variant_name}.{field_name}"
+                    ))
+                else:
+                    field_terms.append(self.backend.mk_eq(self.ctx,a,b))
+            variant_equal=self.args(self.backend.mk_and,field_terms) if field_terms else self.backend.mk_true(self.ctx)
+            terms.append(self.backend.mk_ite(self.ctx,active,variant_equal,self.backend.mk_true(self.ctx)))
+        return self.args(self.backend.mk_and,terms)
+
     def translate(self,e,env,t_hint="Int",symbolic_env=None,old_env=None):
         """Translate an expression using the symbolic state at its program point.
 
@@ -407,6 +467,36 @@ class SMTEncoder:
             }
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="map":
+                if len(e.children)!=3:
+                    raise UnsupportedFragment("map expects an Option<Int> and a named total Int -> Int act")
+                option_type=self.expr_type(e.children[1],env,"Int")
+                if option_type!="Option<Int>":
+                    raise UnsupportedFragment(f"DSA map supports Option<Int>, got {option_type}")
+                callback_expr=e.children[2]
+                if callback_expr.kind!="ident" or callback_expr.value not in self.acts:
+                    raise UnsupportedFragment("DSA map callback must be a named act")
+                callback=self.acts[callback_expr.value]
+                if not self._is_total_int_callback(callback):
+                    raise UnsupportedFragment("DSA map callback is outside the total Int -> Int whitelist")
+                option=self.translate(e.children[1],env,option_type,symbolic_env,old_env)
+                parameter=callback.params[0].name
+                payload=option["__payloads__"]["OptionSome"]["value"]
+                mapped=self.translate(
+                    callback.body[0].expr,
+                    {parameter:"Int"},
+                    "Int",
+                    {parameter:payload},
+                    {parameter:payload},
+                )
+                return {
+                    "__shape__":"Option<Int>",
+                    "__tag__":option["__tag__"],
+                    "__payloads__":{
+                        "OptionNone":{},
+                        "OptionSome":{"value":mapped},
+                    },
+                }
             if target.kind=="ident" and target.value=="unwrap_or":
                 if len(e.children)!=3:
                     raise UnsupportedFragment("unwrap_or expects an Option and a default value")
@@ -469,6 +559,9 @@ class SMTEncoder:
             typ=lt if lt not in ("Unknown","Bool") or op in ("&&","||","implies") else rt
             a=self.translate(lhs,env,typ,symbolic_env,old_env)
             d=self.translate(rhs,env,typ,symbolic_env,old_env)
+            if op in ("==","!=") and isinstance(a,dict) and "__shape__" in a:
+                equal=self._tagged_value_equal(a,d)
+                return equal if op=="==" else b.mk_not(c,equal)
             is_bv=typ.startswith("Int") and typ!="Int"
             if op=="+": return b.mk_bvadd(c,a,d) if is_bv else self.args(b.mk_add,[a,d])
             if op=="-": return b.mk_bvsub(c,a,d) if is_bv else self.args(b.mk_sub,[a,d])
@@ -1493,7 +1586,8 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
         timeout_ms=5000 if tier==2 else 30000
         enc=SMTEncoder(
             act,{s.name:s.value for s in program.seals},
-            timeout_ms=timeout_ms,forms=program.forms,shapes=program.shapes
+            timeout_ms=timeout_ms,forms=program.forms,shapes=program.shapes,
+            acts=program.acts
         )
         try: report=enc.verify(program.realm,tier,essence)
         finally: enc.close()

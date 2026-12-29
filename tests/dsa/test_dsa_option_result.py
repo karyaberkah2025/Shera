@@ -20,6 +20,22 @@ act unwrap_value [value ~ Option<Int>, fallback ~ Int] give Int
         report = self.verify(source)
         self.assertEqual(report.verdict, "PROVEN", report.explanation)
 
+    def test_map_inlines_total_callback_and_proves_tagged_option_result(self):
+        source = """realm tests.f2.option.map
+act increment [x ~ Int] give Int {
+    give x + 1
+}
+act map_increment [value ~ Option<Int>] give Option<Int>
+    pact
+        vow result == map[value, increment]
+{
+    give map[value, increment]
+}
+"""
+        report = self.verify(source)
+        self.assertEqual(report.act, "map_increment")
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
+
     def test_option_exhaustive_match_is_proven(self):
         source = """realm tests.f2.option.match
 act match_option [value ~ Option<Int>] give Int

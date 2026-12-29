@@ -4,7 +4,7 @@ from src.ast.nodes import *
 
 BUILTIN_TYPE_NAMES = {"List", "Option", "Result"}
 BUILTIN_VARIANT_NAMES = {"OptionNone", "OptionSome", "ResultOk", "ResultErr"}
-BUILTIN_FUNCTION_NAMES = {"unwrap_or"}
+BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map"}
 
 
 def split_generic_type(type_name):
@@ -64,6 +64,27 @@ class Checker:
     def _variants_for_type(self,type_name):
         variants=builtin_variants(type_name)
         return variants if variants is not None else self.shapes.get(type_name)
+    @staticmethod
+    def _is_total_int_callback(callback):
+        if (
+            callback.foreign or callback.asks or callback.vows or callback.touch
+            or callback.proof_bounds or callback.budget_bounds
+            or len(callback.params)!=1
+            or str(callback.params[0].type)!="Int"
+            or str(callback.return_type)!="Int"
+            or len(callback.body)!=1
+            or callback.body[0].kind!="give"
+        ):
+            return False
+        parameter=callback.params[0].name
+        def total(expr):
+            if expr.kind=="number": return True
+            if expr.kind=="ident": return expr.value==parameter
+            if expr.kind=="unary": return expr.value=="-" and total(expr.children[0])
+            if expr.kind=="binary":
+                return expr.value in ("+","-","*") and all(total(child) for child in expr.children)
+            return False
+        return total(callback.body[0].expr)
     def check(self):
         for f in self.p.forms:
             if f.name in BUILTIN_TYPE_NAMES:
@@ -680,6 +701,23 @@ class Checker:
                 if target.value=="OptionSome": return f"Option<{payload_type or 'Unknown'}>"
                 if target.value=="ResultOk": return f"Result<{payload_type or 'Unknown'},Unknown>"
                 return f"Result<Unknown,{payload_type or 'Unknown'}>"
+            if target.kind=="ident" and target.value=="map":
+                if len(e.children)!=3:
+                    self.error("map: expected an Option<Int> and a named total Int -> Int act callback")
+                    return "Unknown"
+                option_type=self.infer(e.children[1],env,allow_result,allow_old)
+                if option_type!="Option<Int>":
+                    self.error(f"map currently supports Option<Int>, got {option_type}")
+                    return "Unknown"
+                callback_expr=e.children[2]
+                if callback_expr.kind!="ident" or callback_expr.value not in self.acts or callback_expr.value in env:
+                    self.error("map callback must be an unshadowed act name")
+                    return "Unknown"
+                callback=self.acts[callback_expr.value]
+                if not self._is_total_int_callback(callback):
+                    self.error("map callback must be a total pure Int -> Int act with one give expression using only literals, its parameter, unary minus, +, - or *")
+                    return "Unknown"
+                return "Option<Int>"
             if target.kind=="ident" and target.value=="unwrap_or":
                 if len(e.children)!=3:
                     self.error("unwrap_or: expected an Option and a default value")
