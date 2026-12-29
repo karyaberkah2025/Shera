@@ -128,6 +128,18 @@ act main [cap ~ FileReadCap] give Text
             self.assertEqual(code, 6, stderr)
             self.assertIn("scope escape", stderr)
 
+    def test_cli_does_not_inject_when_main_has_no_capability_parameter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._project(root, """realm main
+act main [] give Text {
+    give "plain"
+}
+""")
+            code, stdout, stderr = self._run_cli(root)
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual(json.loads(stdout)["result"], "plain")
+
     def test_cli_rejects_json_forgery_for_main_capability(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
