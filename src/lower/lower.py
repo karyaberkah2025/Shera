@@ -378,14 +378,6 @@ def lower_native_foreign_stub(
     body.append("    return shera_result;")
 
     helpers = _intn_helpers(used_widths)
-    if target == "wasm32":
-        includes = """#include <stdbool.h>
-#include <stdint.h>
-#include <limits.h>
-
-static void shera_native_panic(void) { __builtin_trap(); }
-"""
-    else:
     includes = """#include <stdbool.h>
 #include <stdint.h>
 #include <limits.h>
@@ -631,7 +623,15 @@ def lower_native_act(
         raise NativeLoweringError("native act must end with give")
 
     helpers = _intn_helpers(used_widths)
-    includes = """#include <stdbool.h>
+    if target == "wasm32":
+        includes = """#include <stdbool.h>
+#include <stdint.h>
+#include <limits.h>
+
+static void shera_native_panic(void) { __builtin_trap(); }
+"""
+    else:
+        includes = """#include <stdbool.h>
 #include <stdint.h>
 #include <limits.h>
 #include <stdlib.h>
