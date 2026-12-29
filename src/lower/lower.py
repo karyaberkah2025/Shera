@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from src.ast.nodes import ActDecl, Expr, Stmt, TypeRef
 
 
-LOWERING_SEMANTICS = "f3-a1-scalar-c-v1"
+LOWERING_SEMANTICS = "f3-a2-dsa-parity-c-v1"
 SUPPORTED_INT_WIDTHS = (8, 16, 32, 64)
 
 _INT_TYPES = {
@@ -425,13 +425,60 @@ def lower_native_act(
     range_proof: RangeProof | None = None,
     semantic_proof: NativeSemanticProof | None = None,
     elide_guards: bool = False,
+    program=None,
 ) -> str:
-    """Return C source for one act in the bounded F3-A1 scalar subset.
+    """Return C source for one act in the versioned DSA-bounded native subset.
 
     This function only lowers a supplied AST. It does not invoke DSA and therefore
     does not create authoritative proof evidence. The build orchestration must obtain
     RangeProof from the real verifier before admitting mathematical Int.
     """
+    def has_advanced_expr(expr):
+        if expr is None:
+            return False
+        if expr.kind in ("list", "member"):
+            return True
+        if expr.kind == "call" and expr.children:
+            target = expr.children[0]
+            if target.kind == "ident" and target.value in {
+                "map", "OptionSome", "ResultOk", "ResultErr"
+            }:
+                return True
+        return any(has_advanced_expr(child) for child in expr.children)
+
+    shape_names = {shape.name for shape in getattr(program, "shapes", [])}
+    advanced_types = {"List<Int>", "Option<Int>", "Result<Int,Int>"} | shape_names
+    has_advanced = any(
+        str(item.type) in advanced_types
+        for item in [*act.params]
+    ) or str(act.return_type) in advanced_types
+    has_advanced = has_advanced or any(
+        stmt.kind in ("match", "loop", "iter")
+        or (stmt.type is not None and str(stmt.type) in advanced_types)
+        or has_advanced_expr(stmt.expr)
+        or any(
+            has_advanced_expr(pattern) or
+            (has_advanced_expr(arm) if isinstance(arm, Expr) else False)
+            for pattern, arm in stmt.arms
+        )
+        or any(has_advanced_expr(item.expr) for item in stmt.body)
+        for stmt in act.body
+    )
+    if has_advanced:
+        if program is None:
+            raise NativeLoweringError(
+                "F3-A2 aggregate/control-flow lowering requires the complete Program declaration context"
+            )
+        from src.lower.parity import lower_native_parity_act
+        return lower_native_parity_act(
+            act, program,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+            range_proof=range_proof,
+            semantic_proof=semantic_proof,
+            elide_guards=elide_guards,
+        )
+
     if act.foreign:
         if semantic_proof is not None or elide_guards:
             raise NativeLoweringError("foreign boundary ask/vow guards cannot be elided")
