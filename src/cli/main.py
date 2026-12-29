@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, copy, hashlib, json, sys, traceback
+import argparse, copy, hashlib, json, os, shutil, subprocess, sys, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
 from src.lexer.lexer import LexError
@@ -499,7 +499,163 @@ def cmd_build(args):
     },indent=2))
     return 0
 
-def cmd_run(args):
+
+def _native_contains_int(act):
+    if any(str(param.type) == "Int" for param in act.params) or str(act.return_type) == "Int":
+        return True
+    return any(stmt.type is not None and str(stmt.type) == "Int" for stmt in act.body)
+
+
+def cmd_build_native(args):
+    from src.dsa.range_proof import verify_int_range
+    from src.dsa.solver import verify_act
+    from src.lower.lower import LOWERING_SEMANTICS, NativeLoweringError, lower_native_act
+
+    try:
+        loaded = load_project()
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return EXIT["syntax"]
+    if not loaded:
+        print("no .sx source files found", file=sys.stderr)
+        return EXIT["syntax"]
+
+    compiler = shutil.which(args.cc)
+    if not compiler:
+        print(f"native C compiler not found: {args.cc}", file=sys.stderr)
+        return EXIT["audit"]
+    version_run = subprocess.run([compiler, "--version"], capture_output=True, text=True)
+    toolchain = (version_run.stdout or version_run.stderr).splitlines()[0] if version_run.returncode == 0 else args.cc
+    flags = ["-std=c11", "-O2", "-fPIC", "-shared"]
+
+    source_files = {
+        Path(path).as_posix(): hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        for path, _ in loaded
+    }
+    aggregate_hash = source_files_hash(source_files)
+    output = Path(args.output)
+    temporary = output.with_name(output.name + ".tmp")
+    if temporary.exists():
+        shutil.rmtree(temporary)
+    temporary.mkdir(parents=True, exist_ok=True)
+
+    ledger = {
+        "schema_version": 1,
+        "source_files_hash": aggregate_hash,
+        "dsa_semantics": DSA_SEMANTICS,
+        "lowering_semantics": LOWERING_SEMANTICS,
+        "toolchain": toolchain,
+        "flags": flags,
+        "acts": [],
+        "artifact_emitted": False,
+    }
+
+    def reject(status, act_name, reason, exit_code):
+        ledger["status"] = status
+        ledger["rejection"] = {"act": act_name, "reason": reason}
+        (temporary / "ledger.json").write_text(
+            json.dumps(ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        if output.exists():
+            shutil.rmtree(output)
+        temporary.replace(output)
+        print(json.dumps(ledger, indent=2, ensure_ascii=False), file=sys.stderr)
+        return exit_code
+
+    for path, source_program in loaded:
+        program = source_program
+        if program.brings:
+            try:
+                program = load_linked_project(path).program
+            except ModuleResolutionError as exc:
+                return reject("REJECTED", str(path), str(exc), EXIT["module"])
+        checked = check(program)
+        if checked.errors:
+            return reject("REJECTED", str(path), "; ".join(checked.errors), EXIT["type"])
+
+        for act in program.acts:
+            semantic = verify_act(program, act, 3, _validated=True).to_dict()
+            if semantic.get("verdict") == "BREACH":
+                return reject("BREACH", act.name, semantic.get("explanation") or "DSA semantic BREACH", EXIT["breach"])
+            if args.strict and semantic.get("verdict") != "PROVEN":
+                return reject("UNKNOWN", act.name, semantic.get("explanation") or "strict native build requires PROVEN", EXIT["unknown"])
+
+            range_report = None
+            range_proof = None
+            if _native_contains_int(act):
+                range_report, range_proof = verify_int_range(program, act, aggregate_hash, tier=3)
+                if range_report.verdict == "BREACH":
+                    return reject("BREACH", act.name, range_report.explanation or "Int range BREACH", EXIT["breach"])
+                if range_report.verdict != "PROVEN" or range_proof is None:
+                    return reject("UNKNOWN", act.name, range_report.explanation or "Int requires an actual DSA range proof", EXIT["unknown"])
+
+            try:
+                c_source = lower_native_act(
+                    act,
+                    source_files_hash=aggregate_hash,
+                    dsa_semantics=DSA_SEMANTICS,
+                    range_proof=range_proof,
+                )
+            except NativeLoweringError as exc:
+                return reject("REJECTED", act.name, str(exc), EXIT["type"])
+
+            safe_name = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in f"{program.realm}_{act.name}")
+            c_path = temporary / f"{safe_name}.c"
+            binary_path = temporary / f"{safe_name}.so"
+            c_path.write_text(c_source, encoding="utf-8")
+            compiled = subprocess.run(
+                [compiler, *flags, str(c_path), "-o", str(binary_path)],
+                capture_output=True, text=True
+            )
+            if compiled.returncode != 0:
+                reason = (compiled.stderr or compiled.stdout or "C compiler failed").strip()
+                return reject("REJECTED", act.name, reason, EXIT["audit"])
+
+            binary_hash = hashlib.sha256(binary_path.read_bytes()).hexdigest()
+            ledger["acts"].append({
+                "act": act.name,
+                "verdict": semantic.get("verdict", "UNKNOWN"),
+                "tier": semantic.get("tier", 3),
+                "range_verdict": range_report.verdict if range_report else "NOT_REQUIRED",
+                "lowering_semantics": LOWERING_SEMANTICS,
+                "toolchain": toolchain,
+                "flags": flags,
+                "binary": binary_path.name,
+                "binary_sha256": binary_hash,
+                "guards_retained": True,
+            })
+            c_path.unlink()
+
+    ledger["status"] = "BUILT"
+    ledger["artifact_emitted"] = True
+    manifest = {
+        "source_files_hash": aggregate_hash,
+        "dsa_semantics": DSA_SEMANTICS,
+        "lowering_semantics": LOWERING_SEMANTICS,
+        "toolchain": toolchain,
+        "flags": flags,
+        "acts": ledger["acts"],
+    }
+    (temporary / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (temporary / "ledger.json").write_text(
+        json.dumps(ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    if output.exists():
+        shutil.rmtree(output)
+    temporary.replace(output)
+    print(json.dumps({
+        "status": "BUILT",
+        "acts": len(ledger["acts"]),
+        "source_files_hash": aggregate_hash,
+        "lowering_semantics": LOWERING_SEMANTICS,
+        "output": str(output),
+        "ledger": str(output / "ledger.json"),
+    }, indent=2))
+    return 0
+
+\ndef cmd_run(args):
     try:
         if args.policy=="strict":
             trust=verify_trusted_execution(
@@ -608,6 +764,7 @@ def make_parser():
     s=subs.add_parser("check"); s.add_argument("file"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
+    s=subs.add_parser("build-native"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--strict",action="store_true"); s.set_defaults(func=cmd_build_native)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development","strict"),default="production"); s.set_defaults(func=cmd_audit)

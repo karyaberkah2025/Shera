@@ -146,11 +146,15 @@ def _infer_expr_type(
         return expected or "Int"
     if expr.kind == "bool":
         return "Bool"
-    if expr.kind == "ident":
+    if expr.kind in ("ident", "old"):
         try:
             return env[expr.value]
         except KeyError as exc:
             raise NativeLoweringError(f"unknown native identifier: {expr.value}") from exc
+    if expr.kind == "result":
+        if "result" not in env:
+            raise NativeLoweringError("result is only available in a vow")
+        return env["result"]
     if expr.kind == "unary":
         op = expr.value
         child = _infer_expr_type(expr.children[0], env, expected)
@@ -212,6 +216,15 @@ def _emit_expr(expr: Expr, env: dict[str, str], expected: str) -> str:
         if actual != expected:
             raise NativeLoweringError(f"identifier {expr.value} has type {actual}, expected {expected}")
         return _safe_c_identifier(expr.value)
+    if kind == "old":
+        actual = env.get(expr.value)
+        if actual != expected:
+            raise NativeLoweringError(f"old({expr.value}) has type {actual}, expected {expected}")
+        return "_old_" + _safe_c_identifier(expr.value)
+    if kind == "result":
+        if env.get("result") != expected:
+            raise NativeLoweringError(f"result has type {env.get('result')}, expected {expected}")
+        return "shera_result"
     if kind == "unary":
         op = expr.value
         if op == "!":
@@ -296,6 +309,12 @@ def lower_native_act(
         used_widths.add(_INT_TYPES[return_type][5])
 
     body: list[str] = []
+    for param in act.params:
+        body.append(f"    {c_type(param.type, range_proof, source_files_hash=source_files_hash, dsa_semantics=dsa_semantics)} _old_{_safe_c_identifier(param.name)} = {_safe_c_identifier(param.name)};")
+    for ask in act.asks:
+        if _infer_expr_type(ask, env, "Bool") != "Bool":
+            raise NativeLoweringError("ask contract must be Bool")
+        body.append(f"    if (!({_emit_expr(ask, env, 'Bool')})) shera_native_panic();")
     gave_result = False
     for stmt in act.body:
         if gave_result:
@@ -333,7 +352,13 @@ def lower_native_act(
             if inferred != return_type:
                 raise NativeLoweringError(f"give type mismatch: {inferred} != {return_type}")
             value = _emit_expr(stmt.expr, env, return_type)
-            body.append(f"    return {value};")
+            body.append(f"    {c_return_type} shera_result = {value};")
+            env["result"] = return_type
+            for vow in act.vows:
+                if _infer_expr_type(vow, env, "Bool") != "Bool":
+                    raise NativeLoweringError("vow contract must be Bool")
+                body.append(f"    if (!({_emit_expr(vow, env, 'Bool')})) shera_native_panic();")
+            body.append("    return shera_result;")
             gave_result = True
         else:
             raise NativeLoweringError(f"unsupported native statement: {stmt.kind}")
