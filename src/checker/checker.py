@@ -811,7 +811,7 @@ class Checker:
             self.error("only acts and lists may be indexed/called"); return "Unknown"
         if k=="form":
             if e.value in self.capability_bonds:
-                self.error(f"E-CAP-001: capability bond {e.value} cannot be constructed in source code; it is host-minted")
+                self.error(f"E-CAP-002: capability bond {e.value} cannot be constructed in source code; it is host-minted")
                 return e.value
             if e.value not in self.forms: self.error(f"unknown form {e.value}"); return "Unknown"
             fields=self.forms[e.value]
