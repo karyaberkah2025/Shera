@@ -14,6 +14,10 @@ The v0.1 growth path and non-goals are specified in the canonical document. Sher
 
 The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. This list describes implementation components, not a claim that every specification feature is complete. Exact implementation boundaries and verified evidence are recorded in [HONESTY.md](HONESTY.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
+## Getting started
+
+See [the five-minute tutorial](docs/TUTORIAL.md) for installation, pact verification, error interpretation, and a three-module `bring` example. The current `Option`/`Result` boundary is documented in [stdlib readiness](stdlib/README.md).
+
 ## CLI
 
 ```sh

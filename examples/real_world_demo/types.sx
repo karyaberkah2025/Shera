@@ -1,0 +1,12 @@
+realm examples.real_world_demo.types
+
+seal MIN_AMOUNT ~ Int = 0
+seal MAX_DISCOUNT_PERCENT ~ Int = 100
+
+act amount_is_valid [amount ~ Int] give Bool
+    pact
+        ask amount >= MIN_AMOUNT
+        vow result == (amount >= MIN_AMOUNT)
+{
+    give amount >= MIN_AMOUNT
+}

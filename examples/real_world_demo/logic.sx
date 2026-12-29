@@ -1,0 +1,14 @@
+realm examples.real_world_demo.logic
+bring examples.real_world_demo.types.{MIN_AMOUNT,MAX_DISCOUNT_PERCENT}
+
+act discounted_total [subtotal ~ Int, discount_percent ~ Int] give Int
+    pact
+        ask subtotal >= MIN_AMOUNT
+        ask discount_percent >= 0
+        ask discount_percent <= MAX_DISCOUNT_PERCENT
+        vow result >= 0
+        vow result <= subtotal
+{
+    hold discount = (subtotal * discount_percent) / 100
+    give subtotal - discount
+}

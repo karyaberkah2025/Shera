@@ -1,0 +1,2 @@
+realm examples.real_world_demo.main
+bring examples.real_world_demo.logic.{discounted_total}

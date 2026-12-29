@@ -915,3 +915,12 @@ This is a diagnostic Rejection Ledger, not a trusted artifact/ledger pair and no
 The CLI preserves JSON as the default machine-readable verification format and adds `shera verify --format=text` for human-readable PROVEN/BREACH/UNKNOWN summaries. BREACH includes the available counterexample; UNKNOWN is described as not proven, never as a proven violation. Strict build rejection JSON includes a human-readable summary and diagnostic-ledger path. EBNF, DSA semantics, solver, and Package A-D core algorithms are unchanged.
 
 `examples/state_machine.sx` is a bounded DoorState transition-decision example: command 0 locks, command 1 unlocks, and result -1 means rejected. Tier 2 proves the output classification remains in [-1, 1]. A paired negative fixture claims every transition is accepted; DSA must return BREACH with the Locked + unlock counterexample. This is not a persistent state store or concurrent controller.
+
+
+## 2026-12-29 — Verified Core usability and standard-library boundary
+
+The three-module example under `examples/real_world_demo/` exercises the existing source linker through the CLI: `main.sx` brings `logic.sx`, which brings selected constants from `types.sx`. CI checks the linked realm order, verifies the proof-bearing contracts in `types.sx` and `logic.sx` at Tier 2, and executes the imported discount act through `shera run`. The entry module itself has no act and therefore has no independent proof obligation; its empty verification report is not represented as a proof. Runtime execution uses Tier 1 guards. The DSA does not prove act calls interprocedurally.
+
+The current standard-library files are deliberately not advertised as generic verified wrappers. `stdlib/option.sx` declares concrete `MaybeInt`; `stdlib/result.sx` declares concrete `Outcome`. The interpreter recognizes generic `Option<T>` and `Result<T,E>` syntax but rejects execution with `RuntimeGuardError` until runtime representations exist. Shape matching and runtime validation are implemented, but arbitrary shape-valued DSA obligations are not generally proven; unsupported cases remain `UNKNOWN`. No `unwrap` helper is shipped. See `stdlib/README.md` and `IMPLEMENTATION.md`.
+
+`docs/TUTORIAL.md` documents the tested install/run/verify path and distinguishes PROVEN, BREACH, and UNKNOWN. This usability work does not change EBNF, DSA solver semantics, or the closed A-D architecture packages.
