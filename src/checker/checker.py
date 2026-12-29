@@ -237,10 +237,14 @@ class Checker:
             elif s.kind=="match" and s.arms:
                 scrutinee_type=self.infer(s.expr,local)
                 patterns=[pattern for pattern,_ in s.arms]
-                if self.match_is_exhaustive(patterns,scrutinee_type) and all(
-                    isinstance(arm,list) and self.returns(arm,local)
-                    for _,arm in s.arms
-                ):
+                arm_returns=[]
+                for pattern,arm in s.arms:
+                    arm_env=dict(local)
+                    self._bind_pattern_types(pattern,scrutinee_type,arm_env)
+                    arm_returns.append(
+                        isinstance(arm,list) and self.returns(arm,arm_env)
+                    )
+                if self.match_is_exhaustive(patterns,scrutinee_type) and all(arm_returns):
                     return True
         return False
 
