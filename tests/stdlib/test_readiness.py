@@ -40,14 +40,13 @@ act read_option [value ~ Option<Int>] give Int {
 }
 act read_result [value ~ Result<Int,Text>] give Int {
     hold output ~ Int = 0
-    match value {
-        ResultOk[code] => {
+    flow value |
+        ResultOk[code] -> {
             output = code
         }
-        ResultErr[message] => {
+        | ResultErr[message] -> {
             output = 0
         }
-    }
     give output
 }
 """
@@ -85,11 +84,10 @@ act echo_result [value ~ Result<Int,Text>] give Result<Int,Text> {
     def test_option_match_requires_both_variants(self):
         source = """realm stdlib.readiness_non_exhaustive
 act incomplete [value ~ Option<Int>] give Int {
-    match value {
-        OptionSome[x] => {
+    flow value |
+        OptionSome[x] -> {
             give x
         }
-    }
 }
 """
         errors = check(parse(source)).errors

@@ -994,3 +994,8 @@ F2-B proof boundary: only immutable `List<Int>`, Int indices, and the encoded bo
 ### Runner #353 — RED, preserved
 
 Runner #353 tested commit `ac99aeaec224a7407617da2db654060cdc1b73a9`. The F2-C implementation reserved the unqualified variant names `None`, `Some`, `Ok`, and `Err` globally. This broke existing user-defined `Outcome` shapes and changed established checker diagnostics for local/parameter shadowing. The unified suite reported 350 tests with 4 failures and 7 errors; in particular, the existing DSA shape-match tests using `Ok`/`Err` failed before reaching DSA. This was an assistant-authored backward-compatibility/design mistake. No Package A-D test or shape definition will be removed or rewritten. The correction uses prefixed built-in constructors (`OptionNone`, `OptionSome`, `ResultOk`, `ResultErr`) and leaves unqualified variant names available to user shapes. Runner #353 remains RED in the audit history.
+
+
+### Runner #354 — RED, preserved
+
+Runner #354 tested commit `a70f03c19cdc640a2215b999211fcf6b3758f0cf`. The F2-C runtime and DSA tests used a `match value { ... }` form that is not Shera syntax. The existing grammar uses `flow value | pattern -> arm`; the parser correctly rejected the invalid fixtures before type checking or runtime execution. This was an assistant-authored acceptance-fixture mistake, not evidence that the parser or runtime regressed. The tests are corrected to use the existing `flow` syntax; no EBNF change is made. Runner #354 remains RED in the audit history.
