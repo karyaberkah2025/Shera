@@ -402,7 +402,7 @@ class F3A1NativeLoweringTests(unittest.TestCase):
         from src.cli.main import cmd_build_native
         import os
         act = ActDecl(
-            name="unsupported_list", params=[Param("xs", TypeRef("List", [TypeRef("Int")]))],
+            name="unsupported_text", params=[Param("value", TypeRef("Text"))],
             return_type=TypeRef("Int"), body=[Stmt("give", expr=Expr("number", 1))],
         )
         program = Program("NativeUnsupported", [], acts=[act])

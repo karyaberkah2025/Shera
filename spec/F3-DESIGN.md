@@ -1,5 +1,7 @@
 # F3 — Native Lowering, Authenticity, and Executable Roadmap
 
+Shera is a **Formally Verified Systems Programming Language** designed for mathematical safety and deployability, currently in its early core-implementation phase (v0.2 roadmap). This document defines native-backend acceptance boundaries; it does not redefine Shera as an academic or research-only language. Production claims remain capability-specific and require reproducible acceptance.
+
 This document preserves the F3-A1 scalar-lowering contract and records the next native parity gate. F3-A1, F3-B, F3-C/D, and F4 have separate acceptance evidence in the repository history; their prior RED/GREEN records remain immutable. F3-A2 is the active native-parity gate. F3-EXE is a distinct follow-on gate and MUST NOT begin until F3-A2 is GREEN on one exact `main` commit. This document does not authorize F5.
 
 ## 1. Objective and boundary
