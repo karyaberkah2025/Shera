@@ -52,9 +52,9 @@ bring dep.c.{increment}
 act twice [x ~ Int] give Int
     pact
         ask x >= 0
-        vow result == x * 2
+        vow result == x * 2 + 1
 {
-    give x * 2
+    give x * 2 + 1
 }
 """,
         encoding="utf-8",
