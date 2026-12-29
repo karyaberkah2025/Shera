@@ -228,7 +228,7 @@ class B3WasmScalarAcceptance(unittest.TestCase):
             linker.define_func("env", "shera_host_call", import_type,
                                lambda handle, left, right: broker.invoke(handle, left, right, wasmtime))
             instance = linker.instantiate(store, module)
-            function = instance.exports(store)["shera_host_host_add"]
+            function = instance.exports(store)["shera_host_add"]
             with self.assertRaises(wasmtime.Trap):
                 function(store, 0, 2, 3)
             self.assertEqual(broker.events[-1]["reason"], "invalid_or_missing_capability_handle")
@@ -249,7 +249,7 @@ class B3WasmScalarAcceptance(unittest.TestCase):
             instance = linker.instantiate(store, module)
             handle = broker.mint()
             with self.assertRaises(wasmtime.Trap):
-                instance.exports(store)["shera_host_host_add"](store, handle, -7, 2)
+                instance.exports(store)["shera_host_add"](store, handle, -7, 2)
             self.assertEqual(broker.calls, 1)
             self.assertEqual(broker.events[-1]["status"], "RETURNED")
             broker.events.append({"operation": "shera_host_add", "status": "VOW_FAILURE_OR_POST_IMPORT_TRAP",
@@ -263,6 +263,59 @@ class B3WasmScalarAcceptance(unittest.TestCase):
         with self.assertRaisesRegex(NativeLoweringError, "only the registered host operation"):
             lower_native_act(act, source_files_hash="b3-g2", dsa_semantics="b3-g2",
                              target="wasm32")
+
+
+
+    def test_wasm_strict_bring_gate_parity(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from src.cli.main import cmd_build_native, EXIT
+        with tempfile.TemporaryDirectory() as directory:
+            previous = Path.cwd()
+            try:
+                import os
+                os.chdir(directory)
+                fake_program = SimpleNamespace(brings=[object()], acts=[])
+                args = SimpleNamespace(file="weak.sx", link_source=[], policy="strict",
+                    strict=False, tier=2, policy_file="strict.policy", target="wasm32",
+                    exe=False, cc="clang-18", signing_key=None, output=".shera/wasm",
+                    opt_level="2", args=None)
+                with patch("src.cli.main.load_project", return_value=[(Path("weak.sx"), fake_program)]), \\
+                     patch("src.cli.main.load_cli_policy", return_value={"require_bring_mutation_gate": True, "mutation_threshold": 0.8}), \\
+                     patch("src.cli.main._resolve_bring_module_ledgers", return_value=({}, [{"module": "weak", "reason": "weak mutation evidence"}])) as gate:
+                    self.assertEqual(cmd_build_native(args), EXIT["audit"])
+                    gate.assert_called_once()
+                self.assertFalse(Path(".shera/wasm").exists())
+                self.assertFalse(Path(".shera/wasm.tmp").exists())
+            finally:
+                os.chdir(previous)
+
+    def test_wasm_breach_emits_no_artifact(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from src.cli.main import cmd_build_native, EXIT
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "breach.sx"
+            source.write_text("realm b3.breach\\n", encoding="utf-8")
+            act = self._act("breach")
+            program = Program("B3Breach", [], acts=[act])
+            args = SimpleNamespace(file=str(source), link_source=[], policy="development",
+                strict=False, tier=2, policy_file="strict.policy", target="wasm32",
+                exe=False, cc="clang-18", signing_key=None, output=str(root / "wasm"),
+                opt_level="2", args=None)
+            breach = SimpleNamespace(to_dict=lambda: {"verdict": "BREACH", "explanation": "fixture breach"})
+            with patch("src.cli.main.load_project", return_value=[(source, program)]), \\
+                 patch("src.dsa.native_proof.verify_native_semantics", return_value=(breach, None)):
+                previous = Path.cwd()
+                try:
+                    import os
+                    os.chdir(root)
+                    self.assertEqual(cmd_build_native(args), EXIT["breach"])
+                    self.assertFalse((root / "wasm").exists())
+                    self.assertFalse((root / "wasm.tmp" / "breach.wasm").exists())
+                finally:
+                    os.chdir(previous)
 
 
 if __name__ == "__main__":
