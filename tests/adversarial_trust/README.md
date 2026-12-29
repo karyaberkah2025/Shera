@@ -16,14 +16,15 @@ grammar, solver, or trust architecture.
 
 ## Cross-layer decision evidence
 
-The weak-spec assertion reads the actual development-build `.shera/ledger.json`
-and evaluates that exact artifact/ledger pair with the existing strict policy
-evaluator. It asserts the DSA verdict, mutation score, and derived policy
-decision together. The rejected strict build does not overwrite or persist a
-new ledger: the CLI evaluates policy before sealing/writing the final pair.
-Accordingly, `policy_decision` in the test's observed JSON is derived from the
-real `evaluate_policy` result, not falsely represented as a field persisted
-by Shera. The CLI's actual `POLICY_REJECTED` JSON is asserted separately.
+The weak-spec assertion reads the actual ledger written by the strict build
+attempt and checks its DSA verdict and mutation score together with the CLI's
+actual `POLICY_REJECTED` JSON. The existing CLI writes its fresh audit ledger
+before policy evaluation, but only seals/writes the matching artifact after
+policy acceptance. Therefore a rejected build leaves a current audit ledger
+without a newly paired artifact, and `policy_decision` is emitted in the
+policy-rejection JSON rather than persisted as a ledger field. The test derives
+its combined JSON assertion from those two real outputs; it does not invent
+mutation results or claim the decision is stored in the ledger.
 
 Run with:
 

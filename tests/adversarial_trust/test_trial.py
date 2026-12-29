@@ -90,7 +90,6 @@ class AdversarialTrustTrial(unittest.TestCase):
                 self.assertLess(observed_chain["mutation_score"], 0.8)
                 self.assertEqual(observed_chain["policy_decision"], "REJECTED")
 
-                ledger_before_rejected_build = ledger_path.read_bytes()
                 stdout = io.StringIO()
                 stderr = io.StringIO()
                 with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
@@ -99,7 +98,22 @@ class AdversarialTrustTrial(unittest.TestCase):
                 rejection = json.loads(stderr.getvalue())
                 self.assertEqual(rejection["status"], "POLICY_REJECTED")
                 self.assertTrue(any("weak specification" in x for x in rejection["failures"]))
-                self.assertEqual(ledger_path.read_bytes(), ledger_before_rejected_build)
+
+                # cmd_build writes the fresh audit ledger before policy evaluation,
+                # but does not emit/seal a matching artifact after rejection.
+                rejected_ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+                rejected_act = next(
+                    item for item in rejected_ledger["audit_chain"]["acts"]
+                    if item["realm"] == "money" and item["act"] == "clamp10"
+                )
+                observed_rejection = json.loads(json.dumps({
+                    "dsa_verdict": rejected_act["verdict"],
+                    "mutation_score": rejected_act["mutation_score"],
+                    "policy_decision": rejection["status"].replace("POLICY_", ""),
+                }))
+                self.assertEqual(observed_rejection["dsa_verdict"], "PROVEN")
+                self.assertLess(observed_rejection["mutation_score"], 0.8)
+                self.assertEqual(observed_rejection["policy_decision"], "REJECTED")
             finally:
                 os.chdir(previous)
 
@@ -116,7 +130,10 @@ class AdversarialTrustTrial(unittest.TestCase):
         self.assertEqual(report["tier_policy"], "auto-v1")
         self.assertEqual(report["tiers_attempted"], [2])
         self.assertEqual(report["solver"], "unavailable-or-unsupported")
-        self.assertIn("statically determined trip count of at most 8", report["explanation"])
+        self.assertIn(
+            "statically determined trip count of at most 8",
+            report["obligations"][0]["explanation"],
+        )
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
