@@ -1,6 +1,6 @@
 realm finance.main
 bring finance.types.{Account, TransferOutcome}
-bring finance.ledger.transfer
+bring finance.ledger.{transfer}
 
 act main [] give Text {
     hold acc1 = Account { id = "A", balance = 100 }
