@@ -891,7 +891,7 @@ The loop-verification implementation is scoped to one top-level `flow` loop per 
 
 ## 2026-12-29 — Paket D implementation boundary (in progress)
 
-The trust artifact is a JSON lowering artifact for the current interpreter/toolchain; it is not a native shared object with verified function call. Artifact and ledger bind canonical payloads using SHA-256 while excluding only their mutual `binding` metadata, avoiding an impossible circular raw-file hash. The ledger retains its SHA3-256 integrity checksum. Strict execution validates the artifact/ledger pair and every source file hash before running the interpreter. The policy gate records per-act mutation score and per-obligation verdict/tier, rejects weak critical realms, strict UNKNOWN obligations, critical assumptions, and foreign calls without a PROVEN pact boundary. Internal hashes detect unilateral changes; they are not a digital signature and cannot authenticate simultaneous replacement/re-hashing by an attacker who controls both files. This is an implementation boundary, not a completion claim; CI acceptance is required before closure.
+The trust artifact is a JSON lowering artifact for the current interpreter/toolchain; it is not a native shared object (.so); it remains an interpreter trust artifact. Artifact and ledger bind canonical payloads using SHA-256 while excluding only their mutual `binding` metadata, avoiding an impossible circular raw-file hash. The ledger retains its SHA3-256 integrity checksum. Strict execution validates the artifact/ledger pair and every source file hash before running the interpreter. The policy gate records per-act mutation score and per-obligation verdict/tier, rejects weak critical realms, strict UNKNOWN obligations, critical assumptions, and foreign calls without a PROVEN pact boundary. Internal hashes detect unilateral changes; they are not a digital signature and cannot authenticate simultaneous replacement/re-hashing by an attacker who controls both files. This is an implementation boundary, not a completion claim; CI acceptance is required before closure.
 
 
 ## 2026-12-29 — source/artifact consistency check (strict loader)
@@ -1070,7 +1070,7 @@ descriptor, verifies the sidecar against that digest, and loads the shared
 object through `/proc/self/fd/<fd>`; it does not reopen the original artifact
 pathname after verification.
 
-**Native artifact boundary:** Shera currently emits a native shared object (`.so`), not a standalone native shared object with verified function call with its own `main()` entry point. Strict execution authenticates the shared object, loads it through `/proc/self/fd/<fd>`, and performs a verified function call into the loaded object. Any description of this capability as a "native shared object with verified function call" must be read narrowly as a native shared object with verified function invocation; it does not mean Shera currently emits a standalone program.
+**Native artifact boundary:** Shera currently emits a native shared object (`.so`) that exports callable functions. It does not emit a standalone native program with its own `main()` entry point. Strict execution authenticates the shared object, loads it through `/proc/self/fd/<fd>`, and performs a verified function call into the loaded object. This capability is specifically a native shared object with verified function invocation, not a standalone program.
 
 The reproducibility claim is **same-environment reproducibility only**:
 repeated builds with the same compiler/toolchain identity, flags, source bytes,
