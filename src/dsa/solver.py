@@ -620,6 +620,8 @@ class SMTEncoder:
             return None
         if any(stmt.kind not in ("hold","assign","expr") for stmt in loop.body):
             return None
+        if (op in ("<","<=") and step<=0) or (op in (">",">=") and step>=0):
+            return None
         current=initializer.expr.value
         def condition(value):
             return {
@@ -691,8 +693,14 @@ class SMTEncoder:
 
             proof_obligations=[]
             for invariant in invariants:
+                entry_ask_assumptions=[
+                    self.translate(
+                        ask,state["types"],"Bool",state["terms"],state["old"]
+                    )
+                    for ask in asks
+                ]
                 verdict,counterexample,version=self._check_loop_goal(
-                    asks+state["branch_constraints"],invariant,
+                    entry_ask_assumptions+state["branch_constraints"],invariant,
                     state["types"],state["terms"],state["old"],typed_inputs
                 )
                 proof_obligations.append({
@@ -703,7 +711,9 @@ class SMTEncoder:
                     report=VerificationReport(
                         verdict,self.act.name,realm,tier,
                         obligation="loop invariant initiation",
-                        counter_example=counterexample or None,
+                        counter_example=counterexample or {
+                            "phase":"initiation","invariant":str_expr(invariant)
+                        },
                         explanation=(
                             "loop invariant initiation failed; the invariant is not established "
                             "from the act preconditions and state at loop entry"
