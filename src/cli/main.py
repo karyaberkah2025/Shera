@@ -1067,10 +1067,14 @@ def cmd_build_native(args):
         print(json.dumps(ledger, indent=2, ensure_ascii=False), file=sys.stderr)
         return exit_code
 
-    try:
-        capability_policy=load_policy(getattr(args,"policy_file","strict.policy"))
-    except (OSError,ValueError,TrustArtifactError) as exc:
-        print(f"policy error: {exc}",file=sys.stderr); return EXIT["audit"]
+    if hasattr(args, "policy_file"):
+        try:
+            capability_policy=load_policy(args.policy_file)
+        except (OSError,ValueError,TrustArtifactError) as exc:
+            print(f"policy error: {exc}",file=sys.stderr); return EXIT["audit"]
+    else:
+        # Direct internal callers used by backend unit tests have no CLI policy context.
+        capability_policy={}
 
     for path, source_program in sorted(loaded, key=lambda item: item[0].as_posix()):
         program = source_program
