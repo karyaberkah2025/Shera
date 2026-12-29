@@ -1,6 +1,7 @@
 from __future__ import annotations
 import hashlib, json
 from src.ast.nodes import *
+from src.dsa.solver import DSA_SEMANTICS
 
 def _type(t): return {"name":t.name,"args":[_type(x) for x in t.args]}
 
@@ -87,6 +88,7 @@ def act_context_hash(program, act: ActDecl) -> str:
     """Fingerprint only the semantic context on which this act's proof depends."""
     constants={seal.name:seal for seal in program.seals}
     context={
+        "dsa_semantics":DSA_SEMANTICS,
         "realm":program.realm,
         "brings":list(program.brings),
         "forms":_stable_ast(program.forms),

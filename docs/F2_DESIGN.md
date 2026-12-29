@@ -1,6 +1,6 @@
 # F2 — Verified Data and Error Handling: Technical Design
 
-Status: engineering design baseline; not a completion claim.
+Status: F2-A GREEN; F2-B implementation in progress. F2 as a whole is not complete.
 Target branch: `main`.
 Constraints: no EBNF changes; Packages A–D remain closed; no native backend in F2.
 F2 closes only when every gate has its own passing CI acceptance and its limitations are recorded in `HONESTY.md`.
@@ -32,6 +32,8 @@ Acceptance:
 3. Negative index, index == length, and indexing an empty list at zero raise the runtime guard.
 4. CLI reports exit code 6 for an out-of-bounds access.
 5. Wrong element types remain rejected at the act boundary.
+
+F2-A evidence: Runner #347 (GitHub Actions run 52477367886) completed SUCCESS on commit 4093ad3c6f3ab43795cd0a44822b81ccc908c377. The unified acceptance pack ran 338 tests successfully, including the new valid-index, out-of-bounds, and CLI-exit-code-6 regression tests. This closes F2-A only; it does not establish static List proof.
 
 ## F2-B — Sound DSA Collections
 

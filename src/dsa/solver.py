@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from src.ast.nodes import *
 
+DSA_SEMANTICS = "f2-list-array-1"
+
 @dataclass
 class VerificationReport:
     verdict: str
@@ -56,6 +58,10 @@ class Z3Ctypes:
         self.solver_dec=bind("Z3_solver_dec_ref",[P,P],None)
         self.mk_int_sort=bind("Z3_mk_int_sort",[P]); self.mk_bool_sort=bind("Z3_mk_bool_sort",[P])
         self.mk_bv_sort=bind("Z3_mk_bv_sort",[P,U])
+        self.mk_array_sort=bind("Z3_mk_array_sort",[P,P,P])
+        self.mk_const_array=bind("Z3_mk_const_array",[P,P,P])
+        self.mk_select=bind("Z3_mk_select",[P,P,P])
+        self.mk_store=bind("Z3_mk_store",[P,P,P,P])
         self.mk_symbol=bind("Z3_mk_string_symbol",[P,ctypes.c_char_p])
         self.mk_const=bind("Z3_mk_const",[P,P,P])
         self.mk_numeral=bind("Z3_mk_numeral",[P,ctypes.c_char_p,P])
@@ -144,10 +150,12 @@ class SMTEncoder:
             for shape_name,variants in self.shapes.items()
         }
         self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
+        self.arrays={}; self.list_domain_constraints=[]
         self._init()
     def _init(self):
         P=self.backend.P; cfg=self.backend.cfg(); ctx=self.backend.ctxf(cfg); self.backend.del_cfg(cfg); self.ctx=ctx
         self.int_sort=self.backend.mk_int_sort(ctx); self.bool_sort=self.backend.mk_bool_sort(ctx)
+        self.int_array_sort=self.backend.mk_array_sort(ctx,self.int_sort,self.int_sort)
     def sort_for(self,t):
         if t=="Bool": return self.bool_sort,"Bool",None
         m=re.fullmatch(r"Int(8|16|32|64)",t or "")
@@ -159,6 +167,13 @@ class SMTEncoder:
         sort,kind,width=self.sort_for(t); sym=self.backend.mk_symbol(self.ctx,name.encode()); x=self.backend.mk_const(self.ctx,sym,sort)
         self.vars[name]=x; self.sorts[name]=kind; self.widths[name]=width
         return x
+    def array_var(self,name):
+        if name in self.arrays:
+            return self.arrays[name]
+        sym=self.backend.mk_symbol(self.ctx,name.encode())
+        value=self.backend.mk_const(self.ctx,sym,self.int_array_sort)
+        self.arrays[name]=value
+        return value
     def num(self,n,t):
         sort,kind,width=self.sort_for(t)
         return self.backend.mk_numeral(self.ctx,str(n).encode(),sort)
@@ -188,9 +203,19 @@ class SMTEncoder:
             target=e.children[0]
             if target.kind=="ident" and target.value in self.variant_owners:
                 return self.variant_owners[target.value]
+            base=self.expr_type(target,env,fallback)
+            if base.startswith("List<") and len(e.children)==2:
+                return base[5:-1]
         if e.kind=="form": return e.value
+        if e.kind=="list":
+            if not e.children: return "List<Unknown>"
+            item_types=[self.expr_type(item,env,"Int") for item in e.children]
+            if any(item_type!=item_types[0] for item_type in item_types):
+                return "List<Unknown>"
+            return f"List<{item_types[0]}>"
         if e.kind=="member":
             base=self.expr_type(e.children[0],env,fallback)
+            if e.value=="len" and base.startswith("List<"): return "Int"
             return self.forms.get(base,{}).get(e.value,"Unknown")
         if e.kind=="unary": return "Bool" if e.value=="!" else self.expr_type(e.children[0],env,fallback)
         if e.kind=="ite": return self.expr_type(e.children[1],env,fallback)
@@ -200,8 +225,19 @@ class SMTEncoder:
         return fallback
 
     def symbolic_value(self,name,typ,strict=False,seen=None):
-        """Create a symbolic scalar, field-wise record, or closed-shape value."""
+        """Create a symbolic scalar, field-wise record, closed-shape, or List<Int> value."""
         seen=set() if seen is None else set(seen)
+        if typ.startswith("List<") and typ.endswith(">"):
+            if typ!="List<Int>":
+                raise UnsupportedFragment(f"symbolic {typ} is outside the F2-B List<Int> fragment")
+            length=self.var(f"{name}__len","Int")
+            nonnegative=self.backend.mk_ge(self.ctx,length,self.num(0,"Int"))
+            self.list_domain_constraints.append(nonnegative)
+            return {
+                "__list__":typ,
+                "__len__":length,
+                "__data__":self.array_var(f"{name}__data"),
+            }
         if typ in self.forms:
             if typ in seen:
                 raise UnsupportedFragment(f"recursive form {typ} is outside the DSA record fragment")
@@ -259,6 +295,11 @@ class SMTEncoder:
     def typed_symbols(self,prefix,value):
         if value is None:
             return []
+        if isinstance(value,dict) and "__list__" in value:
+            length_name=f"{prefix}__len"
+            if length_name in self.sorts:
+                return [(length_name,self.sorts[length_name],self.widths[length_name])]
+            return []
         if isinstance(value,dict) and "__shape__" in value:
             out=[]
             tag_name=f"{prefix}.__tag__"
@@ -313,12 +354,32 @@ class SMTEncoder:
             return self.symbolic_value("result",str(self.act.return_type),strict=True)
         if k=="member":
             base=self.translate(e.children[0],env,"Int",symbolic_env,old_env)
+            if isinstance(base,dict) and "__list__" in base and e.value=="len":
+                return base["__len__"]
             if not isinstance(base,dict) or e.value not in base:
                 raise UnsupportedFragment(f"record field {e.value} is not symbolically available")
             value=base[e.value]
             if value is None:
                 raise UnsupportedFragment(f"field {e.value} has an unsupported DSA type")
             return value
+        if k=="list":
+            if self.expr_type(e,env,t_hint)!="List<Int>":
+                raise UnsupportedFragment("only List<Int> literals are in the F2-B DSA fragment")
+            data=self.backend.mk_const_array(
+                self.ctx,self.int_sort,self.num(0,"Int")
+            )
+            for index,item in enumerate(e.children):
+                if self.expr_type(item,env,"Int")!="Int":
+                    raise UnsupportedFragment("List<Int> literal contains a non-Int element")
+                value=self.translate(item,env,"Int",symbolic_env,old_env)
+                data=self.backend.mk_store(
+                    self.ctx,data,self.num(index,"Int"),value
+                )
+            return {
+                "__list__":"List<Int>",
+                "__len__":self.num(len(e.children),"Int"),
+                "__data__":data,
+            }
         if k=="form":
             fields=self.forms.get(e.value)
             if fields is None:
@@ -335,6 +396,20 @@ class SMTEncoder:
             if target.kind=="ident" and target.value in self.variant_owners:
                 return self.variant_value(
                     target.value,e.children[1:],env,t_hint,symbolic_env,old_env
+                )
+            target_type=self.expr_type(target,env,"Int")
+            if target_type.startswith("List<") and len(e.children)==2:
+                if target_type!="List<Int>":
+                    raise UnsupportedFragment(f"indexing {target_type} is outside the F2-B DSA fragment")
+                collection=self.translate(
+                    target,env,target_type,symbolic_env,old_env
+                )
+                index_type=self.expr_type(e.children[1],env,"Int")
+                if index_type!="Int":
+                    raise UnsupportedFragment("F2-B symbolic list indices must have type Int")
+                index=self.translate(e.children[1],env,"Int",symbolic_env,old_env)
+                return self.backend.mk_select(
+                    self.ctx,collection["__data__"],index
                 )
             raise UnsupportedFragment("act calls are outside the straight-line DSA fragment")
         if k=="unary":
@@ -482,7 +557,7 @@ class SMTEncoder:
             else:
                 raise UnsupportedFragment("nested or unsupported payload pattern is outside the DSA match fragment")
 
-    def _execute_linear_stmt(self,stmt,state,division_sites,inside_arm=False):
+    def _execute_linear_stmt(self,stmt,state,division_sites,inside_arm=False,index_sites=None):
         types=state["types"]; terms=state["terms"]
         old=state["old"]
         def collect(expr):
@@ -492,13 +567,25 @@ class SMTEncoder:
                         node.children[1],dict(types),dict(terms),
                         list(state["branch_constraints"]),state["case"]
                     ))
+                if node.kind=="call" and len(node.children)==2:
+                    target_type=self.expr_type(node.children[0],types,"Int")
+                    if target_type.startswith("List<"):
+                        if index_sites is None:
+                            raise UnsupportedFragment("list indexing inside this control-flow fragment is not yet supported")
+                        index_sites.append((
+                            node.children[0],node.children[1],dict(types),dict(terms),
+                            list(state["branch_constraints"]),state["case"]
+                        ))
         if stmt.kind=="hold":
             if stmt.name in terms:
                 raise UnsupportedFragment(f"duplicate symbolic binding {stmt.name}")
             local_type=str(stmt.type) if stmt.type else self.expr_type(stmt.expr,types,"Int")
             if not local_type or local_type=="Unknown":
                 raise UnsupportedFragment(f"cannot infer symbolic type for hold {stmt.name}")
-            if local_type not in self.forms and local_type not in self.shapes:
+            if (
+                local_type not in self.forms and local_type not in self.shapes
+                and not local_type.startswith("List<")
+            ):
                 self.sort_for(local_type)
             collect(stmt.expr)
             value=self.translate(stmt.expr,types,local_type,terms,old)
@@ -897,15 +984,37 @@ class SMTEncoder:
                 self.typed_symbols(parameter.name,initial_terms[parameter.name])
             )
 
-        assumptions=[
+        def contains_list_index(expression):
+            for node in self._walk_expr(expression):
+                if node.kind=="call" and len(node.children)==2:
+                    if self.expr_type(node.children[0],type_env,"Int").startswith("List<"):
+                        return True
+            return False
+
+        domain_constraints=list(self.list_domain_constraints)
+        assumptions=domain_constraints+[
             self.translate(e,type_env,"Bool",initial_terms,initial_terms)
             for e in self.act.asks
         ]
-        safety_asks=[
+        safety_asks=domain_constraints+[
             self.translate(e,type_env,"Bool",initial_terms,initial_terms)
-            for e in self.act.asks if not self._contains_division(e)
+            for e in self.act.asks
+            if not self._contains_division(e) and not contains_list_index(e)
         ]
         division_sites=[]
+        index_sites=[]
+        for ask in self.act.asks:
+            for node in self._walk_expr(ask):
+                if node.kind=="binary" and node.value in ("/","%"):
+                    division_sites.append((
+                        node.children[1],dict(type_env),dict(initial_terms),[],None
+                    ))
+                if node.kind=="call" and len(node.children)==2:
+                    if self.expr_type(node.children[0],type_env,"Int").startswith("List<"):
+                        index_sites.append((
+                            node.children[0],node.children[1],dict(type_env),
+                            dict(initial_terms),[],None
+                        ))
         for ask in self.act.asks:
             for node in self._walk_expr(ask):
                 if node.kind=="binary" and node.value in ("/","%"):
@@ -997,7 +1106,8 @@ class SMTEncoder:
                         if isinstance(arm,list):
                             for arm_stmt in arm:
                                 self._execute_linear_stmt(
-                                    arm_stmt,branch,division_sites,inside_arm=True
+                                    arm_stmt,branch,division_sites,inside_arm=True,
+                                    index_sites=index_sites
                                 )
                         elif isinstance(arm,Expr):
                             for node in self._walk_expr(arm):
@@ -1026,13 +1136,17 @@ class SMTEncoder:
                 continue
 
             for state in paths:
-                self._execute_linear_stmt(stmt,state,division_sites)
+                self._execute_linear_stmt(
+                    stmt,state,division_sites,index_sites=index_sites
+                )
             if stmt.kind=="give":
                 break
 
         if not paths or any(state["body_value"] is None for state in paths):
             raise UnsupportedFragment("no reachable give in the supported straight-line/match DSA fragment")
 
+        if str(self.act.return_type).startswith("List<"):
+            raise UnsupportedFragment("List-valued act returns are outside the F2-B proof fragment")
         result=self.symbolic_value("result",str(self.act.return_type),strict=True)
         result_symbols=self.typed_symbols("result",result)
         for state in paths:
@@ -1047,6 +1161,12 @@ class SMTEncoder:
                             node.children[1],dict(final_types),dict(final_terms),
                             list(state["branch_constraints"]),state["case"]
                         ))
+                    if node.kind=="call" and len(node.children)==2:
+                        if self.expr_type(node.children[0],final_types,"Int").startswith("List<"):
+                            index_sites.append((
+                                node.children[0],node.children[1],dict(final_types),
+                                dict(final_terms),list(state["branch_constraints"]),state["case"]
+                            ))
 
         # Safety checks use asks that do not themselves contain division,
         # plus the match-path assumptions for the operation being checked.
@@ -1081,6 +1201,58 @@ class SMTEncoder:
                     "UNKNOWN",self.act.name,realm,tier,
                     "division/modulo divisor != 0",None,
                     "solver tidak dapat membuktikan pembagi bukan nol",None,essence,version
+                )
+
+        # Every symbolic List access has its own safety obligation. It is not
+        # enough for the postcondition to hold under Z3's total array-select semantics.
+        for collection_expr,index_expr,site_types,site_terms,branch_constraints,case in index_sites:
+            collection_type=self.expr_type(collection_expr,site_types,"Int")
+            if collection_type!="List<Int>":
+                raise UnsupportedFragment(
+                    f"symbolic indexing of {collection_type} is outside the F2-B proof fragment"
+                )
+            collection=self.translate(
+                collection_expr,site_types,collection_type,site_terms,initial_terms
+            )
+            if not isinstance(collection,dict) or "__list__" not in collection:
+                raise UnsupportedFragment("list expression has no symbolic List representation")
+            index_type=self.expr_type(index_expr,site_types,"Int")
+            if index_type!="Int":
+                raise UnsupportedFragment("F2-B symbolic list indices must have type Int")
+            index=self.translate(index_expr,site_types,"Int",site_terms,initial_terms)
+            zero=self.num(0,"Int")
+            lower=self.backend.mk_ge(self.ctx,index,zero)
+            upper=self.backend.mk_lt(self.ctx,index,collection["__len__"])
+            in_bounds=self.args(self.backend.mk_and,[lower,upper])
+            out_of_bounds=self.backend.mk_not(self.ctx,in_bounds)
+            solver=self.backend.mk_solver(self.ctx); self.backend.solver_inc(self.ctx,solver)
+            try:
+                self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
+                safe,cx,version=self.backend.check(
+                    self.ctx,solver,safety_asks+branch_constraints,out_of_bounds,typed_inputs
+                )
+            finally:
+                self.backend.solver_dec(self.ctx,solver)
+            if safe=="BREACH":
+                cx=self._case_counterexample(cx,case)
+                if collection_expr.kind=="ident":
+                    cx["list_parameter"]=collection_expr.value
+                    cx["list_length"]=cx.get(f"{collection_expr.value}__len")
+                if index_expr.kind=="ident":
+                    cx["index_parameter"]=index_expr.value
+                    cx["index"]=cx.get(index_expr.value)
+                return VerificationReport(
+                    "BREACH",self.act.name,realm,tier,
+                    "0 <= list index < list length",cx,
+                    "ask tidak menjamin indeks List berada dalam batas runtime",
+                    "tambahkan ask yang membuktikan 0 <= index && index < list.len",
+                    essence,version,counter_examples=[cx]
+                )
+            if safe=="UNKNOWN":
+                return VerificationReport(
+                    "UNKNOWN",self.act.name,realm,tier,
+                    "0 <= list index < list length",None,
+                    "solver tidak dapat membuktikan keamanan indeks List",None,essence,version
                 )
 
         def record_equalities(left,right,path="result"):

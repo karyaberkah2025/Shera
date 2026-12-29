@@ -948,3 +948,10 @@ The following constraints remain: no EBNF, solver, or A–D architecture changes
 ### Runner #345 — RED, preserved
 
 Runner #345 tested commit `813441cdf8db17794722d85e8c445c87274500f4` and failed in `test_three_file_project_links_and_runs_from_entry_cli`: the entry demo called `authorize_admin(User)`, but that same act carried the intentionally false universal vow `result == true`. The interpreter correctly enforced the pact and rejected the runtime call with exit code 6. The test had conflated a deliberately false verifier negative-control with the executable policy path. The correction separates the executable `authorize_admin` act from `claim_every_role_is_admin`, which retains the false vow solely for Tier 2 negative testing. The runtime demo invokes only the real policy act; the verifier test invokes the negative-control act. This is a fixture/design correction; no runtime guard is weakened.
+
+
+## F2-A Runtime Collections — GREEN, 29 December 2026
+
+Runner #347 (GitHub Actions run `52477367886`) completed SUCCESS against commit `4093ad3c6f3ab43795cd0a44822b81ccc908c377`. The unified acceptance pack ran 338 tests and reported OK. New regression coverage proves that List literal length/indexing execute, negative and out-of-range indices raise `RuntimeGuardError`, and the CLI returns runtime exit code 6 for an out-of-bounds access.
+
+This closes F2-A only. The interpreter's existing List behavior is now regression-tested; no claim is made that DSA can statically prove List indexing. F2-B remains open until symbolic List semantics, negative controls, and model-runtime counterexample replay pass CI.

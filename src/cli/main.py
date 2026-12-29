@@ -4,7 +4,7 @@ from pathlib import Path
 from src.parser.parser import parse, ParseError
 from src.lexer.lexer import LexError
 from src.checker.checker import check
-from src.dsa.solver import verify_program, solver_version
+from src.dsa.solver import verify_program, solver_version, DSA_SEMANTICS
 from src.cache.essence import essence_hash, act_context_hash
 from src.cache.proof_cache import ProofCache
 from src.ledger.ledger import Ledger, collect_entries
@@ -47,7 +47,6 @@ def check_or_exit(program):
     return r
 
 AUTO_TIER_POLICY="auto-v1"
-DSA_SEMANTICS="g5-proof-carrying-trust-ledger-1"
 
 def verify_with_cache(program,tier=2,cache=None,tier_policy="manual-v1"):
     cache=cache if cache is not None else ProofCache()
