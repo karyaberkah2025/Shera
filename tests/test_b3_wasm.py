@@ -358,7 +358,7 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                 "shera", "build-native", str(source), "--target=wasm32",
                 "--cc", self.clang, "--policy=strict", "--signing-key",
                 str(private_path), "--output", str(output),
-            ], capture_output=True, text=True, check=False)
+            ], capture_output=True, text=True, check=False, cwd=root)
             self.assertEqual(built.returncode, 0, built.stderr)
             wasm_path = next(output.glob("*.wasm"))
             executed = subprocess.run([
