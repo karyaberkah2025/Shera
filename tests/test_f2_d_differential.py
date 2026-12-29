@@ -83,33 +83,70 @@ class F2DBoundedDifferentialTests(unittest.TestCase):
             "interpreter_err": err,
         })
 
-    def test_non_whitelisted_generic_instantiations_fail_closed(self):
+    def test_unsupported_payloads_used_by_pact_fail_closed(self):
         source = """realm tests.f2d.unsupported
-act option_text [value ~ Option<Text>] give Int
+act option_text [value ~ Option<Text>] give Bool
     pact
-        vow result == 0
+        vow result == false
 {
-    give 0
+    hold output ~ Bool = false
+    flow value | OptionSome[text] -> {
+            output = text == "yes"
+        }
+        | OptionNone -> {
+            output = false
+        }
+    give output
 }
-act result_text [value ~ Result<Int,Text>] give Int
+act result_text [value ~ Result<Int,Text>] give Bool
     pact
-        vow result == 0
+        vow result == false
 {
-    give 0
+    hold output ~ Bool = false
+    flow value | ResultOk[code] -> {
+            output = false
+        }
+        | ResultErr[message] -> {
+            output = message == "bad"
+        }
+    give output
 }
-act list_text [value ~ List<Text>] give Int
+act list_text [items ~ List<Text>] give Bool
     pact
-        vow result == 0
+        vow result == false
 {
-    give 0
+    give items[0] == "yes"
 }
 """
-        reports = {report.act: report for report in verify_program(parse(source), 2)}
+        program = parse(source)
+        reports = {report.act: report for report in verify_program(program, 2)}
+        interpreter = Interpreter(program)
+        runtime_cases = {
+            "option_text": interpreter.call("option_text", [{"tag": "OptionSome", "values": ["no"]}]),
+            "result_text": interpreter.call("result_text", [{"tag": "ResultErr", "values": ["other"]}]),
+            "list_text": interpreter.call("list_text", [["no"]]),
+        }
+        self.assertEqual(runtime_cases, {
+            "option_text": False,
+            "result_text": False,
+            "list_text": False,
+        })
         for name in ("option_text", "result_text", "list_text"):
             with self.subTest(act=name):
-                self.assertEqual(reports[name].verdict, "UNKNOWN", reports[name].explanation)
-                self.assertNotIn("act has no vow", reports[name].explanation or "")
-                print({"f2d_fixture": name, "dsa": reports[name].verdict, "reason": reports[name].explanation})
+                report = reports[name]
+                self.assertEqual(report.verdict, "UNKNOWN", report.explanation)
+                self.assertNotIn("act has no vow", report.explanation or "")
+                self.assertTrue(
+                    "unsupported" in (report.explanation or "").lower()
+                    or "outside" in (report.explanation or "").lower(),
+                    report.explanation,
+                )
+                print({
+                    "f2d_fixture": name,
+                    "dsa": report.verdict,
+                    "interpreter": runtime_cases[name],
+                    "reason": report.explanation,
+                })
 
 
 if __name__ == "__main__":
