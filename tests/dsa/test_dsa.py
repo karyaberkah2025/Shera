@@ -36,16 +36,16 @@ act negate_nonnegative [x ~ Int8] give Int8
         self.assertEqual(report.verdict,'PROVEN')
         self.assertEqual(report.timeout_ms,30000)
 
-    def test_dsa_does_not_ignore_preceding_hold_statement(self):
+    def test_dsa_models_preceding_hold_statement(self):
         p=parse("""realm x
 act f [x ~ Int] give Int
     pact
         vow result == x + 1
 {
     hold y = x + 1
-    give x + 1
+    give y
 }""")
-        self.assertEqual(verify_program(p,2)[0].verdict,'UNKNOWN')
+        self.assertEqual(verify_program(p,2)[0].verdict,'PROVEN')
 
     def test_dsa_requires_typechecker_before_proven(self):
         p=parse("""realm invalid.types
