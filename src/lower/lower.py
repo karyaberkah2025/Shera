@@ -510,6 +510,8 @@ def lower_native_act(
             raise NativeLoweringError("WASM host import boundary guards cannot be elided")
         if act.foreign != "shera_host_add":
             raise NativeLoweringError("WASM admits only the registered host operation shera_host_add; other imports fail closed")
+        if act.touch:
+            raise NativeLoweringError("shera_host_add is registered with no effects; non-empty touch declarations fail closed")
         if [str(p.type) for p in act.params] != ["Int32", "Int32"] or str(act.return_type) != "Int32":
             raise NativeLoweringError("shera_host_add ABI requires exactly two Int32 parameters and an Int32 result")
         if act.body:
@@ -534,7 +536,7 @@ def lower_native_act(
                 raise NativeLoweringError("vow contract must be Bool")
             lines.append("    if (!(" + _emit_expr(vow, env, "Bool") + ")) shera_native_panic();")
         lines.extend(["    return shera_result;", "}"])
-        return "/* lowering_semantics=" + LOWERING_SEMANTICS + "; target=wasm32; host_import=shera_host_add */\\n" + "\\n".join(lines) + "\\n"
+        return "/* lowering_semantics=" + LOWERING_SEMANTICS + "; target=wasm32; host_import=shera_host_add */" + chr(10) + chr(10).join(lines) + chr(10)
 
     if act.foreign:
         if semantic_proof is not None or elide_guards:
