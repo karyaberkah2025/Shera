@@ -390,6 +390,19 @@ class Checker:
                 for q in s.body:
                     t=self.infer(q.expr,local)
                     if t and t!="Bool": self.error(f"{act}: proof assertion must be Bool")
+    def _bind_pattern_types(self,pattern,expected_type,env):
+        """Populate arm-local payload bindings for the ownership analysis pass."""
+        if pattern=="_" or not isinstance(pattern,Expr):
+            return
+        if pattern.kind=="binding":
+            if pattern.value not in self.shapes.get(expected_type,{}):
+                env[pattern.value]=expected_type
+            return
+        if pattern.kind=="variant":
+            fields=self.shapes.get(expected_type,{}).get(pattern.value,{})
+            for child,(_,field_type) in zip(pattern.children,fields.items()):
+                self._bind_pattern_types(child,field_type,env)
+
     def check_bond_ownership(self, act):
         # A foreign act is an explicit ownership boundary: bond inputs leave Shera here.
         if act.foreign:
@@ -469,20 +482,25 @@ class Checker:
                     self._bond_check_reads(stmt.expr, live, types, act)
                 elif stmt.kind == "match":
                     self._bond_check_reads(stmt.expr, live, types, act)
+                    scrutinee_type=self.infer(stmt.expr,types)
                     patterns = [pat for pat, _ in stmt.arms]
-                    exhaustive = self.match_is_exhaustive(patterns,self.infer(stmt.expr,types))
-                    for _, arm in stmt.arms:
+                    exhaustive = self.match_is_exhaustive(patterns,scrutinee_type)
+                    for pattern, arm in stmt.arms:
+                        arm_types=dict(types)
+                        self._bind_pattern_types(pattern,scrutinee_type,arm_types)
                         if isinstance(arm, list):
                             next_paths.extend(
-                                self._bond_analyze_block(arm, [set(live)], dict(types), act, report)
+                                self._bond_analyze_block(
+                                    arm, [set(live)], arm_types, act, report
+                                )
                             )
                         elif isinstance(arm, Expr):
-                            arm_type=self.infer(arm,types)
+                            arm_type=self.infer(arm,arm_types)
                             if self._type_name_carries_bond(arm_type):
                                 self.error(
                                     f"{act}: match arm discards a bond-bearing value of type {arm_type}"
                                 )
-                            self._bond_check_reads(arm,live,types,act)
+                            self._bond_check_reads(arm,live,arm_types,act)
                             next_paths.append(set(live))
                     if not exhaustive: next_paths.append(set(live))
                 elif stmt.kind in ("expr", "flow_expr") and stmt.expr and stmt.expr.kind == "call":

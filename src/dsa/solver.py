@@ -283,7 +283,12 @@ class SMTEncoder:
         if k=="bool": return b.mk_true(c) if e.value else b.mk_false(c)
         if k=="ident":
             if symbolic_env is not None and e.value in symbolic_env:
-                return symbolic_env[e.value]
+                value=symbolic_env[e.value]
+                if value is None:
+                    raise UnsupportedFragment(
+                        f"binding {e.value} has an unsupported DSA type"
+                    )
+                return value
             if e.value in self.variant_owners:
                 return self.variant_value(e.value,[],env,t_hint,symbolic_env,old_env)
             if e.value in self.constants and e.value not in env:
@@ -385,7 +390,7 @@ class SMTEncoder:
         try:
             self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
             verdict,_,_=self.backend.check(
-                self.ctx,solver,constraints,self.backend.mk_false(self.ctx),[]
+                self.ctx,solver,constraints,self.backend.mk_true(self.ctx),[]
             )
             if verdict=="PROVEN": return "UNSAT"
             if verdict=="BREACH": return "SAT"
@@ -519,7 +524,7 @@ class SMTEncoder:
             if stmt.kind=="match":
                 raise UnsupportedFragment("nested match is outside the bounded DSA match fragment")
             raise UnsupportedFragment(
-                "control flow fragment (loop/iter/flow) not yet supported in DSA v0.1"
+                "control flow fragment (loop/iter/match/flow) not yet supported in DSA v0.1"
             )
         if stmt.kind=="expr" and stmt.expr is not None:
             collect(stmt.expr)
@@ -795,15 +800,20 @@ class SMTEncoder:
 
         if counter_examples:
             first=counter_examples[0]
+            variant_labels=[
+                f"{item['shape']}.{item['variant']}"
+                for item in counter_examples
+                if item.get("shape") and item.get("variant")
+            ]
+            explanation="counter-example melanggar vow"
+            if variant_labels:
+                explanation += " pada varian " + ", ".join(variant_labels)
             return VerificationReport(
                 "BREACH",self.act.name,realm,tier,
-                obligation="one or more match variants violate a vow",
+                obligation="one or more execution paths violate a vow",
                 counter_example=first,
-                explanation=(
-                    "counterexample ditemukan pada varian "
-                    + ", ".join(str(x.get("variant")) for x in counter_examples)
-                ),
-                suggestion="periksa binding payload dan hasil pada arm yang disebut",
+                explanation=explanation,
+                suggestion="periksa kontrak dan jalur hasil yang disebut",
                 essence=essence,solver=",".join(sorted(all_versions)),
                 counter_examples=counter_examples
             )
