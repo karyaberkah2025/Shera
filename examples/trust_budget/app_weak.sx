@@ -1,0 +1,6 @@
+realm examples.trust_budget.app_weak
+bring examples.trust_budget.weak_mod.{weak_increment}
+
+act run_weak [x ~ Int] give Int {
+    give weak_increment[x]
+}
