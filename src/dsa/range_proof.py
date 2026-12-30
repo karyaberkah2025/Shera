@@ -19,12 +19,12 @@ def verify_int_range(
     *,
     native_abi_inputs: bool = False,
 ):
-    """Prove mathematical-Int range safety for native code and retained contract guards.
+    """Prove Int-to-int64 safety in source or native-ABI input domain.
 
-    The body fragment is straight-line hold/assign/give with expression-level flow (ite).
-    Ask expressions are checked for safe evaluation over the native int64 ABI domain;
-    body values and vow expressions are checked under the act's asks. Unsupported syntax
-    fails closed as UNKNOWN.
+    By default Int inputs are mathematical and unbounded. With native_abi_inputs=True,
+    parameters are constrained to signed-int64 values crossing the C ABI. Body values and
+    vow expressions are checked under successful asks; ask arithmetic is checked before
+    asks constrain inputs. Unsupported syntax fails closed as UNKNOWN.
     """
     started = time.perf_counter()
     enc = None
@@ -83,14 +83,13 @@ def verify_int_range(
                     value = enc.translate(node, env_types, "Int", env_terms, old_terms)
                     target.append((f"{prefix}:{index}:{node.kind}:{node.value}", value))
 
-        # Contract asks execute before the body. Their own arithmetic must be safe
-        # for any value representable by the native ABI; do not assume the ask itself.
+        # Contract asks execute before the body. Only arithmetic/literal nodes are
+        # range obligations; comparing an unbounded mathematical Int is itself safe.
         for index, ask in enumerate(act.asks):
             collect_intermediates(ask, types, terms, ask_candidates, f"ask:{index}")
 
-        # Native mathematical-Int parameters arrive through an int64 ABI.
-        # Constrain the proof domain to representable ABI inputs; this is not
-        # a source-language Int restriction, only the native entry boundary.
+        # ABI bounds are a native-entry assumption only. They never change the
+        # source-language mathematical-Int domain.
         assumptions = list(enc.list_domain_constraints)
         if native_abi_inputs:
             assumptions.extend(input_abi_bounds)
