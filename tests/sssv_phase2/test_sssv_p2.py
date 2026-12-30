@@ -148,7 +148,7 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
             parse_field = next(item for item in payload if item["name"] == "parse_field")
             self.assertEqual(
                 parse_field["params"],
-                [{"name": "input", "type": "Text"}, {"name": "key", "type": "Text"}],
+                [{"name": "input", "type": "Text"}, {"name": "key_prefix", "type": "Text"}],
             )
             self.assertIn("result", parse_field["pact"]["vow"][0])
             self.assertIn("bounded key=value field", parse_field["doc_string"])

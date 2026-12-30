@@ -1,4 +1,5 @@
 realm examples.sssv_phase2.main
+bring examples.sssv_phase2.stdlib.validator
 
 bond FileReadCap { root ~ Text }
 bond FileWriteCap { root ~ Text }
