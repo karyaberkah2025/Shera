@@ -63,7 +63,11 @@ class F4HygieneTrustTests(unittest.TestCase):
             all(path.startswith("native/") for path in native_implementations),
             native_implementations,
         )
-        sx_files = [Path(path) for path in paths if path.endswith(".sx")]
+        # Historical snapshots preserve old syntax verbatim and are not active compiler inputs.
+        sx_files = [
+            Path(path) for path in paths
+            if path.endswith(".sx") and "history" not in Path(path).parts
+        ]
         for source in sx_files:
             with self.subTest(source=source.as_posix()):
                 parse(source.read_text(encoding="utf-8"))

@@ -1276,3 +1276,12 @@ The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e54
 - The first three acceptance steps (B3, B1, B1-G2) passed. The unified v0.1.1 acceptance pack ran 470 tests and stopped on one error; E1-A's dedicated CI step was skipped and **not executed**.
 - The remaining failure was an assistant-authored incomplete fixture migration: one assertion still referenced the old unqualified `DSA_SEMANTICS` symbol after its import was aliased to `CURRENT_DSA_SEMANTICS`. The assertion now uses `self.DSA_SEMANTICS`, which resolves to the active DSA semantics identity.
 - Runner #503 remains RED in the historical record; no E1-A pass is inferred from it.
+
+
+### Runner #515 — RED, preserved (30 December 2026)
+
+- Exact tested archive PR head: `ccfab480f962d5e97b7534211fc9c060a315bdab`; [GitHub Actions run #515](https://github.com/karyaberkah2025/Shera/actions/runs/52712954221).
+- The workflow reached the unified acceptance pack; 476 tests ran and one error occurred. The failing case was `test_h2_repo_file_domains_and_every_sx_source_parse` because it attempted to parse the preserved historical source `history/web_tasks_7b69d3ea/examples/web_tasks/main.sx` using the current parser.
+- Root cause: the hygiene test treated archived historical `.sx` snapshots as active source inputs. The archive intentionally preserves pre-current-language syntax byte-for-byte and must not be rewritten to satisfy the current parser.
+- Corrective action: scope the active-source parser scan to tracked `.sx` files outside `history/`; retain the historical files and their original blob identities unchanged. This is a test-domain correction, not a parser or archived-source change.
+- Runner #515 remains RED; no GREEN is inferred from it.
