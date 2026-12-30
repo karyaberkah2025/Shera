@@ -170,7 +170,10 @@ def monomorphize_program(program: Program) -> Program:
     rewritten_acts = []
     for act in result.acts:
         if act.generic_params:
-            rewritten_acts.append(act)
+            # Keep an unused generic declaration available to the checker. Once
+            # specialized, only concrete acts enter downstream compiler stages.
+            if not any(key[0] == act.name for key in instances):
+                rewritten_acts.append(act)
             continue
         env = {param.name: str(param.type) for param in act.params}
         clone = deepcopy(act)
