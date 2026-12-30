@@ -1632,7 +1632,7 @@ class SMTEncoder:
             return decorate_loop_report(VerificationReport(
                 "UNKNOWN",self.act.name,realm,tier,
                 explanation=(
-                    "satu atau lebih jalur match belum dapat dibuktikan: "
+                    "satu atau lebih kewajiban belum dapat dibuktikan pada jalur eksekusi: "
                     + ", ".join(labels)
                 ),
                 essence=essence,solver=",".join(sorted(all_versions))
@@ -1640,8 +1640,7 @@ class SMTEncoder:
         return decorate_loop_report(VerificationReport(
             "PROVEN",self.act.name,realm,tier,
             explanation=(
-                f"semua vow terbukti pada {len(paths)} jalur match "
-                "dengan case-split per varian"
+                f"semua vow terbukti pada {len(paths)} jalur eksekusi"
             ),
             essence=essence,solver=self.backend.version().decode()
         ))

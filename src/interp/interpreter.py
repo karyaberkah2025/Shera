@@ -356,7 +356,13 @@ class Interpreter:
         self.tick(); types=types or {}
         k=e.kind
         if k=="number": return self.wrap(e.value,hint or "Int")
-        if k in ("text","bool"): return e.value
+        if k=="text":
+            try:
+                e.value.encode("utf-8")
+            except UnicodeEncodeError as exc:
+                raise RuntimeGuardError("Text literal must be valid UTF-8") from exc
+            return e.value
+        if k=="bool": return e.value
         if k=="ident":
             if e.value in env: return env[e.value]
             if e.value=="OptionNone": return {"tag":"OptionNone","values":[]}
