@@ -91,6 +91,28 @@ class SSSVE2ETests(unittest.TestCase):
         quarantine = self.root / "examples/sssv/valid_save.txt.quarantined"
         self.assertTrue(quarantine.is_file())
 
+    def test_invalid_utf8_is_quarantined_without_bypassing_text_capability(self):
+        path = self.root / "examples/sssv/corrupt_save.txt"
+        path.write_bytes(b"\\xff\\xfe")
+        result = self._run("examples/sssv/corrupt_save.txt")
+        self.assertEqual(result.exit_code, 4)
+        self.assertEqual(result.status, "BREACH")
+        self.assertIsNone(result.proof_record["input_sha256"])
+        self.assertIn("UTF-8", result.proof_record["reason"])
+        self.assertTrue((self.root / "examples/sssv/corrupt_save.txt.quarantined").is_file())
+
+    def test_path_traversal_is_rejected_and_quarantined_inside_project_root(self):
+        outside = self.root.parent / (self.root.name + "-outside.txt")
+        outside.write_text("secret", encoding="utf-8")
+        try:
+            result = self._run("../" + outside.name)
+            self.assertEqual(result.exit_code, 4)
+            self.assertEqual(result.status, "BREACH")
+            self.assertTrue((self.root / "examples/sssv/rejected_input.quarantined").is_file())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "secret")
+        finally:
+            outside.unlink(missing_ok=True)
+
     def test_strict_loader_rejects_source_tampering_after_build(self):
         source = self.root / "examples/sssv/state_schema.sx"
         source.write_text(source.read_text(encoding="utf-8") + "\n// post-build tampering\n", encoding="utf-8")

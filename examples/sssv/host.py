@@ -271,7 +271,16 @@ act prove_input [] give Bool
                 "z3_counterexample": None,
             }
             quarantine_path = input_path + ".quarantined"
-            write_broker.write_text(write_cap, quarantine_path, json.dumps(record, ensure_ascii=False))
+            try:
+                write_broker.write_text(write_cap, quarantine_path, json.dumps(record, ensure_ascii=False))
+            except PermissionError:
+                # An unsafe input path cannot be reused as an output path. Keep
+                # the diagnostic inside the fixed SSSV quarantine directory.
+                write_broker.write_text(
+                    write_cap,
+                    "examples/sssv/rejected_input.quarantined",
+                    json.dumps(record, ensure_ascii=False),
+                )
             proof_records[:] = [record]
             accepted = False
 
