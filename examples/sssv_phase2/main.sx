@@ -1,0 +1,26 @@
+realm examples.sssv_phase2.main
+bring std.io
+bring examples.sssv_phase2.stdlib.validator
+
+act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] give Bool
+    touch [IO]
+{
+    hold raw = read_text[read_cap, input_path]
+    hold parsed = parse_field["record", raw]
+    flow parsed
+        | ResultOk[value] -> {
+            hold optional = optional_field["note", raw]
+            flow optional
+                | OptionSome[note] -> {
+                    write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value + "\n" + note]
+                }
+                | OptionNone -> {
+                    write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value]
+                }
+            give true
+        }
+        | ResultErr[message] -> {
+            write_text[write_cap, input_path + ".quarantined", "Rejected: " + message]
+            give false
+        }
+}
