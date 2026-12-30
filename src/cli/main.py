@@ -1180,7 +1180,8 @@ def cmd_build_native(args):
             text_abi = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
             range_report = None
             range_proof = None
-            # Text ABI Int expressions are limited to Text.len and signed-64-bit literals; the 1 MiB arena bounds Text.len, so this path has an ABI-derived Int64 range bound and does not require the general mathematical-Int DSA certificate.\n            if _native_contains_int(act) and not text_abi:
+            # Text ABI Int expressions are limited to Text.len and signed-64-bit literals; the 1 MiB arena bounds Text.len, so this path has an ABI-derived Int64 range bound and does not require the general mathematical-Int DSA certificate.
+            if _native_contains_int(act) and not text_abi:
                 range_report, range_proof = verify_int_range(program, act, aggregate_hash, tier=3)
                 if range_report.verdict == "BREACH":
                     return reject("BREACH", act.name, range_report.explanation or "Int range BREACH", EXIT["breach"])
