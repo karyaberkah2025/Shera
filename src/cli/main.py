@@ -426,7 +426,14 @@ def _native_source_file_hashes(loaded):
     return dict(sorted(sources.items()))
 
 
-def _resolve_bring_module_ledgers(loaded, *, strict, tier=2, threshold=0.8):
+def _resolve_bring_module_ledgers(
+    loaded, *, strict, tier=2, threshold=0.8, assumptions=None
+):
+    assumptions = {
+        (item["realm"], item["act"])
+        for item in (assumptions or [])
+        if isinstance(item, dict) and item.get("realm") and item.get("act")
+    }
     root = Path.cwd().resolve()
     source_by_realm, chains_by_realm = _bring_module_contexts(loaded)
     records = {}
@@ -458,7 +465,7 @@ def _resolve_bring_module_ledgers(loaded, *, strict, tier=2, threshold=0.8):
             )
             if strict:
                 stored = read_module_ledger(root, realm)
-                reasons = verify_module_ledger(stored, expected, threshold)
+                reasons = verify_module_ledger(stored, expected, threshold, assumptions)
                 if reasons:
                     failures.append({
                         "module": realm,
@@ -524,6 +531,7 @@ def cmd_build(args):
             module_ledgers, bring_failures = _resolve_bring_module_ledgers(
                 loaded, strict=True, tier=args.tier,
                 threshold=float(strict_policy["mutation_threshold"]),
+                assumptions=strict_policy.get("assume", []),
             )
         except TrustArtifactError as exc:
             print(f"trust policy error: {exc}", file=sys.stderr)
@@ -1007,6 +1015,7 @@ def cmd_build_native(args):
                 strict=strict_policy,
                 tier=getattr(args, "tier", 2),
                 threshold=float(native_policy["mutation_threshold"]),
+                assumptions=native_policy.get("assume", []),
             )
         except (TrustArtifactError, ModuleLedgerError, ModuleResolutionError, OSError, ValueError) as exc:
             print(f"native bring trust policy error: UNKNOWN: {exc}", file=sys.stderr)
