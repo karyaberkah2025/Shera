@@ -1,0 +1,35 @@
+realm std.tasks
+
+form Task {
+    id ~ Int,
+    title ~ Text,
+    completed ~ Bool,
+}
+
+act all_tasks [] give List<Task>
+    touch [IO]
+    foreign "host.tasks.list"
+{
+    give [Task { id = 0, title = "", completed = false }]
+}
+
+act create_task [title ~ Text] give Task
+    touch [IO, State<Tasks>]
+    foreign "host.tasks.create"
+{
+    give Task { id = 0, title = title, completed = false }
+}
+
+act set_completed [id ~ Int, completed ~ Bool] give Bool
+    touch [IO, State<Tasks>]
+    foreign "host.tasks.set_completed"
+{
+    give false
+}
+
+act delete_task [id ~ Int] give Bool
+    touch [IO, State<Tasks>]
+    foreign "host.tasks.delete"
+{
+    give false
+}
