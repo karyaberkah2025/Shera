@@ -4,12 +4,13 @@ bring examples.sssv_phase2.stdlib.validator
 bond FileReadCap { root ~ Text }
 bond FileWriteCap { root ~ Text }
 
-act read_text [cap ~ FileReadCap, path ~ Text] give Text
+act read_field [cap ~ FileReadCap, path ~ Text, key ~ Text] give Text
     pact
         ask path != ""
+        ask key != ""
         vow result != ""
     touch [IO]
-    foreign "fs.read_text"
+    foreign "fs.read_field"
 {
 }
 
@@ -25,11 +26,12 @@ act write_text [cap ~ FileWriteCap, path ~ Text, content ~ Text] give Bool
 act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] give Bool
     touch [IO]
 {
-    hold raw = read_text[read_cap, input_path]
+    hold raw = read_field[read_cap, input_path, "record"]
+    hold optional_raw = read_field[read_cap, input_path, "note"]
     hold parsed = parse_field["record", raw]
     flow parsed
         | ResultOk[value] -> {
-            hold optional = optional_field["note", raw]
+            hold optional = optional_field["note", optional_raw]
             flow optional
                 | OptionSome[note] -> {
                     write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value + "\n" + note]
