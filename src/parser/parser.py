@@ -8,6 +8,17 @@ class Parser:
     PRECEDENCE = {"implies":1, "||":2, "&&":3, "==":4, "!=":4, "<":4, "<=":4, ">":4, ">=":4, "+":5, "-":5, "*":6, "/":6, "%":6}
     def __init__(self, source: str):
         self.source=source; self.tokens=Lexer(source).tokenize(); self.i=0; self.suppress_form_literal=False
+    def doc_for_line(self, line):
+        lines=self.source.splitlines()
+        index=line-2
+        docs=[]
+        while index>=0:
+            stripped=lines[index].strip()
+            if stripped.startswith("///"): docs.append(stripped[3:].lstrip())
+            elif stripped.startswith("##"): docs.append(stripped[2:].lstrip())
+            else: break
+            index-=1
+        return "\\n".join(reversed(docs))
     def t(self): return self.tokens[self.i]
     def at(self, *k): return self.t().kind in k or self.t().value in k
     def take(self): x=self.t(); self.i+=1; return x
@@ -69,7 +80,7 @@ class Parser:
             if self.at("}","]"): break
         return fields
     def parse_form(self):
-        self.expect("FORM"); name=self.name(); self.expect("{"); fields=self.parse_fields(); self.skip_lines(); self.expect("}"); return FormDecl(name,fields)
+        tok=self.expect("FORM"); name=self.name(); self.expect("{"); fields=self.parse_fields(); self.skip_lines(); self.expect("}"); return FormDecl(name,fields,self.doc_for_line(tok.line))
     def parse_bond(self):
         self.expect("BOND"); name=self.name(); self.expect("{")
         fields=self.parse_fields(); self.skip_lines(); self.expect("}")
@@ -100,7 +111,7 @@ class Parser:
             while True:
                 pn=self.name(); self.expect("~"); pt=self.parse_type(); params.append(Param(pn,pt))
                 if not self.accept(","): break
-        self.expect("]"); self.expect("GIVE"); ret=self.parse_type(); act=ActDecl(name,params,ret,line=tok.line,generic_params=generic_params)
+        self.expect("]"); self.expect("GIVE"); ret=self.parse_type(); act=ActDecl(name,params,ret,line=tok.line,generic_params=generic_params,doc_string=self.doc_for_line(tok.line))
         self.skip_lines()
         while self.at("PACT","TOUCH","PROOF","BUDGET","FOREIGN"):
             if self.accept("PACT"):
