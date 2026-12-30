@@ -17,7 +17,7 @@ from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker
 _MAX_INPUT_BYTES = 500
 _MAX_FIELDS = 5
 _RESERVED_FIELD_VALUE = "__SHERA_MISSING_RECORD__"
-_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\\Z")
+_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\Z")
 
 
 class SSSVPhase2Host:
@@ -35,7 +35,7 @@ class SSSVPhase2Host:
             raise ValueError("input record must be UTF-8 Text")
         if len(raw.encode("utf-8")) > _MAX_INPUT_BYTES:
             raise ValueError("input record exceeds the 500-byte limit")
-        if "\\x00" in raw or "\\r" in raw:
+        if "\x00" in raw or "\r" in raw:
             raise ValueError("input record contains a forbidden control character")
         fields: dict[str, str] = {}
         for line in raw.splitlines():
