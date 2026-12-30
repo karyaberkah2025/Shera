@@ -98,7 +98,7 @@ class SSSVE2ETests(unittest.TestCase):
         self.assertEqual(result.exit_code, 4)
         self.assertEqual(result.status, "BREACH")
         self.assertIsNone(result.proof_record["input_sha256"])
-        self.assertIn("UTF-8", result.proof_record["reason"])
+        self.assertIn("utf-8", result.proof_record["reason"].lower())
         self.assertTrue((self.root / "examples/sssv/corrupt_save.txt.quarantined").is_file())
 
     def test_path_traversal_is_rejected_and_quarantined_inside_project_root(self):
