@@ -1,0 +1,9 @@
+realm examples.trust_budget.weak_mod
+
+act weak_increment [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result >= 0
+{
+    give x + 1
+}
