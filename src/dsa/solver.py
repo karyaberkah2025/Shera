@@ -515,6 +515,43 @@ class SMTEncoder:
             terms.append(self.backend.mk_ite(self.ctx,active,variant_equal,self.backend.mk_true(self.ctx)))
         return self.args(self.backend.mk_and,terms)
 
+    def _tagged_value_ite(self, condition, left, right, path="value"):
+        if not (
+            isinstance(left,dict) and isinstance(right,dict)
+            and left.get("__shape__") == right.get("__shape__")
+        ):
+            raise UnsupportedFragment(f"tagged flow branch shape mismatch at {path}")
+        shape_name=left["__shape__"]
+        variants=self.shapes.get(shape_name)
+        if variants is None:
+            raise UnsupportedFragment(f"unknown tagged flow shape {shape_name}")
+        payloads={}
+        for variant_name,fields in variants.items():
+            left_fields=left["__payloads__"].get(variant_name,{})
+            right_fields=right["__payloads__"].get(variant_name,{})
+            payloads[variant_name]={}
+            for field_name in fields:
+                a=left_fields.get(field_name)
+                b=right_fields.get(field_name)
+                if a is None:
+                    value=b
+                elif b is None:
+                    value=a
+                elif isinstance(a,dict) or isinstance(b,dict):
+                    value=self._tagged_value_ite(
+                        condition,a,b,f"{path}.{variant_name}.{field_name}"
+                    )
+                else:
+                    value=self.backend.mk_ite(self.ctx,condition,a,b)
+                payloads[variant_name][field_name]=value
+        return {
+            "__shape__":shape_name,
+            "__tag__":self.backend.mk_ite(
+                self.ctx,condition,left["__tag__"],right["__tag__"]
+            ),
+            "__payloads__":payloads,
+        }
+
     def translate(self,e,env,t_hint="Int",symbolic_env=None,old_env=None):
         """Translate an expression using the symbolic state at its program point.
 
@@ -692,6 +729,8 @@ class SMTEncoder:
             cond=self.translate(e.children[0],env,"Bool",symbolic_env,old_env)
             a=self.translate(e.children[1],env,t_hint,symbolic_env,old_env)
             d=self.translate(e.children[2],env,t_hint,symbolic_env,old_env)
+            if isinstance(a,dict) or isinstance(d,dict):
+                return self._tagged_value_ite(cond,a,d)
             return b.mk_ite(c,cond,a,d)
         if k=="binary":
             op=e.value; lhs,rhs=e.children
