@@ -1,0 +1,11 @@
+realm examples.sssv_phase3.strict_ledger
+
+/// Pure integer/boolean state validator; no Text operations or foreign calls.
+act validate_state [balance ~ Int, permitted ~ Bool] give Result<Int,Int>
+    pact
+        ask balance >= 0
+        ask balance <= 999
+        vow result == flow permitted then ResultOk[balance + 1] else ResultErr[balance]
+{
+    give flow permitted then ResultOk[balance + 1] else ResultErr[balance]
+}
