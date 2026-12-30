@@ -922,22 +922,37 @@ class SMTEncoder:
     def _execute_linear_stmt(self,stmt,state,division_sites,inside_arm=False,index_sites=None):
         types=state["types"]; terms=state["terms"]
         old=state["old"]
-        def collect(expr):
-            for node in self._walk_expr(expr):
-                if node.kind=="binary" and node.value in ("/","%"):
-                    division_sites.append((
-                        node.children[1],dict(types),dict(terms),
-                        list(state["branch_constraints"]),state["case"]
+        def collect(expr, branch_constraints=None):
+            constraints=list(
+                state["branch_constraints"] if branch_constraints is None else branch_constraints
+            )
+            if expr.kind=="ite":
+                condition=self.translate(
+                    expr.children[0],types,"Bool",terms,old
+                )
+                collect(expr.children[0],constraints)
+                collect(expr.children[1],constraints+[condition])
+                collect(
+                    expr.children[2],
+                    constraints+[self.backend.mk_not(self.ctx,condition)],
+                )
+                return
+            if expr.kind=="binary" and expr.value in ("/","%"):
+                division_sites.append((
+                    expr.children[1],dict(types),dict(terms),
+                    constraints,state["case"]
+                ))
+            if expr.kind=="call" and len(expr.children)==2:
+                target_type=self.expr_type(expr.children[0],types,"Int")
+                if target_type.startswith("List<"):
+                    if index_sites is None:
+                        raise UnsupportedFragment("list indexing inside this control-flow fragment is not yet supported")
+                    index_sites.append((
+                        expr.children[0],expr.children[1],dict(types),dict(terms),
+                        constraints,state["case"]
                     ))
-                if node.kind=="call" and len(node.children)==2:
-                    target_type=self.expr_type(node.children[0],types,"Int")
-                    if target_type.startswith("List<"):
-                        if index_sites is None:
-                            raise UnsupportedFragment("list indexing inside this control-flow fragment is not yet supported")
-                        index_sites.append((
-                            node.children[0],node.children[1],dict(types),dict(terms),
-                            list(state["branch_constraints"]),state["case"]
-                        ))
+            for child in expr.children:
+                collect(child,constraints)
         if stmt.kind=="hold":
             if stmt.name in terms:
                 raise UnsupportedFragment(f"duplicate symbolic binding {stmt.name}")
