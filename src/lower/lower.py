@@ -432,6 +432,7 @@ def lower_native_act(
     semantic_proof: NativeSemanticProof | None = None,
     elide_guards: bool = False,
     program=None,
+    target: str = "native",
 ) -> str:
     """Return C source for one act in the versioned DSA-bounded native subset.
 
@@ -451,6 +452,9 @@ def lower_native_act(
             }:
                 return True
         return any(has_advanced_expr(child) for child in expr.children)
+
+    if target not in ("native", "wasm32"):
+        raise NativeLoweringError(f"unsupported native target: {target}")
 
     shape_names = {shape.name for shape in getattr(program, "shapes", [])}
     advanced_types = {"List<Int>", "Option<Int>", "Result<Int,Int>"} | shape_names
@@ -488,6 +492,8 @@ def lower_native_act(
         # Preserve the A1 explicit unsupported-statement diagnostic for loops
         # when callers use the legacy AST-only lowerer without Program context.
         has_advanced = False
+    if target == "wasm32" and has_advanced:
+        raise NativeLoweringError("wasm32 currently admits only the scalar F3-A1 emitter subset; aggregate F3-A2 constructs are explicitly excluded")
     if has_advanced:
         from src.lower.parity import lower_native_parity_act
         return lower_native_parity_act(
@@ -498,6 +504,42 @@ def lower_native_act(
             semantic_proof=semantic_proof,
             elide_guards=elide_guards,
         )
+
+    if target == "wasm32" and act.foreign:
+        if semantic_proof is not None or elide_guards:
+            raise NativeLoweringError("WASM host import boundary guards cannot be elided")
+        if act.foreign != "shera_host_add":
+            raise NativeLoweringError("WASM admits only the registered host operation shera_host_add; other imports fail closed")
+        if act.touch:
+            raise NativeLoweringError("shera_host_add is registered with no effects; non-empty touch declarations fail closed")
+        if [str(p.type) for p in act.params] != ["Int32", "Int32"] or str(act.return_type) != "Int32":
+            raise NativeLoweringError("shera_host_add ABI requires exactly two Int32 parameters and an Int32 result")
+        if act.body:
+            raise NativeLoweringError("foreign acts must not contain a Shera implementation body")
+        env = {p.name: str(p.type) for p in act.params}
+        lines = [
+            "#include <stdint.h>",
+            "#include <limits.h>",
+            "static void shera_native_panic(void) { __builtin_trap(); }",
+            '__attribute__((import_module("env"), import_name("shera_host_call")))',
+            "extern int32_t shera_host_call(int32_t capability_handle, int32_t left, int32_t right);",
+            "int32_t shera_" + _safe_c_identifier(act.name) + "(int32_t capability_handle, int32_t " + _safe_c_identifier(act.params[0].name) + ", int32_t " + _safe_c_identifier(act.params[1].name) + ") {",
+        ]
+        for param in act.params:
+            pname = _safe_c_identifier(param.name)
+            lines.append("    int32_t _old_" + pname + " = " + pname + ";")
+        for ask in act.asks:
+            if _infer_expr_type(ask, env, "Bool") != "Bool":
+                raise NativeLoweringError("ask contract must be Bool")
+            lines.append("    if (!(" + _emit_expr(ask, env, "Bool") + ")) shera_native_panic();")
+        lines.append("    int32_t shera_result = shera_host_call(capability_handle, " + _safe_c_identifier(act.params[0].name) + ", " + _safe_c_identifier(act.params[1].name) + ");")
+        env["result"] = "Int32"
+        for vow in act.vows:
+            if _infer_expr_type(vow, env, "Bool") != "Bool":
+                raise NativeLoweringError("vow contract must be Bool")
+            lines.append("    if (!(" + _emit_expr(vow, env, "Bool") + ")) shera_native_panic();")
+        lines.extend(["    return shera_result;", "}"])
+        return "/* lowering_semantics=" + LOWERING_SEMANTICS + "; target=wasm32; host_import=shera_host_add */" + chr(10) + chr(10).join(lines) + chr(10)
 
     if act.foreign:
         if semantic_proof is not None or elide_guards:
@@ -615,7 +657,15 @@ def lower_native_act(
         raise NativeLoweringError("native act must end with give")
 
     helpers = _intn_helpers(used_widths)
-    includes = """#include <stdbool.h>
+    if target == "wasm32":
+        includes = """#include <stdbool.h>
+#include <stdint.h>
+#include <limits.h>
+
+static void shera_native_panic(void) { __builtin_trap(); }
+"""
+    else:
+        includes = """#include <stdbool.h>
 #include <stdint.h>
 #include <limits.h>
 #include <stdlib.h>
@@ -654,7 +704,7 @@ static int64_t shera_int_mod(int64_t a, int64_t b) {
         + "\n}\n"
     )
     return (
-        f"/* lowering_semantics={LOWERING_SEMANTICS}; source_files_hash={source_files_hash} */\n"
+        f"/* lowering_semantics={LOWERING_SEMANTICS}; target={target}; source_files_hash={source_files_hash} */\n"
         + includes
         + "\n".join(checks)
         + int_helpers

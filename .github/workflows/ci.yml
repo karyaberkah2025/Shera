@@ -19,8 +19,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libz3-4
+      - name: Install pinned WASM toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18
+          python -m pip install wasmtime==30.0.0
+          clang-18 --version | grep -F "18.1.8"
       - name: Install Shera
         run: python -m pip install -e .
+      - name: B3 freestanding WASM scalar emitter acceptance
+        run: python -m unittest tests.test_b3_wasm -v
       - name: B1 capability checker acceptance
         run: python -m unittest tests.checker.test_capability_checker -v
       - name: B1-G2 runtime filesystem capability acceptance
