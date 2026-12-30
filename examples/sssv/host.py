@@ -21,7 +21,7 @@ from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker
 
 
 _ALLOWED_KEYS = {"gold", "inventory", "player_name"}
-_INTEGER = re.compile(r"-?(?:0|[1-9][0-9]*)\\Z")
+_INTEGER = re.compile(r"-?(?:0|[1-9][0-9]*)\Z")
 _MAX_INPUT_BYTES = 4096
 _MAX_INVENTORY_ITEMS = 128
 _MAX_INT = (1 << 63) - 1
@@ -64,7 +64,7 @@ class SSSVHost:
             raise ValueError("save payload must be Text")
         if len(raw.encode("utf-8")) > _MAX_INPUT_BYTES:
             raise ValueError("save payload exceeds 4096-byte prototype limit")
-        if "\\x00" in raw or "\\r" in raw:
+        if "\x00" in raw or "\r" in raw:
             raise ValueError("save payload contains a forbidden control character")
         fields: dict[str, str] = {}
         for line in raw.splitlines():
