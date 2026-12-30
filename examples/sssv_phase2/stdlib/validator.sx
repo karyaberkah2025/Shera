@@ -1,0 +1,23 @@
+realm examples.sssv_phase2.stdlib.validator
+
+/// Validates the host-normalized bounded record snapshot using Text length only.
+/// The filesystem boundary maps a missing required "record" key to empty Text.
+act parse_field [input ~ Text, key_prefix ~ Text] give Result<Text,Text>
+    pact
+        ask key_prefix.len > 0
+        ask input.len >= 0
+        ask input.len <= 500
+        vow result == flow input.len > 0 then ResultOk[input] else ResultErr["missing field"]
+{
+    give flow input.len > 0 then ResultOk[input] else ResultErr["missing field"]
+}
+
+/// Computes a bounded input-size witness with a mutation-sensitive integer contract.
+act field_size [size ~ Int] give Int
+    pact
+        ask size >= 0
+        ask size <= 500
+        vow result == size + 1
+{
+    give size + 1
+}

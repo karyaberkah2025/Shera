@@ -1,0 +1,40 @@
+realm examples.sssv_phase2.main
+bring examples.sssv_phase2.stdlib.validator
+
+bond FileReadCap { root ~ Text }
+bond FileWriteCap { root ~ Text }
+
+act read_text [cap ~ FileReadCap, path ~ Text] give Text
+    pact
+        ask path != ""
+        vow result.len <= 500
+    touch [IO]
+    foreign "fs.read_text"
+{
+}
+
+act write_text [cap ~ FileWriteCap, path ~ Text, content ~ Text] give Bool
+    pact
+        ask path != ""
+        vow result == true
+    touch [IO]
+    foreign "fs.write_text"
+{
+}
+
+act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] give Bool
+    touch [IO]
+{
+    hold file_content = read_text[read_cap, input_path]
+    hold record_data = parse_field[file_content, "record="]
+    flow record_data
+        | ResultOk[value] -> {
+            hold size_witness = field_size[value.len]
+            write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value]
+            give true
+        }
+        | ResultErr[message] -> {
+            write_text[write_cap, input_path + ".quarantined", "Rejected: " + message]
+            give false
+        }
+}

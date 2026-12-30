@@ -1,0 +1,27 @@
+realm examples.sssv_phase2.weak_validator
+
+/// Deliberately weak: accepts every input without checking field presence.
+act parse_field [input ~ Text, key ~ Text] give Result<Text,Text>
+    pact
+        vow result == ResultOk[input]
+{
+    give ResultOk[input]
+}
+
+/// Deliberately weak: always returns Some, including when the field is absent.
+act optional_field [input ~ Text, key ~ Text] give Option<Text>
+    pact
+        vow result == OptionSome[input]
+{
+    give OptionSome[input]
+}
+
+/// Weak size contract leaves the output offset under-specified.
+act field_size [size ~ Int] give Int
+    pact
+        ask size >= 0
+        ask size <= 500
+        vow result >= 0
+{
+    give size + 1
+}
