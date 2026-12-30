@@ -21,7 +21,7 @@ from src.ledger.module_trust import (
     read_module_ledger, verify_module_ledger, write_module_ledger,
 )
 
-COMPILER_VERSION="0.1.0"
+COMPILER_VERSION="0.2.0"
 
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9}
 
@@ -1852,7 +1852,7 @@ def parse_tier(value):
     return tier
 
 def make_parser():
-    p=argparse.ArgumentParser(prog="shera",description="Shera v0.1 semantic-contract language tools")
+    p=argparse.ArgumentParser(prog="shera",description="Shera v0.2 formally verified systems programming language tools")
     subs=p.add_subparsers(dest="command",required=True)
     s=subs.add_parser("parse"); s.add_argument("file"); s.set_defaults(func=cmd_parse)
     s=subs.add_parser("check"); s.add_argument("file"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_check)

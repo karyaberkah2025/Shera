@@ -1,4 +1,4 @@
-# Shera v0.1.2
+# Shera — language contract v0.1.2 / compiler 0.2.0
 
 Shera is a **Formally Verified Systems Programming Language**: a systems programming language designed for mathematical safety, secure and dependable software, and deployability, with formal verification integrated into its compiler and development toolchain. Shera is a real, actively implemented programming language in its **early core-implementation phase (v0.2)**, with production systems software as its engineering target. This phase describes implementation maturity, not a change in the language's identity or ambition. Its design targets mathematical safety, deployability, readability, performance, and a lightweight runtime; each capability is claimed only when implementation and reproducible acceptance support it. Contracts and deterministic checking are foundational safety mechanisms, not the language's sole purpose. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.2 specification](spec/SHERA-SPEC-v0.1.2.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
 
@@ -14,12 +14,18 @@ The current v0.2 core-implementation roadmap and non-goals are specified in the 
 
 The current developer workflow is: install the CLI, write a `.sx` source file, run it with interpreter pact guards, verify supported obligations, build a native artifact, test it, and retain its trust metadata.
 
-- **Interpreter:** `shera run` executes Shera acts with runtime `ask`/`vow` guards.
+- **Interpreter:** `shera run` executes Shera acts with runtime `ask`/`vow` guards; B1-G2 provides broker-backed `std.io.read_text` only when a host-minted project-root `FileReadCap` is supplied to entry `main`.
 - **Native artifacts:** `shera build-native` emits signed-manifest shared objects (`.so`) by default; `shera build-native --exe` emits standalone executables (`.exe`) for the currently admitted scalar ABI.
 - **Auto-Tier:** `shera verify --tier=auto` and `shera build --tier=auto` apply the bounded Tier 2 → Tier 3 escalation policy. Unsupported semantics remain `UNKNOWN`; escalation does not manufacture support.
 - **Trust Ledger:** native manifests and ledger records bind source, compiler/toolchain, lowering semantics, verification verdicts, and artifact digests. Signed native artifacts use an external Ed25519 key.
 
 These capabilities have deliberately different boundaries. Standalone `.exe` output does not currently admit foreign acts or aggregate CLI parameters/returns. The complete standard library, package manager/registry, production concurrency, and broad platform support remain roadmap work (v0.3+). See [HONESTY.md](HONESTY.md) for the exact boundary and [docs/TUTORIAL.md](docs/TUTORIAL.md) for a reproducible first build.
+
+### Accepted WASM backend (B3)
+
+- **WASM:** shera build-native --target=wasm32 reuses the scalar C emitter and pinned Clang 18.1.8 to produce freestanding wasm32-unknown-unknown modules (no WASI/libc). Strict shera exec-wasm authenticates bytes read from one open file descriptor before passing those same bytes to Wasmtime.
+- **Host boundary:** only registered shera_host_add is admitted through env.shera_host_call and requires a host-minted opaque capability handle. Host results are assumptions, never DSA-PROVEN; post-import vow failures are recorded as UNKNOWN.
+- **Scope:** scalar ABI only. Other imports, general host I/O, WASI, aggregate/F3-A2 lowering, and unsupported mathematical-Int ranges are rejected. B3 is CLOSED for this accepted scope; see HONESTY.md for Runner #491/#492 evidence.
 
 ## Current implementation
 
@@ -62,7 +68,7 @@ shera sgr examples/max.sx
 shera bench
 ```
 
-Tier is a compiler/toolchain policy, not a chatbot mode. `shera run --tier=1` executes under interpreter pact guards; `--tier=2` runs the supported Z3 DSA fragment first and blocks a proven counterexample while retaining runtime guards for unsupported `UNKNOWN` obligations; `--tier=3` uses a longer solver budget but fails closed as `UNKNOWN` for obligations lacking an independently checked proof certificate. Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`. `UNKNOWN` is never treated as `PROVEN`. `shera build` continues to emit its lowering manifest and JSON lowering artifact. `shera build-native` emits a shared object by default or a standalone scalar-ABI executable with `--exe`. Strict interpreter execution requires a current `.shera/build/artifact.json`, `.shera/ledger.json`, and `strict.policy`; the loader verifies their canonical SHA-256 binding, every source-file SHA-256, per-obligation verdict/tier, mutation score, and trust entries before the interpreter runs. Internal hashes detect one-sided artifact or ledger modification, but without external signatures or a trusted secret they do not authenticate an attacker who can replace and recompute both files. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
+Tier is a compiler/toolchain policy, not a chatbot mode. `shera run --tier=1` executes under interpreter pact guards; `--tier=2` runs the supported Z3 DSA fragment first and blocks a proven counterexample while retaining runtime guards for unsupported `UNKNOWN` obligations; `--tier=3` uses the highest-effort Z3 budget (30,000 ms) for the supported DSA fragment and fails closed on `UNKNOWN`; an independent proof-certificate checker is v1.0+ research, not a current Tier 3 completion requirement. Tier 1 artifacts are `unverified`; Tier 2 artifacts are `verified-partial`. `UNKNOWN` is never treated as `PROVEN`. `shera build` continues to emit its lowering manifest and JSON lowering artifact. `shera build-native` emits a shared object by default or a standalone scalar-ABI executable with `--exe`. Strict interpreter execution requires a current `.shera/build/artifact.json`, `.shera/ledger.json`, and `strict.policy`; the loader verifies their canonical SHA-256 binding, every source-file SHA-256, per-obligation verdict/tier, mutation score, and trust entries before the interpreter runs. Internal hashes detect one-sided artifact or ledger modification, but without external signatures or a trusted secret they do not authenticate an attacker who can replace and recompute both files. Automatic Bug Detection, Explanation, Repair, and Re-verification (ABDR) is specified in v0.1.2 but is not yet implemented end-to-end. Budget bounds are runtime monitored and are labeled `RUNTIME-MONITORED`.
 
 ## Benchmarks and evidence
 

@@ -375,5 +375,93 @@ class B3WasmScalarAcceptance(unittest.TestCase):
             self.assertTrue(any(item.get("verdict") == "UNKNOWN" for item in events))
             self.assertEqual(wasm_path.read_bytes()[:4], bytes([0, 97, 115, 109]))
 
+    def test_wasm_strict_build_rejects_real_weak_transitive_bring_module_before_output(self):
+        import contextlib
+        import io
+        import os
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from src.cli.main import main
+
+        policy = {
+            "schema_version": 1, "name": "strict", "mutation_threshold": 0.8,
+            "critical_realms": ["kernel", "crypto", "money", "security"],
+            "reject_unknown": True, "reject_assumed_in_critical": True,
+            "require_foreign_boundary_guards": True, "require_bring_mutation_gate": True,
+        }
+        weak_increment = """realm dep.c
+act increment [x ~ Int8] give Int8
+    pact
+        ask x >= 0
+        ask x <= 10
+        vow result >= 0
+{
+    give x + 1
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="shera-wasm-bring-e2e-") as directory, tempfile.TemporaryDirectory(prefix="shera-wasm-key-") as key_directory:
+            root, key_root = Path(directory), Path(key_directory)
+            (root / "spec").mkdir()
+            (root / "spec" / "SHERA-SPEC-v0.1.2.md").write_text("# Shera v0.1.2 test specification\n", encoding="utf-8")
+            (root / "strict.policy").write_text(json.dumps(policy), encoding="utf-8")
+            (root / "dep").mkdir()
+            (root / "dep" / "c.sx").write_text(weak_increment, encoding="utf-8")
+            (root / "dep" / "b.sx").write_text("""realm dep.b
+bring dep.c.{increment}
+act twice [x ~ Int8] give Int8
+    pact
+        ask x >= 0
+        ask x <= 10
+        vow result == x * 2 + 1
+{
+    give x * 2 + 1
+}
+""", encoding="utf-8")
+            (root / "app").mkdir()
+            (root / "app" / "main.sx").write_text("realm app.main\nbring dep.b.{twice}\n", encoding="utf-8")
+
+            key = Ed25519PrivateKey.generate()
+            private_key = key_root / "signing.pem"
+            private_key.write_bytes(key.private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            ))
+
+            previous = Path.cwd()
+            try:
+                os.chdir(root)
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    dev_status = main([
+                        "build-native", "app/main.sx", "--policy", "development",
+                        "--policy-file", "strict.policy", "--output", "dev-native",
+                        "--signing-key", str(private_key),
+                    ])
+                self.assertEqual(dev_status, 0, stdout.getvalue() + stderr.getvalue())
+                ledgers = list((root / ".shera" / "modules").glob("*.ledger.json"))
+                self.assertEqual(len(ledgers), 2, "both transitive modules need real module evidence")
+                weak_ledger = next(
+                    json.loads(path.read_text(encoding="utf-8")) for path in ledgers
+                    if json.loads(path.read_text(encoding="utf-8"))["module"]["realm"] == "dep.c"
+                )
+                self.assertLess(weak_ledger["module"]["mutation"]["score"], 0.8)
+
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    wasm_status = main([
+                        "build-native", "app/main.sx", "--target=wasm32",
+                        "--policy", "strict", "--policy-file", "strict.policy",
+                        "--output", "wasm-strict", "--cc", self.clang,
+                        "--signing-key", str(private_key),
+                    ])
+                self.assertEqual(wasm_status, 8, stdout.getvalue() + stderr.getvalue())
+                self.assertIn("dep.c", stderr.getvalue())
+                self.assertIn("app.main -> dep.b -> dep.c", stderr.getvalue())
+                self.assertFalse((root / "wasm-strict").exists(),
+                                 "strict WASM rejection must happen before output creation")
+            finally:
+                os.chdir(previous)
+
+
 if __name__ == "__main__":
     unittest.main()

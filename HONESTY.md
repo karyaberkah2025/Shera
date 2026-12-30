@@ -6,44 +6,67 @@ Shera is a **Formally Verified Systems Programming Language**: a real systems pr
 
 A complete standard library, production-grade concurrency, package/registry ecosystem, and broad platform/runtime support remain roadmap work (v0.3+ or later). Standalone native executable output is now implemented and accepted for scalar CLI parameters and scalar returns: `build-native --exe` emits a real `main()`, signs the executable digest in the Ed25519 manifest, and strict execution launches the authenticated open descriptor through `/proc/self/fd`. The wrapper retains pact guards and maps guard failure to interpreter runtime exit code 6. Aggregate CLI ABI, foreign acts, and cross-platform portability are not claimed. Unsupported constructs remain explicit rejections, never placeholders.
 
-## Current capability matrix — 29 December 2026
+## Current capability matrix — 30 December 2026
 
-This section is the current quick-reference boundary. The detailed historical Runner records and earlier audit findings below are retained as project history; they must not be read as evidence that every current capability has the same scope.
+This is the current implementation boundary. Historical audit entries below remain project history and are not current status.
 
 | Capability | Current status | Boundary |
 |---|---|---|
-| Installable CLI / interpreter | Implemented | Python package; `shera run` with runtime pact guards |
-| Pact verification | Implemented for a bounded fragment | Z3-backed DSA; `PROVEN`, `BREACH`, and `UNKNOWN` remain distinct |
-| Auto-Tier | Implemented | `verify --tier=auto` and `build --tier=auto`; bounded Tier 2 → Tier 3 escalation only |
-| Trust Ledger | Implemented | Source/toolchain/verification/artifact binding; native signing uses external Ed25519 keys |
-| Native shared object | Implemented | `.so` output by default; foreign C integration is a declared trust boundary |
-| Standalone native executable (`--exe`) | Implemented for a restricted ABI | Parameters and return type are currently limited to scalar acts. Custom shapes and foreign acts require the shared-object (`.so`) backend. |
-| Complete standard library | Not implemented | v0.3+ roadmap |
-| Garbage collector / general memory-management model | Not implemented | No production GC; ownership/borrowing and resource-lifetime guarantees are not complete |
+| Installable CLI / interpreter | Implemented | Python package; runtime pact guards |
+| Pact verification | Implemented for a bounded fragment | Z3-backed DSA; PROVEN, BREACH, UNKNOWN remain distinct and fail-closed |
+| Tier 3 | Implemented for current phase | Highest-effort Z3 tier, 30,000 ms timeout; UNKNOWN rejected. Independent certificate checker is v1.0+ research, not a v0.2 blocker |
+| Trust Ledger / Packages-as-Proofs | Implemented for bounded module flows | Source/spec/compiler/mutation evidence and artifact binding; weak transitive evidence rejected by strict policy |
+| B1 capability checker + runtime filesystem read | CLOSED | Host-minted project-root FileReadCap; repeated read_text and explicit forwarding; traversal/symlink escape and JSON forgery rejected |
+| Native shared object | Implemented | .so output; foreign C integration remains an explicit trust boundary |
+| Standalone native executable | Implemented for restricted scalar ABI | Ed25519 manifest and authenticated open-fd execution; aggregate ABI and cross-platform execution excluded |
+| WASM B3 | CLOSED for admitted scope | Freestanding scalar wasm32 plus one capability-gated host operation; no WASI, aggregate ABI, or general host API |
+| Bounded Option/Result map | Implemented in interpreter/DSA fragment | F2-C bounded scope; not general higher-order functions or native aggregate lowering |
+| Complete standard library | Not implemented | Current std.io.read_text is bounded broker-backed capability, not general I/O |
+| Generic user-defined types / complete ownership and borrowing | Not implemented | Generic arity checks exist; user-defined generics and full resource-lifetime model remain incomplete |
 | Production concurrency | Not implemented | No production-grade task/thread/async runtime |
-| Package manager and public registry | Not implemented | Roadmap; do not imply `bring` is a package installer |
-| Broad platform portability | Not implemented | Strict executable execution currently relies on Linux `/proc/self/fd` |
-| ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification loop is incomplete |
+| Package manager and public registry | Not implemented | bring is source-module linking, not package installation |
+| Broad platform portability | Not implemented | Strict native executable relies on Linux /proc/self/fd; WASM is freestanding wasm32 |
+| ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification incomplete |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
 
-## B1 capability checker — specification accepted; implementation not closed (29 December 2026)
+## B1 capability checker and runtime filesystem capability — CLOSED
 
-The B1 specification revision defines host-minted capability bonds, non-moving read-use, policy registration, E-CAP-001/E-CAP-002, and path-scope enforcement without changing EBNF. This section records the actual implementation boundary; the specification is not evidence that these runtime capabilities exist.
+B1 is CLOSED against owner acceptance criteria and same-commit Runner evidence.
 
-The repository now has a policy-aware static checker on the CLI compiler and analysis entry paths: check, verify, build, build-native, run, mutate, and sgr all load the active policy and pass it to the checker. It rejects registered capability literals (E-CAP-002), requires matching capability parameters for registered touch effects (E-CAP-001), permits direct repeated forwarding, and rejects local aliasing/return. This is still only static enforcement; it is not evidence of runtime capability minting or I/O isolation.
+The policy-aware checker is wired into CLI compiler and analysis paths. It rejects registered capability literals (E-CAP-002), requires matching capability parameters for registered touch effects (E-CAP-001), permits direct repeated forwarding, and rejects local aliasing/return.
 
-The runtime boundary remains unimplemented. `stdlib/io.sx` explicitly states that the v0.1 interpreter does not provide host I/O execution. `src/runtime/capabilities.py` currently provides only a registry for explicitly registered foreign host functions; it has no filesystem-root capability object, path canonicalization/symlink containment broker, or host bootstrap injection of a capability bond. The CLI interpreter entry path does not create or inject such a bond. The existing foreign declaration syntax remains the exact form shown in `examples/shared_object/ffi_demo.sx` (`foreign "ffi_external_hash"`); no alternate foreign syntax is introduced.
+B1-G2 adds a host-minted FileReadCap scoped to the project root and broker-backed std.io.read_text. The CLI injects the capability only into the first parameter of entry act main; downstream acts receive it only through explicit forwarding. Path traversal, symlink escape, missing capability, non-entry injection, and JSON-shaped capability forgery are rejected. This is not general filesystem access: the admitted operation is UTF-8 read_text within the project root.
 
-Consequently, real CLI acceptance for repeated file reads, path escape rejection with exit 6, and host-only main injection is **NOT IMPLEMENTED / NOT RUN**. No `std.io.read` implementation or real CLI read operation is present, so claiming these behaviors would require a stub or fake test path; that is explicitly excluded. B1 is **OPEN**. No Runner result is presented as B1 acceptance evidence, and B1 must not be marked CLOSED until all seven owner acceptance cases pass together on one exact Runner commit. B3 remains blocked. No EBNF changes were made.
-
+**Acceptance evidence:**
+- PR #25 head 51ba6b911ece179d77c33e842973dd2213bc509d: Runner #455, [run 52577066886](https://github.com/karyaberkah2025/Shera/actions/runs/52577066886), GREEN.
+- Merged main commit 54732a04e4b3aab1fb4b36f18c34fe0d5819abb4: Runner #456, [run 52577451398](https://github.com/karyaberkah2025/Shera/actions/runs/52577451398), GREEN.
+- Acceptance covers two distinct reads using one capability, explicit downstream forwarding, no injection without a capability parameter, parent traversal and symlink escape rejection, and entry/non-entry JSON forgery rejection.
 
 ### Example/backend compatibility
 
 The source examples demonstrate different capabilities and are not all valid inputs to every backend. `examples/native_exe/verified_algorithm.sx` is the scalar executable example. `examples/interpreter/state_machine.sx` uses a shape-typed parameter and match construct, which are outside the standalone executable ABI. `examples/shared_object/ffi_demo.sx` is a foreign act and is intentionally built through the shared-object FFI path; the `--exe` backend explicitly rejects foreign acts. Therefore, no claim is made that every current example can be built with `--exe`. CI must test each example against the backend it is designed for and must retain negative tests for unsupported backend combinations.
 
-## B3 WASM target — implementation boundary (30 December 2026)
+## B3 WASM target — CLOSED for the accepted scope
 
-The `build-native --target=wasm32` path reuses the existing scalar C emitter and compiles freestanding `wasm32-unknown-unknown` modules with the pinned CI Clang 18.1.8 toolchain. Runtime pact failures lower to `__builtin_trap()`; no WASI runtime or libc is linked. Scalar F3-A1 modules retain the existing bounded ABI. One additional foreign operation is admitted: `shera_host_add`, imported as `env.shera_host_call(i32 handle, i32 left, i32 right) -> i32`. The handle is host-minted and checked against the broker resource table; invalid handles trap. Foreign asks/vows remain in the module and cannot be elided. The host result is an assumption, never DSA-PROVEN; a trap after the host call is recorded in the runtime ledger as an UNKNOWN assumption failure. Other foreign symbols, non-empty `touch` effects, additional imports, aggregate/F3-A2 lowering, mathematical Int without a matching DSA range certificate, WASI, and hand-written C link sources remain excluded. Strict execution opens the module once, hashes and verifies the signature against bytes read from that fd, then constructs `wasmtime.Module` from those exact same bytes; the pathname is not reopened for module loading. B3 remains OPEN until the host-import tests, strict weak-bring exit-8/no-artifact parity, BREACH/no-artifact behavior, scalar differential tests, and signed-byte tamper rejection pass together on one Runner commit.
+B3 is CLOSED for the capability set explicitly admitted below. Closure does not imply a general WASM runtime or unrestricted foreign-function interface.
+
+The build-native --target=wasm32 path reuses the scalar C emitter and compiles freestanding wasm32-unknown-unknown modules with pinned CI Clang 18.1.8. Pact failures lower to __builtin_trap(); no WASI runtime or libc is linked. Scalar F3-A1 modules retain the bounded ABI. One foreign operation is admitted: shera_host_add, imported as env.shera_host_call(i32 handle, i32 left, i32 right) -> i32. The handle is host-minted and checked against the broker resource table; invalid handles trap. Foreign asks/vows remain in the module. A host result is an assumption, never DSA-PROVEN; post-import vow failure is recorded as UNKNOWN in the runtime ledger.
+
+Strict exec-wasm opens the artifact once, hashes and verifies the signature against bytes read from that descriptor, then constructs wasmtime.Module from those exact bytes. It does not reopen the pathname for module loading.
+
+Explicit exclusions remain: other foreign symbols, non-empty touch effects, additional imports, aggregate/F3-A2 lowering, mathematical Int without a matching DSA range certificate, WASI, and hand-written C link sources.
+
+**Acceptance evidence:**
+- PR #26 head b2e8717d2beb8b2317271c1bfc98161e5a510412: Runner #491, [run 52682732991](https://github.com/karyaberkah2025/Shera/actions/runs/52682732991), GREEN.
+- Merged main commit cf92a600626dd3514e61f34e21be101e4c4df449: Runner #492, [run 52683153606](https://github.com/karyaberkah2025/Shera/actions/runs/52683153606), GREEN.
+- Runner #491 and #492 have identical tree ID 31d37cc05f6b2ebc8d9fb10188e0e28c5dcfab53; the pre-merge tree tested is exactly the tree landed on main.
+- The suite covers scalar interpreter/Wasmtime parity, guard traps, signed-artifact tamper rejection, capability handle denial/success, host-result vow failure with UNKNOWN assumption ledger, strict weak-bring rejection (exit 8/no output), BREACH/no artifact, and strict exec-wasm through authenticated open-fd bytes.
+
+## Engineering Definition of Done — mandatory for every gate
+
+A gate is complete only when **implementation code, acceptance tests, documentation, gate status/evidence, and version metadata** are updated together in the same commit. The same commit must be validated by its designated Runner acceptance. A gate may not be declared CLOSED from implementation presence, a partial test, or a GREEN result on a different tree. Historical RED runs remain in the record. If a capability is explicitly out of scope, its boundary and exclusion must be documented rather than represented as implemented.
+
+Compiler/package version changes invalidate evidence whose trust binding includes the compiler identity. Such module ledgers and signed build manifests must be regenerated before strict reuse. The language contract version changes only when the canonical language specification changes.
 
 ## F3-A2 native parity: current implementation boundary
 
@@ -72,9 +95,13 @@ The repository may re-evaluate archived responses as a reproducible diagnostic, 
 
 # HONESTY
 
-## Current reconciliation state — 28 December 2026
+## Current reconciliation state — 30 December 2026
 
-**Validation boundary:** the last fully validated baseline before the current reconciliation commits is GitHub Actions [Runner #167](https://github.com/karyaberkah2025/Shera/actions/runs/52264600087), tested commit `f1a91baecc11d81efff8ad23aad40a7d07fc1fd2`, completed with SUCCESS. It ran 207 unit tests. The reconciliation commits described below have not yet completed their own Runner; they must not inherit #167's GREEN status.
+**Current accepted main baseline:** commit cf92a600626dd3514e61f34e21be101e4c4df449 is validated by Runner #492 ([run 52683153606](https://github.com/karyaberkah2025/Shera/actions/runs/52683153606), push to main, completed/success). Runner #491 and #492 have identical tree ID 31d37cc05f6b2ebc8d9fb10188e0e28c5dcfab53. Earlier RED runs remain historical evidence and are not erased.
+
+## Reconciliation validation history — 30 December 2026
+
+- Runner #493 (run 52687834698, commit 30ecce4bdf72bfd79f6155b1bb7d287b5aed5ba8) and Runner #494 (run 52687934343, commit ba47b17ac824d06b2722e60bc0db10debfc77e76) were RED for the same fixture defect: the end-to-end test wrote literal backslash-n characters into its entry module. This was a test-fixture defect, not a compiler or WASM gate failure. The fixture was corrected in the final replacement commit; retain both RED runs as historical evidence.
 
 ### M2 correction: three different tracks were conflated
 
@@ -1193,4 +1220,4 @@ The CLI injects the capability only into the first parameter of the entry act `m
 - On Runner #455, B1 capability checker acceptance, B1-G2 runtime filesystem capability acceptance, unified v0.1.1 acceptance, and the complete CI workflow all passed.
 - Runtime acceptance covers two distinct file reads using one capability (including explicit downstream forwarding), no injection without a capability parameter, parent traversal rejection, symlink escape rejection, entry JSON forgery rejection, and non-entry JSON forgery rejection.
 
-B1 is CLOSED against the stated same-Runner acceptance condition. B3 remains BLOCKED. The capability scope is limited to the project-root filesystem and `read_text`; this is not general filesystem access.
+B1 is CLOSED against owner acceptance criteria with #455/#456 evidence. B3 is CLOSED for the admitted scope with #491/#492 evidence and identical tested/merged tree. B1 filesystem authority remains limited to project-root read_text.
