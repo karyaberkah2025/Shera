@@ -94,7 +94,7 @@ class TextLoweringParityTests(unittest.TestCase):
     @staticmethod
     def _text_buffer(value):
         payload = value.encode("utf-8")
-        buffer = ctypes.create_string_buffer(payload + b"\\0", len(payload) + 1)
+        buffer = ctypes.create_string_buffer(payload + b"\0", len(payload) + 1)
         return buffer, ctypes.cast(buffer, ctypes.POINTER(ctypes.c_uint8)), len(payload)
 
     def _native_call(self, library, act_name, values, return_type):
@@ -240,10 +240,10 @@ act concat [a ~ Text, b ~ Text] give Text
                 left_bytes = left.encode("utf-8")
                 right_bytes = right.encode("utf-8")
                 base = memory.data_len(store)
-                scratch = bytearray(left_bytes + b"\\0" + right_bytes + b"\\0")
-                scratch.extend(b"\\0" * ((-len(scratch)) % 8))
+                scratch = bytearray(left_bytes + b"\0" + right_bytes + b"\0")
+                scratch.extend(b"\0" * ((-len(scratch)) % 8))
                 out_ptr_slot = base + len(scratch)
-                scratch.extend(b"\\0" * 8)
+                scratch.extend(b"\0" * 8)
                 out_len_slot = out_ptr_slot + 4
                 pages = (len(scratch) + 65535) // 65536
                 if pages:
@@ -295,8 +295,8 @@ act concat [a ~ Text, b ~ Text] give Text
                                  ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint32,
                                  ctypes.POINTER(ctypes.POINTER(ctypes.c_uint8)), ctypes.POINTER(ctypes.c_uint32)]
             function.restype = ctypes.c_int32
-            a = ctypes.create_string_buffer(b"a" * 600000 + b"\\0")
-            b = ctypes.create_string_buffer(b"b" * 600000 + b"\\0")
+            a = ctypes.create_string_buffer(b"a" * 600000 + b"\0")
+            b = ctypes.create_string_buffer(b"b" * 600000 + b"\0")
             self.assertEqual(function(ctypes.cast(a, ctypes.POINTER(ctypes.c_uint8)), 600000,
                                       ctypes.cast(b, ctypes.POINTER(ctypes.c_uint8)), 600000,
                                       ctypes.byref(out_ptr), ctypes.byref(out_len)), 1)

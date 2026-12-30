@@ -139,7 +139,7 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
                     raise ValueError(f"TEXT_ABI_INVALID: unsupported WASM Text ABI parameter {typ!r}")
             # C out-parameters may be uint32_t* or uint64_t*; keep scratch
             # slots naturally aligned even when UTF-8 inputs have odd lengths.
-            scratch.extend(b"\\0" * ((-len(scratch)) % 8))
+            scratch.extend(b"\0" * ((-len(scratch)) % 8))
             return_type = abi.get("return_type")
             if return_type == "Text":
                 out_ptr_slot = memory.data_len(store) + len(scratch)
@@ -152,7 +152,7 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
                 call_args.append(out_value_slot)
             elif return_type == "Int64":
                 out_value_slot = memory.data_len(store) + len(scratch)
-                scratch.extend(b"\\0" * 8)
+                scratch.extend(b"\0" * 8)
                 call_args.append(out_value_slot)
             else:
                 raise ValueError("TEXT_ABI_INVALID: unsupported WASM Text ABI return type")
