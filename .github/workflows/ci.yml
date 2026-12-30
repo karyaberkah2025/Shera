@@ -33,17 +33,18 @@ jobs:
         run: python -m unittest tests.test_e4_monomorphization -v
       - name: E4 generic max compiler pipeline acceptance
         run: python -m unittest tests.test_e4_pipeline -v
-      - name: E4 generic max CLI verify and interpreter acceptance
+      - name: E4 generic max CLI verify interpreter and native acceptance
         run: |
           set -euo pipefail
           shera check examples/generics/max.sx
-          set +e
           shera verify --tier=2 examples/generics/max.sx
-          verify_status=$?
-          set -e
-          test "$verify_status" -eq 5
-          shera run --tier=1 examples/generics/max.sx --act max_int --args '[]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == 7, d'
-          shera run --tier=1 examples/generics/max.sx --act max_text --args '[]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == "B", d'
+          shera run --tier=1 examples/generics/max.sx --act max_Int --args '[7,3]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == 7, d'
+          shera run --tier=1 examples/generics/max.sx --act max_Int --args '[2,9]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == 9, d'
+          shera run --tier=1 examples/generics/max.sx --act max_Text --args '["A","B"]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == "B", d'
+          shera run --tier=1 examples/generics/max.sx --act max_Text --args '["Z","B"]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == "Z", d'
+          shera build-native examples/generics/max.sx --output .shera/e4-max-native
+          grep -R -F 'shera_max_Int' .shera/e4-max-native --include='*.gen.c'
+          grep -R -F 'shera_max_Text' .shera/e4-max-native --include='*.gen.c'
       - name: B3 freestanding WASM scalar emitter acceptance
         run: python -m unittest tests.test_b3_wasm -v
       - name: B1 capability checker acceptance
