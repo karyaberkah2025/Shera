@@ -1309,3 +1309,12 @@ The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e54
 - Added a separate host-minted FileWriteCap and scoped UTF-8 `write_text` broker operation. The intended boundary is a maximum 1 MiB write, no traversal/symlink following, existing directories only, regular-file destination only, and atomic same-directory replacement.
 - Entry bootstrap accepts unique leading FileReadCap/FileWriteCap parameters only on `main`; the capability objects are injected by the host and forwarded explicitly. JSON forgery and non-entry bootstrap are denied.
 - Status at this documentation snapshot: implementation and dedicated acceptance tests are prepared; E1-B is not marked CLOSED until the exact same commit passes the complete CI workflow.
+
+
+### Runner #519 — RED, preserved (30 December 2026)
+
+- Exact tested E1-B candidate commit: `34fc6253dd40a387b0363c9c64c5f4c8cfe1c070`; [GitHub Actions run #519](https://github.com/karyaberkah2025/Shera/actions/runs/52715641605).
+- The existing B1-G2 runtime acceptance step failed five CLI tests before runtime dispatch. The static checker required every capability type with effect `IO` on every act declaring `touch [IO]`; adding FileWriteCap therefore made read_text require FileWriteCap and write_text require FileReadCap.
+- Root cause: capability authorization was keyed only by broad effect name, not by the specific foreign host binding. Two distinct capabilities legitimately share the IO effect.
+- Corrective action: bind each policy capability to its exact foreign binding (`fs.read_text` or `fs.write_text`) and require the matching capability type only on that foreign act. User acts continue to forward capability values explicitly through typed parameters; generic IO effects alone no longer imply unrelated filesystem authority.
+- Runner #519 remains RED; no E1-B acceptance is inferred from the other passing steps.

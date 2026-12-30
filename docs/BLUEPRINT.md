@@ -86,7 +86,7 @@ The E3 flagship candidate is changed from a config validator/file processor to a
 
 ### 3.4 E1-B write capability contract
 
-- FileWriteCap is a distinct host-minted capability; it is not derived from or interchangeable with FileReadCap.
+- FileWriteCap is a distinct host-minted capability; it is not derived from or interchangeable with FileReadCap. Static authorization binds each capability type to its exact foreign operation, not merely to the shared broad IO effect.
 - The only admitted operation is UTF-8 `write_text`, scoped to the project root and explicitly forwarded as a parameter.
 - The CLI may inject FileReadCap and/or FileWriteCap only as a unique leading capability-parameter prefix of entry act `main`; JSON values cannot satisfy either capability type. Non-entry CLI invocation cannot mint capabilities.
 - Paths must be relative, remain below the capability root, and must not traverse symlinks. Parent directories must already exist.
