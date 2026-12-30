@@ -713,10 +713,7 @@ class Checker:
                 if a and a!="Bool" or b and b!="Bool": self.error(f"{op} requires Bool operands")
                 return "Bool"
             if op in ("==","!=","<","<=",">",">="):
-                if a=="Text" and b=="Text":
-                    if op not in ("==","!="):
-                        self.error("Text supports byte-wise equality only; ordering is outside the v0.3 Text fragment")
-                    return "Bool"
+                if a=="Text" and b=="Text": return "Bool"
                 if integer_literal(e.children[0]) and b in ("Int","Int8","Int16","Int32","Int64"): a=b
                 if integer_literal(e.children[1]) and a in ("Int","Int8","Int16","Int32","Int64"): b=a
                 if a and b and not compatible(a,b) and not compatible(b,a): self.error(f"comparison type mismatch: {a} and {b}")
@@ -741,17 +738,6 @@ class Checker:
             self.error(f"unknown field {e.value} on {base}"); return "Unknown"
         if k=="call":
             target=e.children[0]
-            if target.kind=="member" and target.value=="contains":
-                if len(e.children)!=2:
-                    self.error("Text.contains expects exactly one Text argument")
-                    return "Unknown"
-                receiver_type=self.infer(target.children[0],env,allow_result,allow_old)
-                argument_type=self.infer(e.children[1],env,allow_result,allow_old)
-                if receiver_type!="Text":
-                    self.error(f"contains receiver must be Text, got {receiver_type}")
-                if argument_type!="Text":
-                    self.error(f"Text.contains argument must be Text, got {argument_type}")
-                return "Bool"
             if target.kind=="ident" and target.value in ("OptionSome","ResultOk","ResultErr"):
                 if len(e.children)!=2:
                     self.error(f"{target.value}: expected exactly one payload argument")

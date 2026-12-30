@@ -130,10 +130,6 @@ class Interpreter:
         if name=="Text":
             if not isinstance(value,str):
                 raise RuntimeGuardError(f"{context}: expected Text")
-            try:
-                value.encode("utf-8")
-            except UnicodeEncodeError as exc:
-                raise RuntimeGuardError(f"{context}: Text must be valid UTF-8") from exc
             return value
         if name in ("Int","Int8","Int16","Int32","Int64"):
             if isinstance(value,bool) or not isinstance(value,int):
@@ -238,8 +234,6 @@ class Interpreter:
             return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
         if e.kind=="call":
             target=e.children[0]
-            if target.kind=="member" and target.value=="contains" and len(e.children)==2:
-                return "Bool"
             if target.kind=="ident" and target.value=="OptionSome" and len(e.children)==2:
                 return f"Option<{self.expr_type(e.children[1],types) or 'Unknown'}>"
             if target.kind=="ident" and target.value=="ResultOk" and len(e.children)==2:
@@ -417,23 +411,11 @@ class Interpreter:
         if k=="list": return [self.eval_expr(x,env,types) for x in e.children]
         if k=="member":
             obj=self.eval_expr(e.children[0],env,types)
-            if e.value=="len":
-                return len(obj.encode("utf-8")) if isinstance(obj,str) else len(obj)
+            if e.value=="len": return len(obj)
             if isinstance(obj,dict): return obj[e.value]
             raise RuntimeGuardError(f"member {e.value} not available")
         if k=="call":
             target=e.children[0]
-            if target.kind=="member" and target.value=="contains":
-                if len(e.children)!=2:
-                    raise RuntimeGuardError("Text.contains expects exactly one Text argument")
-                haystack=self.eval_expr(target.children[0],env,types,"Text")
-                needle=self.eval_expr(e.children[1],env,types,"Text")
-                if not isinstance(haystack,str) or not isinstance(needle,str):
-                    raise RuntimeGuardError("Text.contains requires Text operands")
-                try:
-                    return needle.encode("utf-8") in haystack.encode("utf-8")
-                except UnicodeEncodeError as exc:
-                    raise RuntimeGuardError("Text.contains requires valid UTF-8 operands") from exc
             if target.kind=="ident" and target.value in ("OptionSome","ResultOk","ResultErr"):
                 if len(e.children)!=2:
                     raise RuntimeGuardError(f"variant {target.value} expects one payload argument")
