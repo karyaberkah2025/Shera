@@ -3,7 +3,7 @@
 ## 0.3.0 — 2026-12-30
 
 - Added an E1-A implementation candidate for valid UTF-8 runtime values, byte-wise length/equality/concatenation/contains, and matching Z3 sequence semantics over 8-bit bytes; acceptance is pending the exact-commit Runner.
-- Added a dedicated E1-A acceptance suite for PROVEN, BREACH with a concrete fixed-input witness, UNKNOWN/fail-closed cases, UTF-8 multi-byte parity, and invalid-UTF-8 runtime rejection.
+- Added a dedicated E1-A acceptance suite for PROVEN, BREACH with a concrete fixed-input witness, UNKNOWN/fail-closed cases, UTF-8 multi-byte parity, invalid-UTF-8 runtime rejection, and explicit E4 deferral for Text nested in aggregates.
 - Changed the DSA semantics identity so proof-cache entries from the previous Text-blind verifier cannot be reused.
 - Updated compiler/package identity to 0.3.0; evidence and signed manifests bound to compiler 0.2.0 become stale and must be regenerated before strict reuse. The canonical language specification remains v0.1.2.
 - E1-A is not CLOSED until its full acceptance suite passes on the exact commit and the gate is merged.

@@ -14,7 +14,7 @@ This is the current implementation boundary. Historical audit entries below rema
 |---|---|---|
 | Installable CLI / interpreter | Implemented | Python package; runtime pact guards |
 | Pact verification | Implemented for a bounded fragment | Z3-backed DSA; PROVEN, BREACH, UNKNOWN remain distinct and fail-closed |
-| Text runtime + DSA (E1-A) | Implementation candidate; acceptance pending | Branch adds UTF-8 byte semantics and Z3 Seq(BitVec(8)); not CLOSED or accepted until the exact-commit Runner suite is GREEN |
+| Text runtime + DSA (E1-A) | Implementation candidate; acceptance pending | Branch adds direct-Text UTF-8 byte semantics and Z3 Seq(BitVec(8)); aggregate Text remains deferred to E4; not CLOSED or accepted until the exact-commit Runner suite is GREEN |
 | Tier 3 | Implemented for current phase | Highest-effort Z3 tier, 30,000 ms timeout; UNKNOWN rejected. Independent certificate checker is v1.0+ research, not a v0.3 blocker |
 | Trust Ledger / Packages-as-Proofs | Implemented for bounded module flows | Source/spec/compiler/mutation evidence and artifact binding; weak transitive evidence rejected by strict policy |
 | B1 capability checker + runtime filesystem read | CLOSED | Host-minted project-root FileReadCap; repeated read_text and explicit forwarding; traversal/symlink escape and JSON forgery rejected |
@@ -32,7 +32,7 @@ This is the current implementation boundary. Historical audit entries below rema
 
 ## E1-A Text runtime and DSA sequence model
 
-The E1-A branch candidate changes Text runtime values to validated UTF-8, makes Text.len count UTF-8 bytes, and implements byte-wise equality, concatenation, and Text.contains using Shera bracket-call syntax. Its DSA candidate maps Text to Z3 Seq(BitVec(8)). Unsupported Text operations, regex, normalization, and indexing remain outside the candidate proof fragment. tests/test_e1a_text.py is wired as a dedicated CI acceptance step. **E1-A remains OPEN / acceptance pending** until the exact branch commit passes that Runner step and the full CI workflow; it is not yet CLOSED. Native/WASM Text ABI remains E1-C.
+The E1-A branch candidate changes Text runtime values to validated UTF-8, makes Text.len count UTF-8 bytes, and implements byte-wise equality, concatenation, and Text.contains using Shera bracket-call syntax. Its DSA candidate maps direct Text values to Z3 Seq(BitVec(8)); Text nested in forms/shapes or collections remains deferred to E4. Unsupported Text operations, regex, normalization, and indexing remain outside the candidate proof fragment. tests/test_e1a_text.py is wired as a dedicated CI acceptance step. **E1-A remains OPEN / acceptance pending** until the exact branch commit passes that Runner step and the full CI workflow; it is not yet CLOSED. Native/WASM Text ABI remains E1-C.
 
 ## B1 capability checker and runtime filesystem capability — CLOSED
 

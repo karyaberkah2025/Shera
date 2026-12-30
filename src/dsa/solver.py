@@ -169,10 +169,36 @@ class SMTEncoder:
             shape_name:{variant_name:index for index,variant_name in enumerate(variants)}
             for shape_name,variants in self.shapes.items()
         }
+        for parameter in self.act.params:
+            parameter_type=str(parameter.type)
+            if parameter_type!="Text" and self._contains_text_field(parameter_type):
+                raise UnsupportedFragment(
+                    "Text nested in aggregate parameters is deferred to E4"
+                )
         self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
         self.arrays={}; self.list_domain_constraints=[]
         self.known_text_inputs=self._fixed_text_inputs()
         self._init()
+    def _contains_text_field(self,type_name,seen=None):
+        if type_name=="Text":
+            return True
+        seen=set() if seen is None else set(seen)
+        if type_name in seen:
+            return False
+        seen.add(type_name)
+        if type_name in self.forms:
+            return any(
+                self._contains_text_field(field_type,seen)
+                for field_type in self.forms[type_name].values()
+            )
+        if type_name in self.shapes:
+            return any(
+                self._contains_text_field(field_type,seen)
+                for fields in self.shapes[type_name].values()
+                for field_type in fields.values()
+            )
+        return False
+
     def _init(self):
         P=self.backend.P; cfg=self.backend.cfg(); ctx=self.backend.ctxf(cfg); self.backend.del_cfg(cfg); self.ctx=ctx
         self.int_sort=self.backend.mk_int_sort(ctx); self.bool_sort=self.backend.mk_bool_sort(ctx)
@@ -668,12 +694,13 @@ class SMTEncoder:
             result.setdefault(name,value)
         return result
 
-    def _has_unconstrained_text_parameter(self):
-        text_parameters=[
-            parameter.name for parameter in self.act.params
-            if str(parameter.type)=="Text"
-        ]
-        return any(name not in self.known_text_inputs for name in text_parameters)
+    def _has_unconstrained_text_symbol(self):
+        # Every unconstrained Seq(BitVec(8)) symbol may admit invalid UTF-8 bytes.
+        # Until validity constraints are encoded, none can be exposed as a BREACH witness.
+        return any(
+            sort_kind=="Text" and name not in self.known_text_inputs
+            for name,sort_kind in self.sorts.items()
+        )
 
     @staticmethod
     def _walk_expr(expr):
@@ -1593,7 +1620,7 @@ class SMTEncoder:
                         "verdict":verdict,"counter_example":cx or None,
                     })
                 if verdict=="BREACH":
-                    if self._has_unconstrained_text_parameter():
+                    if self._has_unconstrained_text_symbol():
                         # Seq(BitVec(8)) includes non-UTF-8 byte strings. Until the
                         # verifier constrains symbolic inputs to valid UTF-8, a model
                         # for an unconstrained Text parameter is not a valid witness.

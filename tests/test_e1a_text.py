@@ -118,6 +118,20 @@ act prove_contains [t ~ Text] give Bool
 }''')
         self.assertEqual(report.verdict,"PROVEN",report.explanation)
 
+    def test_text_inside_form_aggregate_remains_unknown_until_e4(self):
+        _,report=verify('''realm e1a.aggregate
+form Label {
+    value ~ Text
+}
+act aggregate_text [label ~ Label] give Bool
+    pact
+        vow label.value.len >= 0
+{
+    give true
+}''')
+        self.assertEqual(report.verdict,"UNKNOWN",report.explanation)
+        self.assertIn("deferred to E4",report.explanation)
+
     def test_runtime_rejects_non_utf8_surrogate_text(self):
         program=parse('''realm e1a.invalid_utf8
 act get_len [t ~ Text] give Int
