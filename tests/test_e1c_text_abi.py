@@ -204,72 +204,129 @@ act concat [a ~ Text, b ~ Text] give Text
             self.assertNotEqual(ctypes.string_at(first_pointer, 3), host_copy)
 
     @unittest.skipIf(wasmtime is None, "wasmtime Python runtime is unavailable")
-    def test_wasm_text_ptr_len_parity_and_host_copy_lifetime(self):
+    def test_wasm_interpreter_parity_utf8_and_host_copy_lifetime(self):
         clang = shutil.which("clang-18") or shutil.which("clang")
         if not clang:
             self.skipTest("clang is unavailable")
-        source = '''realm e1c.wasm_lifetime
+        sources = {
+            "length": '''realm e1c.wasm.length
+act length [t ~ Text] give Int64
+{ give t.len }''',
+            "equal": '''realm e1c.wasm.equal
+act equal [a ~ Text, b ~ Text] give Bool
+{ give a == b }''',
+            "contains": '''realm e1c.wasm.contains
+act contains [a ~ Text, b ~ Text] give Bool
+{ give a.contains[b] }''',
+            "concat": '''realm e1c.wasm.concat
 act concat [a ~ Text, b ~ Text] give Text
-{ give a + b }'''
-        program = parse(source)
-        act = program.acts[0]
-        generated = lower_native_act(
-            act, source_files_hash=self.SOURCE_HASH,
-            dsa_semantics=self.DSA, target="wasm32", program=program,
-        )
+{ give a + b }''',
+        }
+        fixtures = [
+            ("", "x"), ("ASCII", "SC"), ("café", "é"),
+            ("🙂🚀", "🚀"), ("你好世界", "好世"), ("Aé🙂你好", "🙂你"),
+        ]
         with tempfile.TemporaryDirectory() as directory:
-            c_path = Path(directory) / "concat.c"
-            wasm_path = Path(directory) / "concat.wasm"
-            c_path.write_text(generated, encoding="utf-8")
-            built = subprocess.run(
-                [clang, "--target=wasm32-unknown-unknown", "-std=c11", "-O2",
-                 "-ffreestanding", "-fno-builtin", "-nostdlib",
-                 "-Wl,--no-entry", "-Wl,--export-all", "-Wl,--strip-all",
-                 str(c_path), "-o", str(wasm_path)],
-                capture_output=True, text=True,
-            )
-            self.assertEqual(built.returncode, 0, built.stderr)
-            engine = wasmtime.Engine()
-            module = wasmtime.Module.from_file(engine, str(wasm_path))
-            store = wasmtime.Store(engine)
-            instance = wasmtime.Instance(store, module, [])
-            exports = instance.exports(store)
-            memory = exports["memory"]
+            modules = {}
+            stores = {}
+            for name, source in sources.items():
+                program = parse(source)
+                act = program.acts[0]
+                generated = lower_native_act(
+                    act, source_files_hash=self.SOURCE_HASH,
+                    dsa_semantics=self.DSA, target="wasm32", program=program,
+                )
+                c_path = Path(directory) / f"{name}.c"
+                wasm_path = Path(directory) / f"{name}.wasm"
+                c_path.write_text(generated, encoding="utf-8")
+                built = subprocess.run(
+                    [clang, "--target=wasm32-unknown-unknown", "-std=c11", "-O2",
+                     "-ffreestanding", "-fno-builtin", "-nostdlib",
+                     "-Wl,--no-entry", "-Wl,--export-all", "-Wl,--strip-all",
+                     str(c_path), "-o", str(wasm_path)],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(built.returncode, 0, built.stderr)
+                engine = wasmtime.Engine()
+                module = wasmtime.Module.from_file(engine, str(wasm_path))
+                store = wasmtime.Store(engine)
+                instance = wasmtime.Instance(store, module, [])
+                stores[name] = (store, instance.exports(store), program)
 
-            def invoke(left, right):
-                left_bytes = left.encode("utf-8")
-                right_bytes = right.encode("utf-8")
-                base = memory.data_len(store)
-                scratch = bytearray(left_bytes + b"\0" + right_bytes + b"\0")
+            def invoke(name, values, return_type):
+                store, exports, _ = stores[name]
+                memory = exports["memory"]
+                scratch = bytearray()
+                args = []
+                for value in values:
+                    payload = value.encode("utf-8")
+                    pointer = memory.data_len(store) + len(scratch)
+                    scratch.extend(payload)
+                    scratch.append(0)
+                    args.extend([pointer, len(payload)])
                 scratch.extend(b"\0" * ((-len(scratch)) % 8))
-                out_ptr_slot = base + len(scratch)
-                scratch.extend(b"\0" * 8)
-                out_len_slot = out_ptr_slot + 4
+                base = memory.data_len(store)
+                if return_type == "Text":
+                    out_ptr_slot = base + len(scratch)
+                    scratch.extend(b"\0" * 8)
+                    out_len_slot = out_ptr_slot + 4
+                    args.extend([out_ptr_slot, out_len_slot])
+                elif return_type == "Bool":
+                    out_value_slot = base + len(scratch)
+                    scratch.extend(b"\0")
+                    args.append(out_value_slot)
+                else:
+                    out_value_slot = base + len(scratch)
+                    scratch.extend(b"\0" * 8)
+                    args.append(out_value_slot)
                 pages = (len(scratch) + 65535) // 65536
                 if pages:
                     memory.grow(store, pages)
                 memory.write(store, bytes(scratch), base)
-                status = exports["shera_concat"](
-                    store, base, len(left_bytes),
-                    base + len(left_bytes) + 1, len(right_bytes),
-                    out_ptr_slot, out_len_slot,
-                )
-                self.assertEqual(status, 0)
-                pointer = int.from_bytes(memory.read(store, out_ptr_slot, out_ptr_slot + 4), "little")
-                length = int.from_bytes(memory.read(store, out_len_slot, out_len_slot + 4), "little")
-                arena_base = int(exports["shera_text_arena_base"](store))
-                arena_capacity = int(exports["shera_text_arena_capacity"](store))
-                self.assertGreaterEqual(pointer, arena_base)
-                self.assertLessEqual(pointer + length + 1, arena_base + arena_capacity)
-                copied = bytes(memory.read(store, pointer, pointer + length))
-                return pointer, length, copied
+                status = int(exports[f"shera_{name}"](store, *args))
+                if status:
+                    return status
+                if return_type == "Text":
+                    pointer = int.from_bytes(memory.read(store, out_ptr_slot, out_ptr_slot + 4), "little")
+                    length = int.from_bytes(memory.read(store, out_len_slot, out_len_slot + 4), "little")
+                    arena_base = int(exports["shera_text_arena_base"](store))
+                    capacity = int(exports["shera_text_arena_capacity"](store))
+                    self.assertGreaterEqual(pointer, arena_base)
+                    self.assertLessEqual(pointer + length + 1, arena_base + capacity)
+                    copied = bytes(memory.read(store, pointer, pointer + length))
+                    return pointer, length, copied
+                if return_type == "Bool":
+                    return bool(memory.read(store, out_value_slot, out_value_slot + 1)[0])
+                return int.from_bytes(memory.read(store, out_value_slot, out_value_slot + 8), "little", signed=True)
 
-            first = invoke("old", "")
+            for left, right in fixtures:
+                program = stores["length"][2]
+                expected = len(left.encode("utf-8"))
+                self.assertEqual(Interpreter(program).call("length", [left]), expected)
+                self.assertEqual(invoke("length", [left], "Int64"), expected)
+
+                program = stores["equal"][2]
+                expected_equal = left == right
+                self.assertEqual(Interpreter(program).call("equal", [left, right]), expected_equal)
+                self.assertEqual(invoke("equal", [left, right], "Bool"), expected_equal)
+
+                program = stores["contains"][2]
+                expected_contains = right.encode("utf-8") in left.encode("utf-8")
+                self.assertEqual(Interpreter(program).call("contains", [left, right]), expected_contains)
+                self.assertEqual(invoke("contains", [left, right], "Bool"), expected_contains)
+
+                program = stores["concat"][2]
+                expected_concat = left + right
+                self.assertEqual(Interpreter(program).call("concat", [left, right]), expected_concat)
+                self.assertEqual(invoke("concat", [left, right], "Text")[2].decode("utf-8"), expected_concat)
+
+            first = invoke("concat", ["old", ""], "Text")
             host_copy = first[2]
-            second = invoke("replacement🙂", "漢字")
+            second = invoke("concat", ["replacement🙂", "漢字"], "Text")
             self.assertEqual(host_copy, b"old")
             self.assertEqual(second[2].decode("utf-8"), "replacement🙂漢字")
-            self.assertNotEqual(bytes(memory.read(store, first[0], first[0] + first[1])), host_copy)
+            memory = stores["concat"][1]["memory"]
+            self.assertNotEqual(bytes(memory.read(stores["concat"][0], first[0], first[0] + first[1])), host_copy)
 
     def test_native_invalid_utf8_and_arena_overflow_have_categories(self):
         one = '''realm e1c.invalid
