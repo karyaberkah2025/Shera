@@ -1177,9 +1177,10 @@ def cmd_build_native(args):
                     EXIT["type"],
                 )
 
+            text_abi = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
             range_report = None
             range_proof = None
-            if _native_contains_int(act):
+            if _native_contains_int(act) and not text_abi:
                 range_report, range_proof = verify_int_range(program, act, aggregate_hash, tier=3)
                 if range_report.verdict == "BREACH":
                     return reject("BREACH", act.name, range_report.explanation or "Int range BREACH", EXIT["breach"])
@@ -1192,7 +1193,6 @@ def cmd_build_native(args):
                 scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
                 if any(str(param.type) not in scalar_types for param in act.params) or str(act.return_type) not in scalar_types:
                     return reject("REJECTED", act.name, "--exe requires scalar argv parameters and a scalar return type", EXIT["type"])
-            text_abi = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
             elide_guards = (not exe_mode) and (not text_abi) and semantic.get("verdict") == "PROVEN" and semantic_proof is not None
             try:
                 c_source = lower_native_act(
@@ -1631,7 +1631,7 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
                 out_value = ctypes.c_bool()
                 argtypes.append(ctypes.POINTER(ctypes.c_bool))
                 converted.append(ctypes.byref(out_value))
-            elif return_type == "Int64":
+            elif return_type in ("Int", "Int64"):
                 out_value = ctypes.c_int64()
                 argtypes.append(ctypes.POINTER(ctypes.c_int64))
                 converted.append(ctypes.byref(out_value))

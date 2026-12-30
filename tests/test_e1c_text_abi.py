@@ -151,7 +151,7 @@ class TextLoweringParityTests(unittest.TestCase):
 act identity [t ~ Text] give Text
 { give t }''',
             "length": '''realm e1c.length
-act length [t ~ Text] give Int64
+act length [t ~ Text] give Int
 { give t.len }''',
             "equal": '''realm e1c.equal
 act equal [a ~ Text, b ~ Text] give Bool
@@ -373,9 +373,11 @@ act concat [a ~ Text, b ~ Text] give Text
             self.skipTest("installed Shera CLI and clang are required")
         source = '''realm e1c.authenticated_hosts
 act concat [a ~ Text, b ~ Text] give Text
-{ give a + b }'''
+{ give a + b }
+act length [t ~ Text] give Int
+{ give t.len }'''
         with tempfile.TemporaryDirectory(dir=Path.cwd() / "tests") as project_directory, tempfile.TemporaryDirectory() as key_directory:
-            source_path = Path(project_directory) / "concat.sx"
+            source_path = Path(project_directory) / "text_abi.sx"
             source_path.write_text(source, encoding="utf-8")
             key_root = Path(key_directory)
             private_key = Ed25519PrivateKey.generate()
@@ -407,10 +409,15 @@ act concat [a ~ Text, b ~ Text] give Text
                 manifest = __import__("json").loads(
                     (output / "manifest.json").read_text(encoding="utf-8")
                 )
-                self.assertTrue(manifest["acts"][0]["native_abi"]["text_abi"])
-                artifact = output / manifest["acts"][0]["binary"]
-                result = execute(artifact, ["café", "🙂"], public_path, act_name="concat")
-                self.assertEqual(result["result"], "café🙂")
+                for act_name, argv, expected in (
+                    ("concat", ["café", "🙂"], "café🙂"),
+                    ("length", ["é🙂"], 6),
+                ):
+                    entry = next(item for item in manifest["acts"] if item["act"] == act_name)
+                    self.assertTrue(entry["native_abi"]["text_abi"])
+                    artifact = output / entry["binary"]
+                    result = execute(artifact, argv, public_path, act_name=act_name)
+                    self.assertEqual(result["result"], expected)
 
     def test_native_invalid_utf8_and_arena_overflow_have_categories(self):
         one = '''realm e1c.invalid
