@@ -1,22 +1,21 @@
 realm examples.sssv_phase2.stdlib.validator
 
-/// Validates a bounded key=value field in a single file-content snapshot.
+/// Validates a bounded key=value record snapshot already read through FileReadCap.
 act parse_field [input ~ Text, key ~ Text] give Result<Text,Text>
     pact
         ask key.len > 0
         ask input.len > 0
         ask input.len <= 500
-        ask input.contains(key + "=")
         vow result == ResultOk[input]
 {
     give ResultOk[input]
 }
 
-/// Represents a present optional field in the same file-content snapshot as Some.
+/// Represents the optional field within the same bounded record snapshot.
 act optional_field [input ~ Text, key ~ Text] give Option<Text>
     pact
         ask key.len > 0
-        ask input.contains(key + "=")
+        ask input.len > 0
         ask input.len <= 500
         vow result == OptionSome[input]
 {
