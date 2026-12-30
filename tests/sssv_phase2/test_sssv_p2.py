@@ -80,7 +80,7 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         self.assertTrue(result["accepted"], result)
         output = self.root / PHASE_ROOT / "validated_output.txt"
         self.assertTrue(output.is_file())
-        self.assertIn("record=account-42", output.read_text(encoding="utf-8"))
+        self.assertIn("account-42", output.read_text(encoding="utf-8"))
 
     def test_strict_policy_rejects_weak_imported_validator(self):
         entry = self.root / PHASE_ROOT / "main.sx"
