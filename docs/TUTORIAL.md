@@ -293,3 +293,27 @@ For safety and controlled C interoperability, every Text byte sequence materiali
 Each loaded native library has an isolated 1 MiB thread-local arena for each calling thread; each WASM module instance has its own 1 MiB arena. The arena is reset at the start of the next act invocation on that same instance. Therefore, a returned Text is a borrowed view valid only until the next call on its owning instance. The host must copy the returned `len` bytes into host-owned memory before invoking that instance again. A host copy remains valid after later calls; the borrowed pointer does not. Calls on a different instance do not invalidate it.
 
 This is an FFI lifetime contract, not a general ownership or garbage-collection guarantee. Text nested in aggregates and unsupported ABI shapes remain outside E1-C. The implementation and exact acceptance status are tracked in `docs/E1C-TEXT-ABI.md` and `HONESTY.md`.
+
+
+## Building a Secure Validator
+
+The bounded SSSV example demonstrates how a Shera program can validate untrusted state before emitting an accepted copy. It intentionally uses a small UTF-8 key/value format, not JSON.
+
+The input fields are:
+
+- gold: a canonical signed decimal integer.
+- inventory: a comma-separated list of canonical signed decimal integers.
+- player_name: UTF-8 text.
+
+The Shera SaveState form and validate_state pact enforce non-negative gold, at most 32 inventory items, and a player name between 1 and 64 UTF-8 bytes. The parser itself is deliberately bounded to 4096 input bytes and 128 parsed inventory items.
+
+From the repository root, create the development trust artifact and ledger, then run the strict host bootstrap:
+
+    shera build --tier=2 --policy=development --policy-file=examples/sssv/sssv.policy
+    python -m examples.sssv.host examples/sssv/valid_save.txt
+
+A valid, build-pinned input produces PROVEN and is atomically copied to examples/sssv/validated_save.txt. The invalid fixture produces BREACH, writes invalid_save.txt.quarantined, and exits with code 4. UNKNOWN is quarantined and exits with code 5.
+
+The host bootstraps only FileReadCap and FileWriteCap. Shera main reads the input using std.io.read_text, calls the bounded parser and validator, and writes either validated output or quarantine evidence using std.io.write_text. The strict loader authenticates the Shera source set. Fixture data integrity is a separate SHA-256 check against values sealed in the authenticated state_schema.sx; the strict loader does not directly hash arbitrary data files.
+
+See docs/SSSV-THREAT-MODEL.md for the threat model, proof boundary, quarantine record fields, capability flow, and explicit limitations. This is a Phase 1 bounded prototype, not a general JSON parser or a production ingestion service.
