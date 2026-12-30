@@ -65,10 +65,9 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         evidence = ledger["module"]
         self.assertGreaterEqual(evidence["mutation"]["score"], 0.8)
 
-        self.assertEqual(
-            {item["verdict"] for item in evidence["obligations"]},
-            {"PROVEN"},
-        )
+        for obligation in evidence["obligations"]:
+            verdict = obligation["verdict"]
+            self.assertEqual(verdict, "PROVEN", obligation)
 
         # The production profile must also accept the strong imported module.
         status, stdout, stderr = self.build("strict")
