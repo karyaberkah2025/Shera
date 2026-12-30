@@ -125,6 +125,22 @@ def load_policy(path: str | Path) -> dict:
         raise TrustArtifactError("policy critical_realms must be an array of realm names")
     if "require_bring_mutation_gate" in policy and not isinstance(policy["require_bring_mutation_gate"], bool):
         raise TrustArtifactError("policy require_bring_mutation_gate must be boolean")
+    assumptions = policy.get("assume", [])
+    if not isinstance(assumptions, list):
+        raise TrustArtifactError("policy assume must be an array of explicit module/act assumptions")
+    seen_assumptions = set()
+    for item in assumptions:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("realm"), str) or not item["realm"]
+            or not isinstance(item.get("act"), str) or not item["act"]
+            or not isinstance(item.get("reason"), str) or not item["reason"].strip()
+        ):
+            raise TrustArtifactError("each policy assume entry requires non-empty realm, act, and reason")
+        key = (item["realm"], item["act"])
+        if key in seen_assumptions:
+            raise TrustArtifactError(f"duplicate policy assume entry for {key[0]}.{key[1]}")
+        seen_assumptions.add(key)
     for flag in ("reject_unknown", "reject_assumed_in_critical", "require_foreign_boundary_guards"):
         if not isinstance(policy.get(flag), bool):
             raise TrustArtifactError(f"policy {flag} must be boolean")
