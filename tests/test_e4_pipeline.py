@@ -49,6 +49,25 @@ class E4PipelineTests(unittest.TestCase):
         self.assertEqual(runtime.call("max_Text", ["A", "B"]), "B")
         self.assertEqual(runtime.call("max_Text", ["Z", "B"]), "Z")
 
+    def test_mutation_cli_receives_concrete_specializations(self):
+        from argparse import Namespace
+        from pathlib import Path
+        from unittest.mock import patch
+        from src.cli.main import cmd_mutate
+
+        seen = []
+        def fake_mutation(program, act, tier):
+            seen.append(act.name)
+            return {"act": act.name, "killed": 1, "survived_spec_gap": 0}
+
+        with patch("src.cli.main.load_project", return_value=[(Path("max.sx"), parse(SOURCE))]), \
+             patch("src.cli.main.mutation_report", side_effect=fake_mutation):
+            result = cmd_mutate(Namespace(file=None, policy_file="strict.policy", tier=2))
+
+        self.assertEqual(result, 0)
+        self.assertEqual(set(seen), {"max_Int", "max_Text"})
+
+
 
 if __name__ == "__main__":
     unittest.main()
