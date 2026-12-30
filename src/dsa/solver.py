@@ -182,6 +182,16 @@ class SMTEncoder:
                     "ResultOk":{"value":args[0]},
                     "ResultErr":{"error":args[1]},
                 }
+        for collection_name in ("Option","Result"):
+            instances=sorted(
+                item for item in self.shapes
+                if item.startswith(collection_name+"<")
+            )
+            if len(instances)>1:
+                raise UnsupportedFragment(
+                    f"verify each {collection_name} instantiation independently; "
+                    f"multiple instances in one act are ambiguous: {', '.join(instances)}"
+                )
         self.variant_owners={
             variant_name:shape_name
             for shape_name,variants in self.shapes.items()
