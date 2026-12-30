@@ -34,6 +34,14 @@ This is the current implementation boundary. Historical audit entries below rema
 
 The E1-A branch candidate changes Text runtime values to validated UTF-8, makes Text.len count UTF-8 bytes, and implements byte-wise equality, concatenation, and Text.contains using Shera bracket-call syntax. Its DSA candidate maps direct Text values to Z3 Seq(BitVec(8)); Text nested in forms/shapes or collections remains deferred to E4. Unsupported Text operations, regex, normalization, and indexing remain outside the candidate proof fragment. tests/test_e1a_text.py is wired as a dedicated CI acceptance step. **E1-A remains OPEN / acceptance pending** until the exact branch commit passes that Runner step and the full CI workflow; it is not yet CLOSED. Native/WASM Text ABI remains E1-C.
 
+### Runner #502 — RED, preserved (30 December 2026)
+
+- Exact tested commit: `64047b55192a85a5840d4e05c9d376f85f00b635`; [GitHub Actions run #502](https://github.com/karyaberkah2025/Shera/actions/runs/52704779959).
+- The first three acceptance steps (B3, B1, B1-G2) passed. The unified v0.1.1 acceptance pack ran 470 tests and failed 3 assertions; E1-A's dedicated CI step was skipped and therefore was **not executed**.
+- Failure 1: an assistant-authored change rewrote the existing PROVEN explanation and broke the closed-shape test's established diagnostic contract.
+- Failures 2–3: the DSA semantics identity was intentionally bumped for proof-cache invalidation, but the F3-A1 test fixture still passed a hard-coded previous identity. This caused the native-lowering checks to reject the proof as stale before their intended obligation-identity/lowering-semantics assertions.
+- Correction: restore the backward-compatible PROVEN explanation and make the native test fixture consume the imported current `DSA_SEMANTICS` constant. The RED run remains historical evidence; it is not erased or counted as a pass.
+
 ## B1 capability checker and runtime filesystem capability — CLOSED
 
 B1 is CLOSED against owner acceptance criteria and same-commit Runner evidence.

@@ -28,3 +28,7 @@ This is the package/compiler implementation version. The canonical language cont
 - Adopted the dependency-ordered E1–E6 roadmap and trust-as-resource identity in `docs/BLUEPRINT.md`.
 - Recorded Trust Continuum attestations, stale-evidence/cache invalidation rules, Trust Constraint Graph semantics, explicit capability-boundary constraints, and E1-A byte-wise UTF-8 Text/DSA acceptance contract.
 - This is a strategic contract only; no roadmap feature is claimed implemented by this documentation change. The canonical language specification remains v0.1.2.
+
+## E1-A validation history
+
+- Runner #502 (commit `64047b55192a85a5840d4e05c9d376f85f00b635`) is preserved as RED: 470 tests in the unified v0.1.1 pack, 3 failures. The dedicated E1-A step was skipped. The failures were traced to the assistant changing an established PROVEN diagnostic and leaving an F3-A1 fixture on the prior DSA semantics identity; see HONESTY.md for the exact failure record. No E1-A pass is claimed from this run.

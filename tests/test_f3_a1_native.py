@@ -11,7 +11,7 @@ from unittest.mock import patch
 from src.ast.nodes import ActDecl, Expr, Param, Program, Stmt, TypeRef
 from src.interp.interpreter import Interpreter
 from src.dsa.range_proof import verify_int_range
-from src.dsa.solver import DSA_SEMANTICS
+from src.dsa.solver import DSA_SEMANTICS as CURRENT_DSA_SEMANTICS
 from src.lower.lower import (
     LOWERING_SEMANTICS,
     NativeLoweringError,
@@ -22,7 +22,7 @@ from src.lower.lower import (
 
 class F3A1NativeLoweringTests(unittest.TestCase):
     SOURCE_HASH = "test-source-sha256"
-    DSA_SEMANTICS = "f2-list-option-result-map-1"
+    DSA_SEMANTICS = CURRENT_DSA_SEMANTICS
 
     def test_a1_p1_int8_straight_line_lowers_to_native_c(self):
         act = ActDecl(

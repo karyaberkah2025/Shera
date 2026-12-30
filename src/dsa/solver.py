@@ -1667,7 +1667,8 @@ class SMTEncoder:
         return decorate_loop_report(VerificationReport(
             "PROVEN",self.act.name,realm,tier,
             explanation=(
-                f"semua vow terbukti pada {len(paths)} jalur eksekusi"
+                f"semua vow terbukti pada {len(paths)} jalur match "
+                "dengan case-split per varian"
             ),
             essence=essence,solver=self.backend.version().decode()
         ))
