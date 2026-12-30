@@ -152,16 +152,46 @@ class SMTEncoder:
             }
             for shape in (shapes or [])
         }
-        # Built-in generic wrappers are lowered to the same closed tagged-value
-        # representation as user shapes for this deliberately bounded proof set.
-        self.shapes.setdefault("Option<Int>",{
-            "OptionNone":{},
-            "OptionSome":{"value":"Int"},
-        })
-        self.shapes.setdefault("Result<Int,Int>",{
-            "ResultOk":{"value":"Int"},
-            "ResultErr":{"error":"Int"},
-        })
+        # Instantiate built-in collections independently for the concrete
+        # primitive types present in this act. Each verification therefore gets
+        # a closed tagged layout for its own Option<T> / Result<T,E> instance.
+        primitive_types={"Int","Text","Bool"}
+        collection_types=set()
+        for parameter in self.act.params:
+            collection_types.add(str(parameter.type))
+        collection_types.add(str(self.act.return_type))
+        for collection_type in sorted(collection_types):
+            parsed=re.fullmatch(r"(Option|Result)<(.+)>",collection_type)
+            if not parsed:
+                continue
+            name,body=parsed.groups()
+            args=[]; depth=0; start=0
+            for index,char in enumerate(body):
+                if char=="<": depth+=1
+                elif char==">": depth-=1
+                elif char=="," and depth==0:
+                    args.append(body[start:index].strip()); start=index+1
+            args.append(body[start:].strip())
+            if name=="Option" and len(args)==1 and args[0] in primitive_types:
+                self.shapes[collection_type]={
+                    "OptionNone":{},
+                    "OptionSome":{"value":args[0]},
+                }
+            elif name=="Result" and len(args)==2 and all(item in primitive_types for item in args):
+                self.shapes[collection_type]={
+                    "ResultOk":{"value":args[0]},
+                    "ResultErr":{"error":args[1]},
+                }
+        for collection_name in ("Option","Result"):
+            instances=sorted(
+                item for item in self.shapes
+                if item.startswith(collection_name+"<")
+            )
+            if len(instances)>1:
+                raise UnsupportedFragment(
+                    f"verify each {collection_name} instantiation independently; "
+                    f"multiple instances in one act are ambiguous: {', '.join(instances)}"
+                )
         self.variant_owners={
             variant_name:shape_name
             for shape_name,variants in self.shapes.items()
@@ -173,7 +203,11 @@ class SMTEncoder:
         }
         for parameter in self.act.params:
             parameter_type=str(parameter.type)
-            if parameter_type!="Text" and self._contains_text_field(parameter_type):
+            builtin_collection=(
+                parameter_type in self.shapes
+                and (parameter_type.startswith("Option<") or parameter_type.startswith("Result<"))
+            )
+            if parameter_type!="Text" and self._contains_text_field(parameter_type) and not builtin_collection:
                 raise UnsupportedFragment(
                     "Text nested in aggregate parameters is deferred to E4"
                 )
@@ -291,7 +325,9 @@ class SMTEncoder:
             if target.kind=="member" and target.value=="contains" and len(e.children)==2:
                 return "Bool"
             if target.kind=="ident" and target.value=="map" and len(e.children)==3:
-                return "Option<Int>"
+                option_type=self.expr_type(e.children[1],env,fallback)
+                if option_type.startswith("Option<"):
+                    return option_type
             if target.kind=="ident" and target.value in self.variant_owners:
                 return self.variant_owners[target.value]
             if target.kind=="ident" and target.value=="unwrap_or" and len(e.children)==3:
@@ -414,24 +450,33 @@ class SMTEncoder:
             return []
         return [(prefix,self.sorts[prefix],self.widths[prefix])]
     @staticmethod
-    def _is_total_int_callback(callback):
+    def _is_total_primitive_callback(callback):
         if (
             callback.foreign or callback.asks or callback.vows or callback.touch
             or callback.proof_bounds or callback.budget_bounds
             or len(callback.params)!=1
-            or str(callback.params[0].type)!="Int"
-            or str(callback.return_type)!="Int"
+            or str(callback.params[0].type) not in ("Int","Text","Bool")
+            or str(callback.return_type)!=str(callback.params[0].type)
             or len(callback.body)!=1
             or callback.body[0].kind!="give"
         ):
             return False
         parameter=callback.params[0].name
+        typ=str(callback.params[0].type)
         def total(expr):
-            if expr.kind=="number": return True
             if expr.kind=="ident": return expr.value==parameter
-            if expr.kind=="unary": return expr.value=="-" and total(expr.children[0])
-            if expr.kind=="binary":
-                return expr.value in ("+","-","*") and all(total(child) for child in expr.children)
+            if typ=="Int":
+                if expr.kind=="number": return True
+                if expr.kind=="unary": return expr.value=="-" and total(expr.children[0])
+                if expr.kind=="binary":
+                    return expr.value in ("+","-","*") and all(total(child) for child in expr.children)
+            elif typ=="Text":
+                if expr.kind=="text": return True
+                if expr.kind=="binary" and expr.value=="+": return all(total(child) for child in expr.children)
+            elif typ=="Bool":
+                if expr.kind=="bool": return True
+                if expr.kind=="unary": return expr.value=="!" and total(expr.children[0])
+                if expr.kind=="binary" and expr.value in ("&&","||"): return all(total(child) for child in expr.children)
             return False
         return total(callback.body[0].expr)
 
@@ -469,6 +514,43 @@ class SMTEncoder:
             variant_equal=self.args(self.backend.mk_and,field_terms) if field_terms else self.backend.mk_true(self.ctx)
             terms.append(self.backend.mk_ite(self.ctx,active,variant_equal,self.backend.mk_true(self.ctx)))
         return self.args(self.backend.mk_and,terms)
+
+    def _tagged_value_ite(self, condition, left, right, path="value"):
+        if not (
+            isinstance(left,dict) and isinstance(right,dict)
+            and left.get("__shape__") == right.get("__shape__")
+        ):
+            raise UnsupportedFragment(f"tagged flow branch shape mismatch at {path}")
+        shape_name=left["__shape__"]
+        variants=self.shapes.get(shape_name)
+        if variants is None:
+            raise UnsupportedFragment(f"unknown tagged flow shape {shape_name}")
+        payloads={}
+        for variant_name,fields in variants.items():
+            left_fields=left["__payloads__"].get(variant_name,{})
+            right_fields=right["__payloads__"].get(variant_name,{})
+            payloads[variant_name]={}
+            for field_name in fields:
+                a=left_fields.get(field_name)
+                b=right_fields.get(field_name)
+                if a is None:
+                    value=b
+                elif b is None:
+                    value=a
+                elif isinstance(a,dict) or isinstance(b,dict):
+                    value=self._tagged_value_ite(
+                        condition,a,b,f"{path}.{variant_name}.{field_name}"
+                    )
+                else:
+                    value=self.backend.mk_ite(self.ctx,condition,a,b)
+                payloads[variant_name][field_name]=value
+        return {
+            "__shape__":shape_name,
+            "__tag__":self.backend.mk_ite(
+                self.ctx,condition,left["__tag__"],right["__tag__"]
+            ),
+            "__payloads__":payloads,
+        }
 
     def translate(self,e,env,t_hint="Int",symbolic_env=None,old_env=None):
         """Translate an expression using the symbolic state at its program point.
@@ -564,33 +646,35 @@ class SMTEncoder:
                 return b.mk_seq_contains(c,haystack,needle)
             if target.kind=="ident" and target.value=="map":
                 if len(e.children)!=3:
-                    raise UnsupportedFragment("map expects an Option<Int> and a named total Int -> Int act")
+                    raise UnsupportedFragment("map expects Option<T> and a named total primitive callback")
                 option_type=self.expr_type(e.children[1],env,"Int")
-                if option_type!="Option<Int>":
-                    raise UnsupportedFragment(f"DSA map supports Option<Int>, got {option_type}")
+                parsed=re.fullmatch(r"Option<([^<>]+)>",option_type)
+                if parsed is None or parsed.group(1) not in ("Int","Text","Bool") or option_type not in self.shapes:
+                    raise UnsupportedFragment(f"DSA map supports primitive Option<T> instances, got {option_type}")
+                item_type=parsed.group(1)
                 callback_expr=e.children[2]
                 if callback_expr.kind!="ident" or callback_expr.value not in self.acts:
                     raise UnsupportedFragment("DSA map callback must be a named act")
                 callback=self.acts[callback_expr.value]
-                if not self._is_total_int_callback(callback):
-                    raise UnsupportedFragment("DSA map callback is outside the total Int -> Int whitelist")
+                if not self._is_total_primitive_callback(callback) or str(callback.params[0].type)!=item_type:
+                    raise UnsupportedFragment(f"DSA map callback must be a total pure {item_type} -> {item_type} act")
                 option=self.translate(e.children[1],env,option_type,symbolic_env,old_env)
                 parameter=callback.params[0].name
                 payload=option["__payloads__"]["OptionSome"]["value"]
                 if payload is None:
-                    # OptionNone has no Some payload; the inactive Some field is
-                    # unobservable because the output preserves the None tag.
-                    mapped=self.num(0,"Int")
+                    mapped=self.num(0,"Int") if item_type=="Int" else (
+                        self.text_literal("") if item_type=="Text" else self.backend.mk_false(self.ctx)
+                    )
                 else:
                     mapped=self.translate(
                         callback.body[0].expr,
-                        {parameter:"Int"},
-                        "Int",
+                        {parameter:item_type},
+                        item_type,
                         {parameter:payload},
                         {parameter:payload},
                     )
                 return {
-                    "__shape__":"Option<Int>",
+                    "__shape__":option_type,
                     "__tag__":option["__tag__"],
                     "__payloads__":{
                         "OptionNone":{},
@@ -601,18 +685,16 @@ class SMTEncoder:
                 if len(e.children)!=3:
                     raise UnsupportedFragment("unwrap_or expects an Option and a default value")
                 option_type=self.expr_type(e.children[1],env,"Int")
-                if option_type!="Option<Int>":
-                    raise UnsupportedFragment(f"DSA unwrap_or supports Option<Int>, got {option_type}")
-                option=self.translate(
-                    e.children[1],env,option_type,symbolic_env,old_env
-                )
-                default_type=self.expr_type(e.children[2],env,"Int")
-                if default_type!="Int":
-                    raise UnsupportedFragment("DSA unwrap_or default must be Int")
-                default=self.translate(
-                    e.children[2],env,"Int",symbolic_env,old_env
-                )
-                some_index=self.variant_indices["Option<Int>"]["OptionSome"]
+                parsed=re.fullmatch(r"Option<([^<>]+)>",option_type)
+                if parsed is None or parsed.group(1) not in ("Int","Text","Bool") or option_type not in self.shapes:
+                    raise UnsupportedFragment(f"DSA unwrap_or supports primitive Option<T> instances, got {option_type}")
+                item_type=parsed.group(1)
+                option=self.translate(e.children[1],env,option_type,symbolic_env,old_env)
+                default_type=self.expr_type(e.children[2],env,item_type)
+                if default_type!=item_type:
+                    raise UnsupportedFragment(f"unwrap_or default must have type {item_type}, got {default_type}")
+                default=self.translate(e.children[2],env,item_type,symbolic_env,old_env)
+                some_index=self.variant_indices[option_type]["OptionSome"]
                 some_tag=self.num(some_index,"Int")
                 condition=self.backend.mk_eq(self.ctx,option["__tag__"],some_tag)
                 payload=option["__payloads__"]["OptionSome"]["value"]
@@ -647,6 +729,8 @@ class SMTEncoder:
             cond=self.translate(e.children[0],env,"Bool",symbolic_env,old_env)
             a=self.translate(e.children[1],env,t_hint,symbolic_env,old_env)
             d=self.translate(e.children[2],env,t_hint,symbolic_env,old_env)
+            if isinstance(a,dict) or isinstance(d,dict):
+                return self._tagged_value_ite(cond,a,d)
             return b.mk_ite(c,cond,a,d)
         if k=="binary":
             op=e.value; lhs,rhs=e.children
@@ -838,22 +922,37 @@ class SMTEncoder:
     def _execute_linear_stmt(self,stmt,state,division_sites,inside_arm=False,index_sites=None):
         types=state["types"]; terms=state["terms"]
         old=state["old"]
-        def collect(expr):
-            for node in self._walk_expr(expr):
-                if node.kind=="binary" and node.value in ("/","%"):
-                    division_sites.append((
-                        node.children[1],dict(types),dict(terms),
-                        list(state["branch_constraints"]),state["case"]
+        def collect(expr, branch_constraints=None):
+            constraints=list(
+                state["branch_constraints"] if branch_constraints is None else branch_constraints
+            )
+            if expr.kind=="ite":
+                condition=self.translate(
+                    expr.children[0],types,"Bool",terms,old
+                )
+                collect(expr.children[0],constraints)
+                collect(expr.children[1],constraints+[condition])
+                collect(
+                    expr.children[2],
+                    constraints+[self.backend.mk_not(self.ctx,condition)],
+                )
+                return
+            if expr.kind=="binary" and expr.value in ("/","%"):
+                division_sites.append((
+                    expr.children[1],dict(types),dict(terms),
+                    constraints,state["case"]
+                ))
+            if expr.kind=="call" and len(expr.children)==2:
+                target_type=self.expr_type(expr.children[0],types,"Int")
+                if target_type.startswith("List<"):
+                    if index_sites is None:
+                        raise UnsupportedFragment("list indexing inside this control-flow fragment is not yet supported")
+                    index_sites.append((
+                        expr.children[0],expr.children[1],dict(types),dict(terms),
+                        constraints,state["case"]
                     ))
-                if node.kind=="call" and len(node.children)==2:
-                    target_type=self.expr_type(node.children[0],types,"Int")
-                    if target_type.startswith("List<"):
-                        if index_sites is None:
-                            raise UnsupportedFragment("list indexing inside this control-flow fragment is not yet supported")
-                        index_sites.append((
-                            node.children[0],node.children[1],dict(types),dict(terms),
-                            list(state["branch_constraints"]),state["case"]
-                        ))
+            for child in expr.children:
+                collect(child,constraints)
         if stmt.kind=="hold":
             if stmt.name in terms:
                 raise UnsupportedFragment(f"duplicate symbolic binding {stmt.name}")
@@ -1432,19 +1531,35 @@ class SMTEncoder:
             final_types["result"]=str(self.act.return_type)
             final_terms=dict(state["terms"])
             final_terms["result"]=result
-            for vow in self.act.vows:
-                for node in self._walk_expr(vow):
-                    if node.kind=="binary" and node.value in ("/","%"):
-                        division_sites.append((
-                            node.children[1],dict(final_types),dict(final_terms),
-                            list(state["branch_constraints"]),state["case"]
+            def collect_vow_sites(expr, branch_constraints):
+                constraints=list(branch_constraints)
+                if expr.kind=="ite":
+                    condition=self.translate(
+                        expr.children[0],final_types,"Bool",final_terms,state["old"]
+                    )
+                    collect_vow_sites(expr.children[0],constraints)
+                    collect_vow_sites(expr.children[1],constraints+[condition])
+                    collect_vow_sites(
+                        expr.children[2],
+                        constraints+[self.backend.mk_not(self.ctx,condition)],
+                    )
+                    return
+                if expr.kind=="binary" and expr.value in ("/","%"):
+                    division_sites.append((
+                        expr.children[1],dict(final_types),dict(final_terms),
+                        constraints,state["case"]
+                    ))
+                if expr.kind=="call" and len(expr.children)==2:
+                    if self.expr_type(expr.children[0],final_types,"Int").startswith("List<"):
+                        index_sites.append((
+                            expr.children[0],expr.children[1],dict(final_types),
+                            dict(final_terms),constraints,state["case"]
                         ))
-                    if node.kind=="call" and len(node.children)==2:
-                        if self.expr_type(node.children[0],final_types,"Int").startswith("List<"):
-                            index_sites.append((
-                                node.children[0],node.children[1],dict(final_types),
-                                dict(final_terms),list(state["branch_constraints"]),state["case"]
-                            ))
+                for child in expr.children:
+                    collect_vow_sites(child,constraints)
+
+            for vow in self.act.vows:
+                collect_vow_sites(vow,state["branch_constraints"])
 
         # Safety checks use asks that do not themselves contain division,
         # plus the match-path assumptions for the operation being checked.

@@ -1,0 +1,6 @@
+realm examples.trust_budget.app_safe
+bring examples.trust_budget.safe_mod.{safe_increment}
+
+act run_safe [x ~ Int] give Int {
+    give safe_increment[x]
+}

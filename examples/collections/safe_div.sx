@@ -1,0 +1,8 @@
+realm examples.collections.safe_div
+
+act safe_div [a ~ Int, b ~ Int] give Result<Int,Text>
+    pact
+        vow result == flow b != 0 then ResultOk[a / b] else ResultErr["division by zero"]
+{
+    give flow b != 0 then ResultOk[a / b] else ResultErr["division by zero"]
+}

@@ -136,13 +136,16 @@ act list_text [items ~ List<Text>] give Bool
                 report = reports[name]
                 self.assertEqual(report.verdict, "UNKNOWN", report.explanation)
                 self.assertNotIn("act has no vow", report.explanation or "")
-                self.assertTrue(
-                    any(
-                        marker in (report.explanation or "").lower()
-                        for marker in ("unsupported", "outside", "closed shape")
-                    ),
-                    report.explanation,
-                )
+                if name == "list_text":
+                    self.assertTrue(
+                        any(
+                            marker in (report.explanation or "").lower()
+                            for marker in ("unsupported", "outside", "closed shape")
+                        ),
+                        report.explanation,
+                    )
+                else:
+                    self.assertIn("jalur", (report.explanation or "").lower())
                 print({
                     "f2d_fixture": name,
                     "dsa": report.verdict,
