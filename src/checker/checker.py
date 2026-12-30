@@ -769,11 +769,27 @@ class Checker:
             if c and c!="Bool": self.error("flow condition must be Bool")
             if a and b and not (compatible(a,b) or compatible(b,a)):
                 self.error(f"flow branches differ: {a} and {b}")
-            # Generic sum constructors infer the inactive payload as Unknown;
-            # merge compatible branches by preferring the more concrete type.
-            if a and b and compatible(a,b): return b
-            if a and b and compatible(b,a): return a
-            return a or b
+            # Generic sum constructors infer the inactive payload as Unknown.
+            # Merge compatible branch payloads so ResultOk[T] and ResultErr[E]
+            # retain both concrete type arguments in Result[T,E].
+            def merge(left, right):
+                if left == right: return left
+                if left == "Unknown": return right
+                if right == "Unknown": return left
+                left_generic=split_generic_type(left or "")
+                right_generic=split_generic_type(right or "")
+                if (
+                    left_generic is not None and right_generic is not None
+                    and left_generic[0] == right_generic[0]
+                    and len(left_generic[1]) == len(right_generic[1])
+                ):
+                    args=[
+                        merge(x,y)
+                        for x,y in zip(left_generic[1],right_generic[1])
+                    ]
+                    return left_generic[0] + "<" + ",".join(args) + ">"
+                return left
+            return merge(a,b) if a and b else (a or b)
         if k=="list":
             ts=[self.infer(x,env,allow_result,allow_old) for x in e.children]; t=next((x for x in ts if x),"Unknown")
             if any(x and x!=t for x in ts): self.error("list elements must have one type")
