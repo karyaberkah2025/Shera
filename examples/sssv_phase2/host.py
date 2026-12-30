@@ -16,12 +16,12 @@ from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker
 
 _MAX_INPUT_BYTES = 500
 _MAX_FIELDS = 5
-_MISSING_FIELD = "__SHERA_MISSING_RECORD__"
+_RESERVED_FIELD_VALUE = "__SHERA_MISSING_RECORD__"
 _KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\Z")
 
 
 class SSSVPhase2Host:
-    """Minimal host bootstrap; all file I/O remains behind minted capabilities."""
+    """Host bootstrap; filesystem authority stays in minted capabilities."""
 
     def __init__(self, project_root: str | Path):
         self.root = Path(project_root).resolve(strict=True)
@@ -30,6 +30,7 @@ class SSSVPhase2Host:
 
     @staticmethod
     def validate_record(raw: str) -> dict[str, str]:
+        """Enforce the input envelope before the Text snapshot reaches Shera."""
         if not isinstance(raw, str):
             raise ValueError("input record must be UTF-8 Text")
         if len(raw.encode("utf-8")) > _MAX_INPUT_BYTES:
@@ -45,7 +46,7 @@ class SSSVPhase2Host:
                 raise ValueError("input record contains an invalid field key")
             if key in fields:
                 raise ValueError("input record contains a duplicate field")
-            if value == _MISSING_FIELD:
+            if value == _RESERVED_FIELD_VALUE:
                 raise ValueError("input record contains a reserved field value")
             fields[key] = value
             if len(fields) > _MAX_FIELDS:
@@ -87,8 +88,8 @@ class SSSVPhase2Host:
 
         def read_text(values, _vm):
             raw = read_broker.read_text(values[0], values[1])
-            fields = self.validate_record(raw)
-            return raw if fields.get("record") else _MISSING_FIELD
+            self.validate_record(raw)
+            return raw
 
         def write_text(values, _vm):
             return write_broker.write_text(values[0], values[1], values[2])

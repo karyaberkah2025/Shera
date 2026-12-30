@@ -70,7 +70,6 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
             verdict = obligation["verdict"]
             self.assertEqual(verdict, "PROVEN", obligation)
 
-        # The production profile must also accept the strong imported module.
         status, stdout, stderr = self.build("strict")
         self.assertEqual(status, 0, stderr + stdout)
 
@@ -85,7 +84,6 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         self.assertIn("account-42", output_text)
         self.assertIn("verified-by-validator", output_text)
 
-        # Missing required field must take Shera's ResultErr branch and quarantine.
         input_file = self.root / f"{PHASE_ROOT}/input.txt"
         input_file.write_text("note=optional-only\\n", encoding="utf-8")
         rejected = SSSVPhase2Host(self.root).run(

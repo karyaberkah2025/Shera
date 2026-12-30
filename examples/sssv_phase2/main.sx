@@ -6,12 +6,12 @@ act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] g
     touch [IO]
 {
     hold file_content = read_text[read_cap, input_path]
-    hold parsed = flow file_content == "__SHERA_MISSING_RECORD__" then ResultErr["missing field"] else parse_field[file_content, "record"]
-    flow parsed
+    hold record_data = parse_field[file_content, "record"]
+    hold note_data = optional_field[file_content, "note"]
+    flow record_data
         | ResultOk[value] -> {
             hold size_witness = field_size[value.len]
-            hold optional = optional_field[file_content, "note"]
-            flow optional
+            flow note_data
                 | OptionSome[note] -> {
                     write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value]
                 }

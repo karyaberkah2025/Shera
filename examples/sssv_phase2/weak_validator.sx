@@ -1,15 +1,15 @@
 realm examples.sssv_phase2.weak_validator
 
-/// Deliberately weak: accepts the extracted value without the required presence precondition.
-act parse_field [key ~ Text, input ~ Text] give Result<Text,Text>
+/// Deliberately weak: accepts every input without checking field presence.
+act parse_field [input ~ Text, key ~ Text] give Result<Text,Text>
     pact
         vow result == ResultOk[input]
 {
     give ResultOk[input]
 }
 
-/// Deliberately weak: always returns Some, including for the missing-field sentinel.
-act optional_field [key ~ Text, input ~ Text] give Option<Text>
+/// Deliberately weak: always returns Some, including when the field is absent.
+act optional_field [input ~ Text, key ~ Text] give Option<Text>
     pact
         vow result == OptionSome[input]
 {
