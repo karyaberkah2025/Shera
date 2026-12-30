@@ -1,0 +1,21 @@
+realm examples.sssv_phase2.stdlib.validator
+
+/// Validates that a bounded key=value field is present in the input record.
+act parse_field [key ~ Text, input ~ Text] give Result<Text,Text>
+    pact
+        ask key.len > 0
+        ask input.len <= 500
+        vow result == flow input.contains[key + "="] then ResultOk[input] else ResultErr["missing field"]
+{
+    give flow input.contains[key + "="] then ResultOk[input] else ResultErr["missing field"]
+}
+
+/// Returns the optional field as Some when present, or None when absent.
+act optional_field [key ~ Text, input ~ Text] give Option<Text>
+    pact
+        ask key.len > 0
+        ask input.len <= 500
+        vow result == flow input.contains[key + "="] then OptionSome[input] else OptionNone
+{
+    give flow input.contains[key + "="] then OptionSome[input] else OptionNone
+}
