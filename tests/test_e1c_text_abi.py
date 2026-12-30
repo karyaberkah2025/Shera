@@ -338,6 +338,57 @@ act concat [a ~ Text, b ~ Text] give Text
             # The WASM arena has the same 1 MiB budget and status category.
             self.assertEqual(invoke("concat", ["a" * 600000, "b" * 600000], "Text"), 1)
 
+    def test_authenticated_native_and_wasm_hosts_copy_text_results(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from src.cli.main import _execute_native_fd
+        from src.runtime.wasm_host import execute_authenticated_wasm_fd
+
+        shera = shutil.which("shera")
+        clang = shutil.which("clang-18") or shutil.which("clang")
+        if not shera or not clang:
+            self.skipTest("installed Shera CLI and clang are required")
+        source = '''realm e1c.authenticated_hosts
+act concat [a ~ Text, b ~ Text] give Text
+{ give a + b }'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "concat.sx"
+            source_path.write_text(source, encoding="utf-8")
+            private_key = Ed25519PrivateKey.generate()
+            private_path = root / "signing.pem"
+            public_path = root / "trust.pem"
+            private_path.write_bytes(private_key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            ))
+            public_path.write_bytes(private_key.public_key().public_bytes(
+                serialization.Encoding.PEM,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            ))
+
+            for target, compiler, execute in (
+                ("native", self.cc, _execute_native_fd),
+                ("wasm32", clang, execute_authenticated_wasm_fd),
+            ):
+                output = root / f"build-{target}"
+                built = subprocess.run(
+                    [shera, "build-native", str(source_path),
+                     "--target", target, "--cc", compiler,
+                     "--policy=development", "--signing-key", str(private_path),
+                     "--output", str(output)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(built.returncode, 0, built.stderr)
+                manifest = __import__("json").loads(
+                    (output / "manifest.json").read_text(encoding="utf-8")
+                )
+                self.assertTrue(manifest["acts"][0]["native_abi"]["text_abi"])
+                artifact = output / manifest["acts"][0]["binary"]
+                result = execute(artifact, ["café", "🙂"], public_path, act_name="concat")
+                self.assertEqual(result["result"], "café🙂")
+
     def test_native_invalid_utf8_and_arena_overflow_have_categories(self):
         one = '''realm e1c.invalid
 act identity [a ~ Text] give Text
