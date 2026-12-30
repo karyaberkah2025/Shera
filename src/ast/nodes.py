@@ -43,6 +43,11 @@ class Stmt:
     line: int = 0
 
 @dataclass
+class GenericParam:
+    name: str
+    trait: str
+
+@dataclass
 class ActDecl:
     name: str
     params: list[Param]
@@ -55,6 +60,7 @@ class ActDecl:
     foreign: str | None = None
     body: list[Stmt] = field(default_factory=list)
     line: int = 0
+    generic_params: list[GenericParam] = field(default_factory=list)
 
 @dataclass
 class BondDecl:

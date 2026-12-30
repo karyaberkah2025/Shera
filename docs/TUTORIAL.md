@@ -317,3 +317,18 @@ A valid, build-pinned input produces PROVEN and is atomically copied to examples
 The host bootstraps only FileReadCap and FileWriteCap. Shera main reads the input using std.io.read_text, calls the bounded parser and validator, and writes either validated output or quarantine evidence using std.io.write_text. The strict loader authenticates the Shera source set. Fixture data integrity is a separate SHA-256 check against values sealed in the authenticated state_schema.sx; the strict loader does not directly hash arbitrary data files.
 
 See docs/SSSV-THREAT-MODEL.md for the threat model, proof boundary, quarantine record fields, capability flow, and explicit limitations. This is a Phase 1 bounded prototype, not a general JSON parser or a production ingestion service.
+
+
+## Safe Generics (E4 — implementation in progress)
+
+Shera's E4 design uses bounded monomorphization with proof-carrying traits, not runtime type erasure or dynamic dispatch. The intended declaration form is:
+
+```shera
+act same[T ~ Eq] [left ~ T, right ~ T] give Bool {
+    give left == right
+}
+```
+
+The initial trait set is deliberately limited to `Eq` (`==`, `!=`) and `Ord` (`<`, `>`, `<=`, `>=`). The intended concrete argument set is `Int`, `Bool`, and `Text`, with no more than eight concrete instantiations per generic act. Custom forms and nested generic types are excluded.
+
+**Important:** this syntax is an implementation-in-progress feature, not a production-supported generic-call or backend capability yet. Do not rely on generic instantiation, C/WASM monomorphization, or per-specialization DSA until the E4 acceptance gate in [docs/E4-BOUNDED-GENERICS.md](E4-BOUNDED-GENERICS.md) is GREEN on one exact Runner commit.

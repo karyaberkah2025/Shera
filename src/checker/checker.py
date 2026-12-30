@@ -65,6 +65,8 @@ class Checker:
             self.error("E-CAP-001: policy capabilities must be an object")
             self.capabilities={}
         self.capability_bonds=set(self.capabilities)
+        self.generic_traits={}
+        self.generic_type_names=set()
     def error(self,msg): self.errors.append(msg)
     def _variants_for_type(self,type_name):
         variants=builtin_variants(type_name)
@@ -215,6 +217,9 @@ class Checker:
                 )
             for index,arg in enumerate(type_ref.args,1):
                 self._validate_type(arg,f"{context} argument {index}")
+        elif type_ref.name in getattr(self,"generic_type_names",set()):
+            if type_ref.args:
+                self.error(f"{context}: generic type variable {type_ref.name} does not take type arguments")
         elif type_ref.name in self.forms or type_ref.name in self.bonds or type_ref.name in self.shapes:
             if type_ref.args:
                 self.error(f"{context}: user-defined type {type_ref.name} is not generic")
@@ -272,6 +277,13 @@ class Checker:
 
     def check_act(self,a):
         env={}
+        self.generic_traits={item.name:item.trait for item in getattr(a,"generic_params",[])}
+        self.generic_type_names=set(self.generic_traits)
+        for item in getattr(a,"generic_params",[]):
+            if item.trait not in ("Eq","Ord"):
+                self.error(f"{a.name}: unsupported trait {item.trait}; only Eq and Ord are supported")
+        if len(self.generic_type_names) != len(getattr(a,"generic_params",[])):
+            self.error(f"{a.name}: duplicate generic type parameter")
         self._validate_type(a.return_type,f"{a.name} return")
         parameter_names=set()
         if self._type_carries_bond(a.return_type) and str(a.return_type) not in self.bonds:
@@ -722,6 +734,17 @@ class Checker:
                 if a and a!="Bool" or b and b!="Bool": self.error(f"{op} requires Bool operands")
                 return "Bool"
             if op in ("==","!=","<","<=",">",">="):
+                generic_name = a if a in self.generic_traits else (b if b in self.generic_traits else None)
+                if generic_name is not None:
+                    required = "Eq" if op in ("==","!=") else "Ord"
+                    declared = self.generic_traits[generic_name]
+                    if declared != "Ord" and required == "Ord":
+                        self.error(f"generic type {generic_name} requires trait Ord for operator {op}")
+                    elif declared not in ("Eq","Ord"):
+                        self.error(f"generic type {generic_name} does not provide trait {required}")
+                    if a != b:
+                        self.error(f"comparison type mismatch: {a} and {b}")
+                    return "Bool"
                 if a=="Text" and b=="Text":
                     if op not in ("==","!="):
                         self.error("Text supports byte-wise equality only; ordering is outside the v0.3 Text fragment")
