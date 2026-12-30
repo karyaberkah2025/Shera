@@ -47,6 +47,12 @@ class Lexer:
             if c in " \t\r": self._advance(); continue
             if c == "\n":
                 ln, cl = self.line, self.col; self._advance(); self._emit("NEWLINE", "\n", ln, cl); continue
+            if c == "/" and self._peek(1) == "/" and self._peek(2) == "/":
+                while self.i < len(self.source) and self._peek() != "\\n": self._advance()
+                continue
+            if c == "#" and self._peek(1) == "#":
+                while self.i < len(self.source) and self._peek() != "\\n": self._advance()
+                continue
             if c == "-" and self._peek(1) == "-":
                 self._advance(); self._advance()
                 if self._peek() == "[" and self._peek(1) == "[":
