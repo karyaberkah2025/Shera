@@ -1,0 +1,17 @@
+realm examples.generics.max
+
+act max[T ~ Ord] [a ~ T, b ~ T] give T
+    pact
+        vow result >= a
+        vow result >= b
+    {
+        give flow a >= b then a else b
+    }
+
+act max_int [] give Int {
+    give max[Int][7, 3]
+}
+
+act max_text [] give Text {
+    give max[Text]["A", "B"]
+}
