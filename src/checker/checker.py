@@ -828,19 +828,29 @@ class Checker:
                 option_expr=e.children[1]
                 option_type=self.infer(option_expr,env,allow_result,allow_old)
                 parsed=split_generic_type(option_type or "")
-                if parsed is None or parsed[0]!="Option" or len(parsed[1])!=1 or parsed[1][0] not in ("Int","Text","Bool"):
-                    self.error(f"map supports Option<Int>, Option<Text>, or Option<Bool>, got {option_type}")
+                if parsed is None or parsed[0]!="Option" or len(parsed[1])!=1:
+                    self.error(f"map requires Option<T>, got {option_type}")
                     return "Unknown"
                 item_type=parsed[1][0]
+                none_literal=option_expr.kind=="ident" and option_expr.value=="OptionNone"
+                if item_type not in ("Int","Text","Bool") and not (item_type=="Unknown" and none_literal):
+                    self.error(f"map supports Option<Int>, Option<Text>, or Option<Bool>, got {option_type}")
+                    return "Unknown"
                 callback_expr=e.children[2]
                 if callback_expr.kind!="ident" or callback_expr.value not in self.acts or callback_expr.value in env:
                     self.error("map callback must be an unshadowed act name")
                     return "Unknown"
                 callback=self.acts[callback_expr.value]
-                if not self._is_total_primitive_callback(callback) or str(callback.params[0].type)!=item_type:
+                if not self._is_total_primitive_callback(callback):
+                    self.error("map callback must be a total pure primitive act")
+                    return "Unknown"
+                callback_type=str(callback.params[0].type)
+                if item_type=="Unknown" and none_literal:
+                    item_type=callback_type
+                if item_type not in ("Int","Text","Bool") or callback_type!=item_type:
                     self.error(f"map callback must be a total pure {item_type} -> {item_type} act")
                     return "Unknown"
-                return option_type
+                return f"Option<{item_type}>"
             if target.kind=="ident" and target.value=="unwrap_or":
                 if len(e.children)!=3:
                     self.error("unwrap_or: expected an Option and a default value")
