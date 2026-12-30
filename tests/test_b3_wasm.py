@@ -339,6 +339,7 @@ class B3WasmScalarAcceptance(unittest.TestCase):
                 "",
                 "act host_add [left ~ Int32, right ~ Int32] give Int32",
                 "    pact",
+                "        ask left < 0",
                 "        vow result > 0",
                 '    foreign "shera_host_add"',
                 "{",
