@@ -6,9 +6,9 @@ act parse_field [input ~ Text, key ~ Text] give Result<Text,Text>
         ask key.len > 0
         ask input.len > 0
         ask input.len <= 500
-        vow result == flow input.contains(key + "=") then ResultOk[input] else ResultErr["missing field"]
+        vow result == flow input.contains[key + "="] then ResultOk[input] else ResultErr["missing field"]
 {
-    give flow input.contains(key + "=") then ResultOk[input] else ResultErr["missing field"]
+    give flow input.contains[key + "="] then ResultOk[input] else ResultErr["missing field"]
 }
 
 /// Represents an optional key=value field from the same bounded Text snapshot.
@@ -17,9 +17,9 @@ act optional_field [input ~ Text, key ~ Text] give Option<Text>
         ask key.len > 0
         ask input.len > 0
         ask input.len <= 500
-        vow result == flow input.contains(key + "=") then OptionSome[input] else OptionNone
+        vow result == flow input.contains[key + "="] then OptionSome[input] else OptionNone
 {
-    give flow input.contains(key + "=") then OptionSome[input] else OptionNone
+    give flow input.contains[key + "="] then OptionSome[input] else OptionNone
 }
 
 /// Computes a bounded input-size witness with a mutation-sensitive integer contract.
