@@ -58,7 +58,7 @@ A gate opens only after its dependencies are accepted. Work outside the active g
 | E1-B | write_text capability | Starts only after E2-A is CLOSED; separate host-minted write capability; broker path confinement; traversal/symlink/forgery denial; safe write/replace semantics; explicit forwarding; read capability unchanged. |
 | E1-C | Text ABI: interpreter/native/WASM | Pointer+length ABI, per-act bounded arena/lifetime; differential parity across all three targets; reject unsupported ABI cases. |
 | E2-B | Remaining core DX | Deterministic AST-based shera fmt; generated-C #line diagnostics mapped to .sx locations. |
-| E3 | Flagship application | A modern Task Manager with Shera-owned business logic, explicit HTTP/storage host capabilities, strict policy, pure-Shera tests, and reproducible interpreter/native/WASM behavior; external developer usability test. |
+| E3 | Professional flagship application | Owner-selected professional application (product choice pending); Shera-owned domain logic, explicit host capabilities, strict policy, pure-Shera tests, and reproducible interpreter/native/WASM behavior; external developer usability test. The historical Task Manager is preserved as evidence, not preselected as the flagship. |
 | E4 | User-defined generics | Bounded monomorphization; Text in aggregates such as List<Text> and form/shape payloads; soundness, resource, and code-size limits tested. |
 | E5 | Registry + Trust Constraint Graph | Minimal package manager/registry; signed, content-addressed attestations; transitive re-verification; deterministic graph constraints and dependency trace. |
 | E6 | Concurrency (deferred) | Data-race freedom demonstrated from ownership/resource rules, negative tests, and runtime evidence. No concurrency implementation before E1–E5 and ownership prerequisites. |
@@ -78,11 +78,11 @@ After E1-A was accepted on main, the owner advanced only the test-runner portion
 - The default suite migrates five existing golden programs (max_ok, max_bug, unknown_case, inc_safe, inc_overflow) and all five E1-A scenarios (length, equality, contains BREACH, unsupported-regex UNKNOWN, and UTF-8 parity including multi-byte text). A separate deliberately failing .sx fixture must make the command return non-zero; it is invoked only by the runner's negative-control test, not by the default passing suite.
 - E2-A may close only when all suite cases, runner internals, negative control, existing Python regression suites, and the complete CI workflow pass on one exact commit.
 
-Task Manager provenance check (updated 30 December 2026): source commit `7b69d3eaa1698aa9541ff6265b1860441229cd6f` was recovered through the GitHub commit/blob API and preserved byte-identically under `history/web_tasks_7b69d3ea/` (PR #32; merge commit `5f99dbff5d1a0da2f0435e85e4ba9d477cee5ec5`). The historical app predates B1 and used an opt-in host registry with ambient host bindings; it is archival evidence only, not current capability-compliant runtime code. The modern rebuild is the owner-approved E3 flagship candidate after E1-B/E1-C prerequisites.
+Task Manager provenance check (updated 30 December 2026): source commit `7b69d3eaa1698aa9541ff6265b1860441229cd6f` was recovered through the GitHub commit/blob API and preserved byte-identically under `history/web_tasks_7b69d3ea/` (PR #32; merge commit `5f99dbff5d1a0da2f0435e85e4ba9d477cee5ec5`). The historical app predates B1 and used an opt-in host registry with ambient host bindings; it is archival evidence only, not current capability-compliant runtime code. The historical app is not automatically the E3 flagship. The owner has requested a more professional application; the exact product selection remains pending and must not be invented by the implementation team.
 
 ### 3.3 Owner-approved E3 flagship decision (30 December 2026)
 
-The E3 flagship candidate is changed from a config validator/file processor to a modern Task Manager. The historical source is preserved at `history/web_tasks_7b69d3ea/`; it must not be reconnected to the active runtime because its host model predates B1. The modern rebuild must use explicit host-minted FileReadCap/FileWriteCap values, explicit forwarding, a bounded HTTP/storage adapter, Shera-owned request/domain logic, strict policy, and the E2-A pure-Shera test pack. E3 remains blocked until E1-B and E1-C are accepted.
+The owner has withdrawn the Task Manager as the assumed E3 flagship and requested a more professional application. Product selection is OPEN; do not substitute another application without owner direction. The historical source at `history/web_tasks_7b69d3ea/` remains byte-preserved evidence only and must not be reconnected to the active runtime because its host model predates B1. The eventual E3 application must use explicit host-minted capabilities, explicit forwarding, bounded host adapters, Shera-owned domain logic, strict policy, and the E2-A pure-Shera test pack. E3 remains blocked until E1-C and the owner-selected product scope are accepted.
 
 ### 3.4 E1-B write capability contract
 
@@ -147,3 +147,8 @@ Shera is not called production-ready until all are demonstrated with reproducibl
 ## 7. Version and evidence policy
 
 The current package/compiler implementation version is 0.3.0; the canonical language contract is SHERA-SPEC v0.1.2. This blueprint is a roadmap/architecture document and does not by itself change the language grammar or spec version. Implementation version changes must follow the repository's evidence invalidation rules. Every gate's code, acceptance tests, implementation status, changelog, and same-commit Runner evidence must agree before it is marked CLOSED.
+
+
+### 3.5 E1-C Text ABI design lock (30 December 2026)
+
+The implementation contract is recorded in [E1-C Text ABI and lifetime design](E1C-TEXT-ABI.md). This is a bounded direct-Text ABI only; it does not enable Text inside aggregates or claim a complete ownership/borrowing model. The lifetime rule is per loaded instance: an act's returned Text view remains valid only until the next invocation on that same instance. The host must copy bytes before that next invocation. E1-C must demonstrate this rule and fail-closed allocation/UTF-8 behavior on interpreter, native, and WASM before closure.

@@ -8,7 +8,7 @@
 - Preserved Runner #519 RED: the first FileWriteCap attempt exposed the checker’s effect-only mapping, which cross-required read/write capabilities. The correction binds each capability to its exact foreign operation (`fs.read_text` or `fs.write_text`) while both retain the IO effect; see HONESTY.md.
 - Bumped package/compiler identity from 0.3.0 to 0.3.1; build evidence and manifests bound to 0.3.0 must be regenerated before strict reuse. The canonical language contract remains SHERA-SPEC v0.1.2.
 - Preserved historical Task Manager source commit `7b69d3eaa1698aa9541ff6265b1860441229cd6f` byte-identically under `history/web_tasks_7b69d3ea/` (PR #32, merge `5f99dbff5d1a0da2f0435e85e4ba9d477cee5ec5`); the archive is not active runtime code.
-- Owner-approved E3 flagship candidate is now a modern Task Manager, gated on E1-B/E1-C. Its historical pre-B1 implementation remains archival only.
+- Owner correction: Task Manager is not the assumed E3 flagship. E3 product selection is OPEN pending the owner's choice of a more professional application; the historical app remains archival evidence only.
 
 ## 0.3.0 — 2026-12-30
 
@@ -48,3 +48,10 @@ This is the package/compiler implementation version. The canonical language cont
 - Runner #502 (commit `64047b55192a85a5840d4e05c9d376f85f00b635`) is preserved as RED: 470 tests in the unified v0.1.1 pack, 3 failures. The dedicated E1-A step was skipped. The failures were traced to the assistant changing an established PROVEN diagnostic and leaving an F3-A1 fixture on the prior DSA semantics identity; see HONESTY.md for the exact failure record. No E1-A pass is claimed from this run.
 
 - Runner #503 (commit `992e9752f0524d3e0171c44231689d5c728c855f`) is preserved as RED: the unified pack stopped on one NameError from a stale unqualified DSA semantics fixture reference. The dedicated E1-A step was skipped. See HONESTY.md for the failure details.
+
+
+## E1-C design baseline — 2026-12-30
+
+- Added `docs/E1C-TEXT-ABI.md` to lock the bounded direct-Text ABI, byte semantics, 1 MiB per-invocation arena budget, invalid-UTF-8 and allocation failure categories, and per-instance return-view lifetime before implementation.
+- The ABI design commit is not E1-C implementation evidence. E1-C remains OPEN until interpreter/native/WASM parity, lifetime, invalid-UTF-8, budget-exhaustion, and full regression acceptance pass on one exact Runner commit.
+- Corrected the E3 roadmap: the owner withdrew Task Manager as the assumed flagship and requested a more professional application. Product selection is pending; no substitute is invented.

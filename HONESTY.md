@@ -1318,3 +1318,12 @@ The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e54
 - Root cause: capability authorization was keyed only by broad effect name, not by the specific foreign host binding. Two distinct capabilities legitimately share the IO effect.
 - Corrective action: bind each policy capability to its exact foreign binding (`fs.read_text` or `fs.write_text`) and require the matching capability type only on that foreign act. User acts continue to forward capability values explicitly through typed parameters; generic IO effects alone no longer imply unrelated filesystem authority.
 - Runner #519 remains RED; no E1-B acceptance is inferred from the other passing steps.
+
+
+## Owner correction — E3 flagship selection (30 December 2026)
+
+The historical web application at commit `7b69d3eaa1698aa9541ff6265b1860441229cd6f` is the Task Manager vertical slice. It was recovered and preserved as an archive; its historical success is not erased by later removal. The owner has explicitly said not to assume that Task Manager is the professional E3 flagship and has requested a more professional application. The exact replacement product has not yet been specified, so E3 product selection is OPEN. No alternative product is invented in this record. The historical Task Manager remains evidence only and is not reconnected to the active runtime.
+
+## E1-C design status — OPEN
+
+The E1-C ABI/lifetime contract is recorded in `docs/E1C-TEXT-ABI.md`. This is a design baseline, not implementation or acceptance evidence. No native/WASM Text parity or E1-C closure is claimed on this documentation commit.
