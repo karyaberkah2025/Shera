@@ -634,6 +634,8 @@ def _lower_native_text_act(act, *, target, source_files_hash):
 typedef struct { const uint8_t *ptr; uint32_t len; } shera_text;
 static uint8_t shera_text_arena[1048576];
 static uint32_t shera_text_arena_used = 0u;
+const uint8_t *shera_text_arena_base(void) { return shera_text_arena; }
+uint32_t shera_text_arena_capacity(void) { return (uint32_t)sizeof(shera_text_arena); }
 static int32_t shera_text_utf8_valid(const uint8_t *s, uint32_t n) {
     uint32_t i = 0u;
     while (i < n) {

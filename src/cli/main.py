@@ -1255,6 +1255,7 @@ def cmd_build_native(args):
                 "ask_boundary_guards": len(act.asks) if act.foreign else 0,
                 "vow_boundary_guards": len(act.vows) if act.foreign else 0,
                 "native_abi": {
+                    "text_abi": any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text",
                     "function": f"shera_{''.join(ch if ch.isalnum() or ch == '_' else '_' for ch in act.name)}",
                     "params": [{"name": param.name, "type": str(param.type)} for param in act.params],
                     "return_type": str(act.return_type),
@@ -1424,6 +1425,18 @@ def _native_type_for_abi(type_name, shape_defs=None):
 
 
 def _native_abi_input(type_name, value, shape_defs, owned):
+    if type_name == "Text":
+        if not isinstance(value, str):
+            raise ValueError("native Text argument must be a string")
+        try:
+            payload = value.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ValueError("TEXT_INVALID_UTF8: native Text argument is not valid UTF-8") from exc
+        if len(payload) > 0xFFFFFFFF:
+            raise ValueError("TEXT_ABI_INVALID: native Text argument exceeds uint32 length")
+        buffer = ctypes.create_string_buffer(payload + b"\\0", len(payload) + 1)
+        owned.append(buffer)
+        return ctypes.cast(buffer, ctypes.POINTER(ctypes.c_uint8)), len(payload)
     ctype = _native_type_for_abi(type_name, shape_defs)
     if type_name == "List<Int>":
         if not isinstance(value, list):
@@ -1567,11 +1580,17 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
         argtypes = []
         converted = []
         owned_arguments = []
+        text_abi = bool(abi.get("text_abi"))
         for parameter, value in zip(parameters, argv):
             type_name = parameter.get("type")
-            c_type = _native_type_for_abi(type_name, shape_defs)
-            converted.append(_native_abi_input(type_name, value, shape_defs, owned_arguments))
-            argtypes.append(c_type)
+            if text_abi and type_name == "Text":
+                pointer, length = _native_abi_input(type_name, value, shape_defs, owned_arguments)
+                argtypes.extend([ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint32])
+                converted.extend([pointer, length])
+            else:
+                c_type = _native_type_for_abi(type_name, shape_defs)
+                converted.append(_native_abi_input(type_name, value, shape_defs, owned_arguments))
+                argtypes.append(c_type)
 
         if after_verify is not None:
             after_verify()
@@ -1583,10 +1602,56 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
         if not isinstance(symbol, str) or not symbol.startswith("shera_"):
             raise ValueError("native manifest contains an invalid exported function name")
         function = getattr(library, symbol)
-        function.argtypes = argtypes
-        function.restype = _native_type_for_abi(abi.get("return_type"))
-        result = function(*converted)
-        result = _native_abi_output(abi.get("return_type"), result, shape_defs)
+        if text_abi:
+            return_type = abi.get("return_type")
+            if return_type == "Text":
+                out_ptr = ctypes.POINTER(ctypes.c_uint8)()
+                out_len = ctypes.c_uint32()
+                argtypes.extend([ctypes.POINTER(ctypes.POINTER(ctypes.c_uint8)), ctypes.POINTER(ctypes.c_uint32)])
+                converted.extend([ctypes.byref(out_ptr), ctypes.byref(out_len)])
+            elif return_type == "Bool":
+                out_value = ctypes.c_bool()
+                argtypes.append(ctypes.POINTER(ctypes.c_bool))
+                converted.append(ctypes.byref(out_value))
+            elif return_type == "Int64":
+                out_value = ctypes.c_int64()
+                argtypes.append(ctypes.POINTER(ctypes.c_int64))
+                converted.append(ctypes.byref(out_value))
+            else:
+                raise ValueError("TEXT_ABI_INVALID: unsupported Text ABI return type")
+            function.argtypes = argtypes
+            function.restype = ctypes.c_int32
+            status = int(function(*converted))
+            categories = {
+                1: "TEXT_ARENA_EXHAUSTED",
+                2: "TEXT_INVALID_UTF8",
+                3: "TEXT_ABI_INVALID",
+                4: "PACT_GUARD_BREACH",
+            }
+            if status:
+                category = categories.get(status, "TEXT_ABI_INVALID")
+                raise RuntimeError(f"{category}: native Text ABI invocation failed")
+            if return_type == "Text":
+                base_fn = library.shera_text_arena_base
+                base_fn.restype = ctypes.c_void_p
+                capacity_fn = library.shera_text_arena_capacity
+                capacity_fn.restype = ctypes.c_uint32
+                base = int(base_fn() or 0)
+                pointer = ctypes.cast(out_ptr, ctypes.c_void_p).value or 0
+                length = int(out_len.value)
+                capacity = int(capacity_fn())
+                if pointer < base or pointer + length + 1 > base + capacity:
+                    raise RuntimeError("TEXT_ABI_INVALID: native Text result is outside its instance arena")
+                result = ctypes.string_at(pointer, length).decode("utf-8", errors="strict")
+            elif return_type == "Bool":
+                result = bool(out_value.value)
+            else:
+                result = int(out_value.value)
+        else:
+            function.argtypes = argtypes
+            function.restype = _native_type_for_abi(abi.get("return_type"))
+            result = function(*converted)
+            result = _native_abi_output(abi.get("return_type"), result, shape_defs)
         return {
             "result": result,
             "act": entry["act"],
