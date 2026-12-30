@@ -121,7 +121,6 @@ act map_value [value ~ Option<{item_type}>] give Option<{item_type}>
         source = """realm tests.e5.result.safe_div
 act safe_div [a ~ Int, b ~ Int] give Result<Int,Text>
     pact
-        ask b != 0
         vow result == flow b != 0 then ResultOk[a / b] else ResultErr["division by zero"]
 {
     give flow b != 0 then ResultOk[a / b] else ResultErr["division by zero"]
