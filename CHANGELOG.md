@@ -32,3 +32,5 @@ This is the package/compiler implementation version. The canonical language cont
 ## E1-A validation history
 
 - Runner #502 (commit `64047b55192a85a5840d4e05c9d376f85f00b635`) is preserved as RED: 470 tests in the unified v0.1.1 pack, 3 failures. The dedicated E1-A step was skipped. The failures were traced to the assistant changing an established PROVEN diagnostic and leaving an F3-A1 fixture on the prior DSA semantics identity; see HONESTY.md for the exact failure record. No E1-A pass is claimed from this run.
+
+- Runner #503 (commit `992e9752f0524d3e0171c44231689d5c728c855f`) is preserved as RED: the unified pack stopped on one NameError from a stale unqualified DSA semantics fixture reference. The dedicated E1-A step was skipped. See HONESTY.md for the failure details.

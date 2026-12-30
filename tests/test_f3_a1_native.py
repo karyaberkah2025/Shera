@@ -105,7 +105,7 @@ class F3A1NativeLoweringTests(unittest.TestCase):
         report, proof = verify_int_range(program, act, self.SOURCE_HASH)
         self.assertEqual(report.verdict, "PROVEN", report.explanation)
         self.assertIsNotNone(proof)
-        self.assertEqual(proof.dsa_semantics, DSA_SEMANTICS)
+        self.assertEqual(proof.dsa_semantics, self.DSA_SEMANTICS)
         self.assertTrue(proof.all_values_and_intermediates_in_range)
 
     def test_a1_n1_unbounded_int_range_is_not_proven(self):

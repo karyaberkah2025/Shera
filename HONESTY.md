@@ -1248,3 +1248,10 @@ The adopted roadmap and normative design boundaries are recorded in [docs/BLUEPR
 - Deferred: direct LLVM integration, early production concurrency, crypto claims without constant-time analysis, and public registry before attestation prerequisites.
 
 The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e549739cae. Roadmap entries remain NOT IMPLEMENTED until code and same-commit acceptance evidence establish otherwise.
+
+### Runner #503 — RED, preserved (30 December 2026)
+
+- Exact tested commit: `992e9752f0524d3e0171c44231689d5c728c855f`; [GitHub Actions run #503](https://github.com/karyaberkah2025/Shera/actions/runs/52705178555).
+- The first three acceptance steps (B3, B1, B1-G2) passed. The unified v0.1.1 acceptance pack ran 470 tests and stopped on one error; E1-A's dedicated CI step was skipped and **not executed**.
+- The remaining failure was an assistant-authored incomplete fixture migration: one assertion still referenced the old unqualified `DSA_SEMANTICS` symbol after its import was aliased to `CURRENT_DSA_SEMANTICS`. The assertion now uses `self.DSA_SEMANTICS`, which resolves to the active DSA semantics identity.
+- Runner #503 remains RED in the historical record; no E1-A pass is inferred from it.
