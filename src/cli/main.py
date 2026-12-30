@@ -23,6 +23,12 @@ from src.ledger.module_trust import (
 
 COMPILER_VERSION="0.3.1"
 
+# Keep each fd-backed dlopen path unique for this process. glibc may cache
+# /proc/self/fd/N by its pathname while a CDLL remains loaded; reusing N for a
+# different artifact can return the prior handle. Retaining the duplicate fd
+# also preserves the exact verified inode for the lifetime of that handle.
+_NATIVE_FD_KEEPALIVE = []
+
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9,"test":10}
 
 def load_cli_policy(path: str | Path) -> dict:
@@ -1598,10 +1604,18 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
 
         if after_verify is not None:
             after_verify()
-        fd_path = f"/proc/self/fd/{fd}"
+        load_fd = os.dup(fd)
+        os.set_inheritable(load_fd, False)
+        fd_path = f"/proc/self/fd/{load_fd}"
         if not os.path.exists(fd_path):
+            os.close(load_fd)
             raise ValueError("strict native execution requires /proc/self/fd support")
-        library = ctypes.CDLL(fd_path, mode=getattr(os, "RTLD_NOW", 2))
+        try:
+            library = ctypes.CDLL(fd_path, mode=getattr(os, "RTLD_NOW", 2))
+        except Exception:
+            os.close(load_fd)
+            raise
+        _NATIVE_FD_KEEPALIVE.append((load_fd, library))
         symbol = abi.get("function")
         if not isinstance(symbol, str) or not symbol.startswith("shera_"):
             raise ValueError("native manifest contains an invalid exported function name")
