@@ -11,6 +11,8 @@ from src.cli.main import main
 from src.ledger.module_trust import (
     module_ledger_path, verify_module_ledger, _sha256, _integrity_digest,
 )
+from src.mutate.mutate import mutation_report
+from src.parser.parser import parse
 
 
 POLICY = {
@@ -109,6 +111,15 @@ class BringMutationGateTests(unittest.TestCase):
             "build", "--tier=2", "--policy", "strict",
             "--policy-file", "strict.policy",
         ])
+
+    def test_trust_budget_examples_have_distinct_measured_scores(self):
+        examples = Path(__file__).resolve().parents[2] / "examples" / "trust_budget"
+        safe = parse((examples / "safe_mod.sx").read_text(encoding="utf-8"))
+        weak = parse((examples / "weak_mod.sx").read_text(encoding="utf-8"))
+        safe_score = mutation_report(safe, safe.acts[0], 2)["score"]
+        weak_score = mutation_report(weak, weak.acts[0], 2)["score"]
+        self.assertGreaterEqual(safe_score, 0.8, safe_score)
+        self.assertLess(weak_score, 0.8, weak_score)
 
     def test_strict_build_rejects_weak_transitive_module_and_reports_chain(self):
         self.c_source.write_text(increment_source(strong=False), encoding="utf-8")
