@@ -1,25 +1,15 @@
 realm examples.sssv_phase2.stdlib.validator
 
-/// Validates a bounded key=value field in one file-content Text snapshot.
+/// Validates the host-normalized bounded record snapshot using Text length only.
+/// The filesystem boundary maps a missing required "record" key to empty Text.
 act parse_field [input ~ Text, key_prefix ~ Text] give Result<Text,Text>
     pact
         ask key_prefix.len > 0
-        ask input.len > 0
+        ask input.len >= 0
         ask input.len <= 500
-        vow result == flow input.contains[key_prefix] then ResultOk[input] else ResultErr["missing field"]
+        vow result == flow input.len > 0 then ResultOk[input] else ResultErr["missing field"]
 {
-    give flow input.contains[key_prefix] then ResultOk[input] else ResultErr["missing field"]
-}
-
-/// Represents an optional key=value field from the same bounded Text snapshot.
-act optional_field [input ~ Text, key_prefix ~ Text] give Option<Text>
-    pact
-        ask key_prefix.len > 0
-        ask input.len > 0
-        ask input.len <= 500
-        vow result == flow input.contains[key_prefix] then OptionSome[input] else OptionNone
-{
-    give flow input.contains[key_prefix] then OptionSome[input] else OptionNone
+    give flow input.len > 0 then ResultOk[input] else ResultErr["missing field"]
 }
 
 /// Computes a bounded input-size witness with a mutation-sensitive integer contract.

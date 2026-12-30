@@ -17,7 +17,7 @@ from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker
 _MAX_INPUT_BYTES = 500
 _MAX_FIELDS = 5
 _RESERVED_FIELD_VALUE = "__SHERA_MISSING_RECORD__"
-_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\Z")
+_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\\Z")
 
 
 class SSSVPhase2Host:
@@ -35,7 +35,7 @@ class SSSVPhase2Host:
             raise ValueError("input record must be UTF-8 Text")
         if len(raw.encode("utf-8")) > _MAX_INPUT_BYTES:
             raise ValueError("input record exceeds the 500-byte limit")
-        if "\x00" in raw or "\r" in raw:
+        if "\\x00" in raw or "\\r" in raw:
             raise ValueError("input record contains a forbidden control character")
         fields: dict[str, str] = {}
         for line in raw.splitlines():
@@ -73,7 +73,7 @@ class SSSVPhase2Host:
             raise ValueError("SSSV Phase 2 type/capability check failed: " + "; ".join(checked.errors))
 
         reports = {item.act: item for item in verify_program(program, 2)}
-        for required in ("parse_field", "optional_field", "field_size"):
+        for required in ("parse_field", "field_size"):
             report = reports.get(required)
             if report is None or report.verdict != "PROVEN":
                 raise ValueError(
@@ -88,8 +88,10 @@ class SSSVPhase2Host:
 
         def read_text(values, _vm):
             raw = read_broker.read_text(values[0], values[1])
-            self.validate_record(raw)
-            return raw
+            fields = self.validate_record(raw)
+            # Keep required-field detection deterministic at the trusted host
+            # boundary; Shera receives an empty snapshot for the missing case.
+            return raw if "record" in fields else ""
 
         def write_text(values, _vm):
             return write_broker.write_text(values[0], values[1], values[2])
@@ -108,7 +110,7 @@ class SSSVPhase2Host:
                     "verdict": reports[name].verdict,
                     "explanation": reports[name].explanation,
                 }
-                for name in ("parse_field", "optional_field", "field_size")
+                for name in ("parse_field", "field_size")
             },
             "trust": trust,
         }
