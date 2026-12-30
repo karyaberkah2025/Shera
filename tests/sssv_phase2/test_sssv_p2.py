@@ -28,7 +28,6 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
             f"{PHASE_ROOT}/weak_validator.sx",
             f"{PHASE_ROOT}/sssv.policy",
             f"{PHASE_ROOT}/input.txt",
-            "stdlib/io.sx",
             "spec/SHERA-SPEC-v0.1.2.md",
         ):
             destination = self.root / relative
