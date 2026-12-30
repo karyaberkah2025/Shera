@@ -2,6 +2,7 @@ from __future__ import annotations
 import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
+from src.compiler.monomorphize import monomorphize_program, GenericInstantiationError
 from src.lexer.lexer import LexError
 from src.checker.checker import check
 from src.dsa.solver import verify_program, solver_version, DSA_SEMANTICS
@@ -284,7 +285,11 @@ def cmd_check(args):
         policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,json.JSONDecodeError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
-    r=check_or_exit(linked.program, policy=policy)
+    try:
+        program=monomorphize_program(linked.program)
+    except GenericInstantiationError as exc:
+        print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
+    r=check_or_exit(program, policy=policy)
     print(json.dumps({"status":"OK","realm":linked.entry.realm,"linked_realms":list(linked.order),"errors":r.errors,"warnings":r.warnings},indent=2))
     return 0
 
@@ -482,6 +487,10 @@ def cmd_verify(args):
         print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
     p=linked.program
     try:
+        p=monomorphize_program(p)
+    except GenericInstantiationError as exc:
+        print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
+    try:
         policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,TrustArtifactError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
@@ -543,6 +552,10 @@ def cmd_build(args):
                 print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
             p=linked.program
             linked_realms=list(linked.order)
+        try:
+            p=monomorphize_program(p)
+        except GenericInstantiationError as exc:
+            print(f"generic instantiation error in {path}: {exc}",file=sys.stderr); return EXIT["type"]
         r=check(p, policy=capability_policy)
         if r.errors:
             print(json.dumps({"file":str(path),"realm":p.realm,"errors":r.errors},indent=2),file=sys.stderr); return EXIT["type"]
@@ -1136,6 +1149,10 @@ def cmd_build_native(args):
                 program = load_linked_project(path).program
             except ModuleResolutionError as exc:
                 return reject("REJECTED", str(path), str(exc), EXIT["module"])
+        try:
+            program = monomorphize_program(program)
+        except GenericInstantiationError as exc:
+            return reject("REJECTED", str(path), f"generic instantiation error: {exc}", EXIT["type"])
         checked = check(program, policy=capability_policy)
         if checked.errors:
             invalid_foreign = next((act for act in program.acts if act.foreign), None)
@@ -1182,7 +1199,9 @@ def cmd_build_native(args):
             range_proof = None
             # Text ABI Int expressions are limited to Text.len and signed-64-bit literals; the 1 MiB arena bounds Text.len, so this path has an ABI-derived Int64 range bound and does not require the general mathematical-Int DSA certificate.
             if _native_contains_int(act) and not text_abi:
-                range_report, range_proof = verify_int_range(program, act, aggregate_hash, tier=3)
+                range_report, range_proof = verify_int_range(
+                    program, act, aggregate_hash, tier=3, native_abi_inputs=True
+                )
                 if range_report.verdict == "BREACH":
                     return reject("BREACH", act.name, range_report.explanation or "Int range BREACH", EXIT["breach"])
                 if range_report.verdict != "PROVEN" or range_proof is None:
@@ -1245,6 +1264,7 @@ def cmd_build_native(args):
                 "verdict": semantic.get("verdict", "UNKNOWN"),
                 "tier": semantic.get("tier", 3),
                 "range_verdict": range_report.verdict if range_report else "NOT_REQUIRED",
+                "range_input_domain": range_proof.input_domain if range_proof else "NOT_REQUIRED",
                 "semantic_essence": semantic.get("essence"),
                 "semantic_proof": "PROVEN" if semantic_proof is not None else "NOT_ISSUED",
                 "guard_decision": "removed" if elide_guards else "retained",
@@ -1815,6 +1835,10 @@ def cmd_run(args):
         return EXIT["audit"] if isinstance(e,TrustArtifactError) else EXIT["module"]
     p=linked.program
     try:
+        p=monomorphize_program(p)
+    except GenericInstantiationError as exc:
+        print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
+    try:
         policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,json.JSONDecodeError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
@@ -2153,6 +2177,10 @@ def cmd_mutate(args):
                 p=load_linked_project(path).program
             except ModuleResolutionError as e:
                 print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
+        try:
+            p=monomorphize_program(p)
+        except GenericInstantiationError as exc:
+            print(f"generic instantiation error in {path}: {exc}",file=sys.stderr); return EXIT["type"]
         check_or_exit(p, policy=policy)
         for act in p.acts:
             r=mutation_report(p,act,args.tier); r["file"]=str(path); reports.append(r); total_killed+=r["killed"]; total_gap+=r["survived_spec_gap"]
@@ -2184,6 +2212,10 @@ def cmd_audit(args):
 
 def cmd_sgr(args):
     p=read_program(args.file)
+    try:
+        p=monomorphize_program(p)
+    except GenericInstantiationError as exc:
+        print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
     try: policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,TrustArtifactError) as e: print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     check_or_exit(p, policy=policy)

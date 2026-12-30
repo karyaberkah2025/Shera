@@ -746,8 +746,8 @@ class Checker:
                         self.error(f"comparison type mismatch: {a} and {b}")
                     return "Bool"
                 if a=="Text" and b=="Text":
-                    if op not in ("==","!="):
-                        self.error("Text supports byte-wise equality only; ordering is outside the v0.3 Text fragment")
+                    # Text uses Unicode scalar-value lexicographic ordering;
+                    # UTF-8 byte order is order-preserving for valid Text.
                     return "Bool"
                 if integer_literal(e.children[0]) and b in ("Int","Int8","Int16","Int32","Int64"): a=b
                 if integer_literal(e.children[1]) and a in ("Int","Int8","Int16","Int32","Int64"): b=a

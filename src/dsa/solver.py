@@ -70,6 +70,8 @@ class Z3Ctypes:
         self.mk_store=bind("Z3_mk_store",[P,P,P,P])
         self.mk_symbol=bind("Z3_mk_string_symbol",[P,ctypes.c_char_p])
         self.mk_const=bind("Z3_mk_const",[P,P,P])
+        self.mk_func_decl=bind("Z3_mk_func_decl",[P,P,U,ctypes.POINTER(P),P])
+        self.mk_app=bind("Z3_mk_app",[P,P,U,ctypes.POINTER(P)])
         self.mk_numeral=bind("Z3_mk_numeral",[P,ctypes.c_char_p,P])
         self.mk_true=bind("Z3_mk_true",[P]); self.mk_false=bind("Z3_mk_false",[P])
         self.mk_not=bind("Z3_mk_not",[P,P]); self.mk_eq=bind("Z3_mk_eq",[P,P,P])
@@ -177,6 +179,7 @@ class SMTEncoder:
                 )
         self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
         self.arrays={}; self.list_domain_constraints=[]
+        self.text_order_constraints=[]
         self.known_text_inputs=self._fixed_text_inputs()
         self._init()
     def _contains_text_field(self,type_name,seen=None):
@@ -204,7 +207,23 @@ class SMTEncoder:
         self.int_sort=self.backend.mk_int_sort(ctx); self.bool_sort=self.backend.mk_bool_sort(ctx)
         self.text_byte_sort=self.backend.mk_bv_sort(ctx,8)
         self.text_seq_sort=self.backend.mk_seq_sort(ctx,self.text_byte_sort)
+        text_domain=(P*2)(self.text_seq_sort,self.text_seq_sort)
+        self.text_ge_decl=self.backend.mk_func_decl(ctx,self.backend.mk_symbol(ctx,b"shera_text_ge"),2,text_domain,self.bool_sort)
         self.int_array_sort=self.backend.mk_array_sort(ctx,self.int_sort,self.int_sort)
+    def _text_ge(self,left,right):
+        """Abstract Text Ord with reflexivity and totality for generic proofs."""
+        args=(self.backend.P*2)(left,right)
+        relation=self.backend.mk_app(self.ctx,self.text_ge_decl,2,args)
+        left_args=(self.backend.P*2)(left,left)
+        right_args=(self.backend.P*2)(right,right)
+        reverse_args=(self.backend.P*2)(right,left)
+        left_reflexive=self.backend.mk_app(self.ctx,self.text_ge_decl,2,left_args)
+        right_reflexive=self.backend.mk_app(self.ctx,self.text_ge_decl,2,right_args)
+        reverse=self.backend.mk_app(self.ctx,self.text_ge_decl,2,reverse_args)
+        total=self.backend.mk_or(self.ctx,2,(self.backend.P*2)(relation,reverse))
+        self.text_order_constraints.extend((left_reflexive,right_reflexive,total))
+        return relation
+
     def sort_for(self,t):
         if t=="Bool": return self.bool_sort,"Bool",None
         m=re.fullmatch(r"Int(8|16|32|64)",t or "")
@@ -647,6 +666,10 @@ class SMTEncoder:
                 if op=="+": return self.args(b.mk_seq_concat,[a,d])
                 if op=="==": return b.mk_eq(c,a,d)
                 if op=="!=": return b.mk_not(c,b.mk_eq(c,a,d))
+                if op==">=": return self._text_ge(a,d)
+                if op=="<=": return self._text_ge(d,a)
+                if op==">": return b.mk_not(c,self._text_ge(d,a))
+                if op=="<": return b.mk_not(c,self._text_ge(a,d))
                 raise UnsupportedFragment(f"Text operator {op} is outside the E1-A byte-sequence fragment")
             is_bv=typ.startswith("Int") and typ!="Int"
             if op=="+": return b.mk_bvadd(c,a,d) if is_bv else self.args(b.mk_add,[a,d])
@@ -725,7 +748,7 @@ class SMTEncoder:
         try:
             self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
             verdict,_,_=self.backend.check(
-                self.ctx,solver,constraints,self.backend.mk_true(self.ctx),[]
+                self.ctx,solver,constraints+self.text_order_constraints,self.backend.mk_true(self.ctx),[]
             )
             if verdict=="PROVEN": return "UNSAT"
             if verdict=="BREACH": return "SAT"
@@ -896,7 +919,7 @@ class SMTEncoder:
         try:
             self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
             return self.backend.check(
-                self.ctx,solver,assumptions,self.backend.mk_not(self.ctx,goal),variables
+                self.ctx,solver,assumptions+self.text_order_constraints,self.backend.mk_not(self.ctx,goal),variables
             )
         finally:
             self.backend.solver_dec(self.ctx,solver)
@@ -1438,7 +1461,7 @@ class SMTEncoder:
             try:
                 self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
                 safe,cx,version=self.backend.check(
-                    self.ctx,solver,safety_asks+branch_constraints,is_zero,typed_inputs
+                    self.ctx,solver,safety_asks+branch_constraints+self.text_order_constraints,is_zero,typed_inputs
                 )
             finally:
                 self.backend.solver_dec(self.ctx,solver)
@@ -1484,7 +1507,7 @@ class SMTEncoder:
             try:
                 self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
                 safe,cx,version=self.backend.check(
-                    self.ctx,solver,safety_asks+branch_constraints,out_of_bounds,typed_inputs
+                    self.ctx,solver,safety_asks+branch_constraints+self.text_order_constraints,out_of_bounds,typed_inputs
                 )
             finally:
                 self.backend.solver_dec(self.ctx,solver)
@@ -1608,7 +1631,7 @@ class SMTEncoder:
                 try:
                     self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
                     verdict,cx,version=self.backend.check(
-                        self.ctx,solver,path_assumptions,not_goal,
+                        self.ctx,solver,path_assumptions+self.text_order_constraints,not_goal,
                         typed_inputs+result_symbols
                     )
                 finally:

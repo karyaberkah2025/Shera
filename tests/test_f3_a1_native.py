@@ -119,6 +119,25 @@ class F3A1NativeLoweringTests(unittest.TestCase):
         self.assertIsNone(proof)
 
 
+    def test_a1_p2_native_abi_range_proof_is_separate_from_mathematical_int(self):
+        act = ActDecl(
+            name="identity", params=[Param("x", TypeRef("Int"))],
+            return_type=TypeRef("Int"), body=[Stmt("give", expr=Expr("ident", "x"))],
+        )
+        program = Program("RangeTest", [], acts=[act])
+
+        source_report, source_proof = verify_int_range(program, act, self.SOURCE_HASH)
+        self.assertEqual(source_report.verdict, "BREACH")
+        self.assertIsNone(source_proof)
+
+        native_report, native_proof = verify_int_range(
+            program, act, self.SOURCE_HASH, native_abi_inputs=True
+        )
+        self.assertEqual(native_report.verdict, "PROVEN", native_report.explanation)
+        self.assertIsNotNone(native_proof)
+        self.assertEqual(native_proof.input_domain, "native-int64-abi")
+
+
     def _compile_native(self, act, directory):
         generated = lower_native_act(
             act, source_files_hash=self.SOURCE_HASH, dsa_semantics=self.DSA_SEMANTICS
@@ -436,6 +455,13 @@ class F3A1NativeLoweringTests(unittest.TestCase):
         self.assertEqual(report.verdict, "BREACH")
         self.assertIsNone(proof)
         self.assertIn("contract/body intermediate", report.explanation)
+
+        native_report, native_proof = verify_int_range(
+            Program("UnsafeAsk", [], acts=[act]), act, self.SOURCE_HASH,
+            native_abi_inputs=True,
+        )
+        self.assertEqual(native_report.verdict, "BREACH")
+        self.assertIsNone(native_proof)
 
 
     def test_a1_p1_bool_native_compiles_and_matches_interpreter(self):

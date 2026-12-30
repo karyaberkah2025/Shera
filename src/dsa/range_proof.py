@@ -11,13 +11,20 @@ INT64_MIN = -(1 << 63)
 INT64_MAX = (1 << 63) - 1
 
 
-def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tier: int = 3):
-    """Prove mathematical-Int range safety for native code and retained contract guards.
+def verify_int_range(
+    program: Program,
+    act: ActDecl,
+    source_files_hash: str,
+    tier: int = 3,
+    *,
+    native_abi_inputs: bool = False,
+):
+    """Prove Int-to-int64 safety in source or native-ABI input domain.
 
-    The body fragment is straight-line hold/assign/give with expression-level flow (ite).
-    Ask expressions are checked for safe evaluation over the native int64 ABI domain;
-    body values and vow expressions are checked under the act's asks. Unsupported syntax
-    fails closed as UNKNOWN.
+    By default Int inputs are mathematical and unbounded. With native_abi_inputs=True,
+    parameters are constrained to signed-int64 values crossing the C ABI. Body values and
+    vow expressions are checked under successful asks; ask arithmetic is checked before
+    asks constrain inputs. Unsupported syntax fails closed as UNKNOWN.
     """
     started = time.perf_counter()
     enc = None
@@ -67,19 +74,29 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         def collect_intermediates(expr, env_types, env_terms, target, prefix):
             for index, node in enumerate(enc._walk_expr(expr)):
                 node_type = enc.expr_type(node, env_types, "Int")
-                if node_type == "Int":
+                arithmetic = (
+                    node.kind == "number"
+                    or (node.kind == "binary" and node.value in {"+", "-", "*", "/", "%"})
+                    or (node.kind == "unary" and node.value in {"-", "+"})
+                )
+                if node_type == "Int" and arithmetic:
                     value = enc.translate(node, env_types, "Int", env_terms, old_terms)
                     target.append((f"{prefix}:{index}:{node.kind}:{node.value}", value))
 
-        # Contract asks execute before the body. Their own arithmetic must be safe
-        # for any value representable by the native ABI; do not assume the ask itself.
+        # Contract asks execute before the body. Only arithmetic/literal nodes are
+        # range obligations; comparing an unbounded mathematical Int is itself safe.
         for index, ask in enumerate(act.asks):
             collect_intermediates(ask, types, terms, ask_candidates, f"ask:{index}")
 
-        assumptions = list(enc.list_domain_constraints) + [
+        # ABI bounds are a native-entry assumption only. They never change the
+        # source-language mathematical-Int domain.
+        assumptions = list(enc.list_domain_constraints)
+        if native_abi_inputs:
+            assumptions.extend(input_abi_bounds)
+        assumptions.extend(
             enc.translate(ask, types, "Bool", terms, old_terms)
             for ask in act.asks
-        ]
+        )
 
         gave = False
         result_value = None
@@ -158,8 +175,11 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
             finally:
                 enc.backend.solver_dec(enc.ctx, solver)
 
+        # Source-level mathematical Int has no implicit ABI bound. Only the
+        # native compilation mode may assume parameters entered through int64.
+        ask_assumptions = input_abi_bounds if native_abi_inputs else list(enc.list_domain_constraints)
         ask_verdict, ask_counterexample, ask_version = prove_group(
-            ask_candidates, input_abi_bounds
+            ask_candidates, ask_assumptions
         )
         body_verdict, body_counterexample, body_version = prove_group(
             body_candidates, assumptions
@@ -177,10 +197,10 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         )
         report = VerificationReport(
             verdict, act.name, program.realm, tier,
-            obligation="all mathematical Int inputs, locals, body/contract intermediates and result fit signed int64",
+            obligation=("all native int64-ABI inputs, locals, body/contract arithmetic intermediates and result fit signed int64" if native_abi_inputs else "all mathematical Int inputs, locals, body/contract arithmetic intermediates and result fit signed int64"),
             counter_example=counterexample or None,
             explanation=(
-                "DSA proved every mathematical Int value and every retained ask/vow intermediate is within signed int64"
+                ("DSA proved every native int64-ABI input, body value and retained ask/vow arithmetic intermediate is within signed int64" if native_abi_inputs else "DSA proved every mathematical Int input, body value and retained ask/vow arithmetic intermediate is within signed int64")
                 if verdict == "PROVEN" else
                 "DSA found a value or contract/body intermediate outside signed int64"
                 if verdict == "BREACH" else
@@ -196,6 +216,7 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
                 lowering_semantics=LOWERING_SEMANTICS,
                 all_values_and_intermediates_in_range=True,
                 act_name=act.name,
+                input_domain="native-int64-abi" if native_abi_inputs else "mathematical-int",
             )
         else:
             proof = None
