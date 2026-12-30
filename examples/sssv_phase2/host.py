@@ -84,8 +84,8 @@ class SSSVPhase2Host:
 
         def read_text(values, _vm):
             raw = read_broker.read_text(values[0], values[1])
-            self.validate_record(raw)
-            return raw
+            fields = self.validate_record(raw)
+            return fields.get("record", "")
 
         def write_text(values, _vm):
             return write_broker.write_text(values[0], values[1], values[2])
