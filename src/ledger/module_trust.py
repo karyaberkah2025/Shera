@@ -210,7 +210,13 @@ def read_module_ledger(project_root: str | Path, realm: str) -> dict:
     return ledger
 
 
-def verify_module_ledger(stored: dict, expected: dict, threshold: float) -> list[str]:
+def verify_module_ledger(
+    stored: dict,
+    expected: dict,
+    threshold: float,
+    assumptions: set[tuple[str, str]] | None = None,
+) -> list[str]:
+    assumptions = assumptions or set()
     failures = []
     module = stored.get("module")
     integrity = stored.get("integrity")
@@ -246,10 +252,13 @@ def verify_module_ledger(stored: dict, expected: dict, threshold: float) -> list
                 failures.append("UNKNOWN: malformed module DSA obligation record")
                 continue
             verdict = item.get("verdict")
+            module_act = (module.get("realm", "<unknown>"), item["act"])
+            if verdict == "UNKNOWN" and module_act in assumptions:
+                continue
             if verdict != "PROVEN":
                 failures.append(
                     f"{verdict if verdict in ('UNKNOWN', 'BREACH') else 'UNKNOWN'}: "
-                    f"module {module.get('realm', '<unknown>')}.{item['act']} "
+                    f"module {module_act[0]}.{item['act']} "
                     f"has a non-PROVEN DSA obligation"
                 )
 
