@@ -1771,6 +1771,7 @@ def cmd_run(args):
                     not isinstance(entry,dict)
                     or entry.get("effect")!="IO"
                     or operation not in (entry.get("operations") or [])
+                    or entry.get("foreign_binding")!=f"fs.{operation}"
                     or entry.get("scope")!=scope
                 ):
                     raise RuntimeGuardError(
