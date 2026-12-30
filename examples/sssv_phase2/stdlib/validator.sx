@@ -1,6 +1,6 @@
 realm examples.sssv_phase2.stdlib.validator
 
-/// Validates a bounded key=value record snapshot already read through FileReadCap.
+/// Validates a bounded key=value field in the single file-content snapshot.
 act parse_field [input ~ Text, key ~ Text] give Result<Text,Text>
     pact
         ask key.len > 0
