@@ -64,7 +64,12 @@ class Interpreter:
             for variant_name in variants:
                 self.variant_owners[variant_name]=shape_name
         self.seal_types={s.name:str(s.type) for s in program.seals}
-        self.seals={s.name:self.wrap(self.eval_expr(s.value,{},self.seal_types,str(s.type)),str(s.type)) for s in program.seals}
+        # Calls made while evaluating seal initializers may enter an act that
+        # reads the seal environment. Seed it before evaluating any initializer.
+        self.seals={}
+        for seal in program.seals:
+            value=self.eval_expr(seal.value,{},self.seal_types,str(seal.type))
+            self.seals[seal.name]=self.wrap(value,str(seal.type))
 
     def _variants_for_type(self,type_name):
         variants=builtin_variants(type_name)
