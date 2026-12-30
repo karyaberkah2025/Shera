@@ -203,6 +203,14 @@ act concat [a ~ Text, b ~ Text] give Text
             # reused by invocation two; only the host-owned copy is durable.
             self.assertNotEqual(ctypes.string_at(first_pointer, 3), host_copy)
 
+    def test_interpreter_text_arena_budget_matches_native_guard_category(self):
+        source = '''realm e1c.interpreter_budget
+act concat [a ~ Text, b ~ Text] give Text
+{ give a + b }'''
+        program = parse(source)
+        with self.assertRaisesRegex(RuntimeGuardError, "TEXT_ARENA_EXHAUSTED"):
+            Interpreter(program).call("concat", ["a" * 600000, "b" * 600000])
+
     @unittest.skipIf(wasmtime is None, "wasmtime Python runtime is unavailable")
     def test_wasm_interpreter_parity_utf8_and_host_copy_lifetime(self):
         clang = shutil.which("clang-18") or shutil.which("clang")
@@ -327,6 +335,8 @@ act concat [a ~ Text, b ~ Text] give Text
             self.assertEqual(second[2].decode("utf-8"), "replacement🙂漢字")
             memory = stores["concat"][1]["memory"]
             self.assertNotEqual(bytes(memory.read(stores["concat"][0], first[0], first[0] + first[1])), host_copy)
+            # The WASM arena has the same 1 MiB budget and status category.
+            self.assertEqual(invoke("concat", ["a" * 600000, "b" * 600000], "Text"), 1)
 
     def test_native_invalid_utf8_and_arena_overflow_have_categories(self):
         one = '''realm e1c.invalid

@@ -70,3 +70,11 @@ This is the package/compiler implementation version. The canonical language cont
 - Interpreter Text materialization now consumes a per-top-level-call 1 MiB budget.
 - Added WASM32 ptr+len snapshot validation helper and focused runtime contract tests.
 - Native C lowering, native host ABI integration, authenticated WASM Text integration, and cross-target acceptance remain OPEN.
+
+
+## E1-C direct Text ABI implementation slice — 2026-12-30
+
+- Added bounded C lowering for direct Text ptr+len parameters, 1 MiB per-instance arena, explicit trailing NUL, strict UTF-8 validation, and status categories.
+- Added native host ptr+len marshaling and copy-out validation; added WASM linear-memory scratch marshaling, result-range checks, and copy-out.
+- Added interpreter/native/WASM UTF-8 corpus parity tests, sequential-call host-copy lifetime tests, and arena guard tests.
+- Supported lowering remains intentionally narrow; mixed ABI, effects, foreign calls, local bindings/control flow, and aggregate Text remain fail-closed. Runner acceptance is pending.
