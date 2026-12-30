@@ -117,6 +117,50 @@ act unsafe_map [value ~ Option<Int>] give Option<Int> {
             errors,
         )
 
+    def test_option_map_supports_text_and_bool_callbacks(self):
+        source = """realm stdlib.readiness_map_primitives
+act identity_text [x ~ Text] give Text {
+    give x
+}
+act negate_bool [x ~ Bool] give Bool {
+    give !x
+}
+act map_text [value ~ Option<Text>] give Option<Text> {
+    give map[value, identity_text]
+}
+act map_bool [value ~ Option<Bool>] give Option<Bool> {
+    give map[value, negate_bool]
+}
+"""
+        program = parse(source)
+        self.assertEqual(check(program).errors, [])
+        interpreter = Interpreter(program)
+        some_text = {"tag": "OptionSome", "values": ["shera"]}
+        none_text = {"tag": "OptionNone", "values": []}
+        some_bool = {"tag": "OptionSome", "values": [True]}
+        self.assertEqual(
+            interpreter.call("map_text", [some_text]),
+            {"tag": "OptionSome", "values": ["shera"]},
+        )
+        self.assertEqual(
+            interpreter.call("map_text", [none_text]),
+            {"tag": "OptionNone", "values": []},
+        )
+        self.assertEqual(
+            interpreter.call("map_bool", [some_bool]),
+            {"tag": "OptionSome", "values": [False]},
+        )
+
+    def test_unwrap_without_is_some_guard_is_rejected(self):
+        source = """realm stdlib.readiness_unguarded_unwrap
+act unsafe [value ~ Option<Int>] give Int {
+    give unwrap[value]
+}
+"""
+        errors = check(parse(source)).errors
+        self.assertTrue(errors, "unwrap without an explicit safe API must not type-check")
+        self.assertTrue(any("unknown identifier unwrap" in error for error in errors), errors)
+
     def test_builtin_variant_names_cannot_be_redefined_by_user_shapes(self):
         source = """realm stdlib.readiness_reserved
 shape Collision {
