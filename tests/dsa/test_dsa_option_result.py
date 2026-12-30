@@ -113,7 +113,8 @@ act map_value [value ~ Option<{item_type}>] give Option<{item_type}>
     give map[value, transform]
 }}
 """
-            report = self.verify(source)
+            reports = verify_program(parse(source), 2)
+            report = next(item for item in reports if item.act == "map_value")
             self.assertEqual(report.verdict, "PROVEN", report.explanation)
 
     def test_result_int_text_safe_division_is_proven(self):
