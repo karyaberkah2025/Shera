@@ -69,6 +69,12 @@ jobs:
         run: python -m unittest tests.stdlib.test_readiness tests.interp.test_interpreter -v
       - name: F2-C DSA Option and Result acceptance
         run: python -m unittest tests.dsa.test_dsa_option_result -v
+      - name: E6 professional developer experience acceptance
+        run: |
+          set -euo pipefail
+          python -m unittest tests.test_e6_dx -v
+          python -m unittest discover -v
+
       - name: E5 verified Option and Result primitive collections
         run: |
           set -euo pipefail
