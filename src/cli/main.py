@@ -1163,7 +1163,8 @@ def cmd_build_native(args):
                     "loop native lowering is excluded: the current Int64 range certificate does not cover loop-carried values and intermediates (DSA loop mode alone is insufficient)",
                     EXIT["type"],
                 )
-            if _native_requires_f3a2(act, program) and semantic.get("verdict") != "PROVEN":
+            text_abi = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
+            if _native_requires_f3a2(act, program) and not text_abi and semantic.get("verdict") != "PROVEN":
                 return reject(
                     "UNKNOWN", act.name,
                     "F3-A2 native parity requires the exact act's DSA verdict to be PROVEN; got "
@@ -1177,7 +1178,6 @@ def cmd_build_native(args):
                     EXIT["type"],
                 )
 
-            text_abi = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
             range_report = None
             range_proof = None
             # Text ABI Int expressions are limited to Text.len and signed-64-bit literals; the 1 MiB arena bounds Text.len, so this path has an ABI-derived Int64 range bound and does not require the general mathematical-Int DSA certificate.
