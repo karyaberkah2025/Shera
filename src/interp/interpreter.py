@@ -3,6 +3,7 @@ import time
 from src.ast.nodes import *
 from src.runtime.capabilities import HostFunctionRegistry
 from src.runtime.filesystem import FileReadCapability, FileWriteCapability
+from src.runtime.text_abi import TextArena, TextABIError
 
 def split_generic_type(type_name):
     if not isinstance(type_name,str) or "<" not in type_name or not type_name.endswith(">"):
@@ -38,6 +39,7 @@ class Interpreter:
         self.program=program; self.max_steps=max_steps; self.steps=0
         self.host_functions=host_functions or HostFunctionRegistry()
         self.call_stack=[]
+        self.text_arena=TextArena()
         self.acts={a.name:a for a in program.acts}
         self.forms={f.name:{x.name:str(x.type) for x in f.fields} for f in program.forms}
         self.form_type_refs={f.name:{x.name:x.type for x in f.fields} for f in program.forms}
@@ -135,10 +137,9 @@ class Interpreter:
             if not isinstance(value,str):
                 raise RuntimeGuardError(f"{context}: expected Text")
             try:
-                value.encode("utf-8")
-            except UnicodeEncodeError as exc:
-                raise RuntimeGuardError(f"{context}: Text must be valid UTF-8") from exc
-            return value
+                return self.text_arena.copy_text(value)
+            except TextABIError as exc:
+                raise RuntimeGuardError(f"{context}: {exc}") from exc
         if name in ("Int","Int8","Int16","Int32","Int64"):
             if isinstance(value,bool) or not isinstance(value,int):
                 raise RuntimeGuardError(f"{context}: expected {name}")
@@ -321,6 +322,8 @@ class Interpreter:
                     f"{caller.name}: calling {name} requires propagated touch effect(s): "
                     + ", ".join(missing)
                 )
+        if not self.call_stack:
+            self.text_arena.reset()
         self.call_stack.append(name)
         try:
             env=dict(self.seals); types=dict(self.seal_types)
@@ -362,10 +365,9 @@ class Interpreter:
         if k=="number": return self.wrap(e.value,hint or "Int")
         if k=="text":
             try:
-                e.value.encode("utf-8")
-            except UnicodeEncodeError as exc:
-                raise RuntimeGuardError("Text literal must be valid UTF-8") from exc
-            return e.value
+                return self.text_arena.copy_text(e.value)
+            except TextABIError as exc:
+                raise RuntimeGuardError(str(exc)) from exc
         if k=="bool": return e.value
         if k=="ident":
             if e.value in env: return env[e.value]
@@ -402,7 +404,13 @@ class Interpreter:
             operand_type=self.numeric_operand_type(e.children[0],e.children[1],types,hint)
             a=self.eval_expr(e.children[0],env,types,operand_type)
             b=self.eval_expr(e.children[1],env,types,operand_type)
-            if op=="+": return self.wrap(a+b,operand_type)
+            if op=="+":
+                if operand_type=="Text":
+                    try:
+                        return self.text_arena.copy_text(a+b)
+                    except TextABIError as exc:
+                        raise RuntimeGuardError(str(exc)) from exc
+                return self.wrap(a+b,operand_type)
             if op=="-": return self.wrap(a-b,operand_type)
             if op=="*": return self.wrap(a*b,operand_type)
             if op=="/":

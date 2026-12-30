@@ -62,3 +62,10 @@ WASM uses the same pointer/length and status semantics, with all pointers repres
 5. Unsupported aggregate/nested Text cases remain explicitly rejected; no E4 scope leaks into E1-C.
 6. Existing E1-A, E2-A, E1-B, native scalar, WASM B3, capability, strict-trust, and full regression suites pass.
 7. All implementation, tests, generated ABI documentation, tutorial, HONESTY, CHANGELOG, and version/semantics identity updates are included in the same accepted implementation commit. E1-C closes only on one exact Runner commit where every acceptance item passes.
+
+
+## Runtime groundwork recorded in this commit
+
+The interpreter now charges each Text materialization against a per-top-level-call 1 MiB arena budget, reserves the trailing NUL byte, rejects invalid UTF-8 with the stable `TEXT_INVALID_UTF8` category, and rejects exhaustion with `TEXT_ARENA_EXHAUSTED`. A reusable runtime contract module also models borrowed-view invalidation and validates WASM32 pointer/length ranges.
+
+**This is not the complete E1-C ABI implementation.** The C compiler lowering, native shared-library ptr+len marshaling, authenticated WASM execution integration, and cross-target parity/lifetime acceptance are still OPEN. The runtime helper tests are not evidence of native/WASM execution parity.

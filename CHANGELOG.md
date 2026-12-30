@@ -62,3 +62,11 @@ This is the package/compiler implementation version. The canonical language cont
 - Owner selected Shera Secure State Validator (SSSV) as the intended E3 professional flagship. This is a product direction only; implementation and the separate E3 threat-model/design gate remain OPEN.
 - Tightened the E1-C Text arena contract: every materialized payload reserves checked `len + 1` bytes and receives an explicit trailing NUL at offset `len`. Shera continues to use ptr+len as the authoritative representation; embedded NUL must be handled explicitly at any NUL-terminated C API boundary.
 - Updated the tutorial with the borrowed-view lifetime and host-copy rule. This documentation-only commit does not implement E1-C or claim acceptance.
+
+
+## E1-C runtime groundwork — 2026-12-30
+
+- Added the reusable Text arena contract with checked len+1 allocation, explicit NUL sentinel, UTF-8 validation, stable failure categories, and borrowed-view generation invalidation.
+- Interpreter Text materialization now consumes a per-top-level-call 1 MiB budget.
+- Added WASM32 ptr+len snapshot validation helper and focused runtime contract tests.
+- Native C lowering, native host ABI integration, authenticated WASM Text integration, and cross-target acceptance remain OPEN.
