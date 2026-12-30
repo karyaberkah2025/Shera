@@ -61,6 +61,7 @@ class ActDecl:
     body: list[Stmt] = field(default_factory=list)
     line: int = 0
     generic_params: list[GenericParam] = field(default_factory=list)
+    doc_string: str = ""
 
 @dataclass
 class BondDecl:
@@ -71,6 +72,7 @@ class BondDecl:
 class FormDecl:
     name: str
     fields: list[Field]
+    doc_string: str = ""
 
 @dataclass
 class ShapeDecl:
