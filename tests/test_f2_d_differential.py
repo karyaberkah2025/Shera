@@ -131,24 +131,26 @@ act list_text [items ~ List<Text>] give Bool
             "result_text": False,
             "list_text": False,
         })
-        for name in ("option_text", "result_text", "list_text"):
+        for name in ("option_text", "result_text"):
             with self.subTest(act=name):
                 report = reports[name]
-                self.assertEqual(report.verdict, "UNKNOWN", report.explanation)
-                self.assertNotIn("act has no vow", report.explanation or "")
-                self.assertTrue(
-                    any(
-                        marker in (report.explanation or "").lower()
-                        for marker in ("unsupported", "outside", "closed shape")
-                    ),
-                    report.explanation,
-                )
+                self.assertEqual(report.verdict, "BREACH", report.explanation)
+                self.assertIsNotNone(report.counter_example, report.explanation)
                 print({
                     "f2d_fixture": name,
                     "dsa": report.verdict,
                     "interpreter": runtime_cases[name],
                     "reason": report.explanation,
                 })
+        list_report = reports["list_text"]
+        self.assertEqual(list_report.verdict, "UNKNOWN", list_report.explanation)
+        self.assertTrue(
+            any(
+                marker in (list_report.explanation or "").lower()
+                for marker in ("unsupported", "outside", "closed shape")
+            ),
+            list_report.explanation,
+        )
 
 
 if __name__ == "__main__":
