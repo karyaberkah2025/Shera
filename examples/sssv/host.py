@@ -55,7 +55,7 @@ class SSSVHost:
 
     def __init__(self, project_root: str | Path):
         self.root = Path(project_root).resolve(strict=True)
-        self.entry = Path("examples/sssv/main.sx")
+        self.entry = self.root / "examples/sssv/main.sx"
         self.policy_path = self.root / "examples/sssv/sssv.policy"
 
     @staticmethod
