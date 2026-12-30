@@ -28,10 +28,10 @@ act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] g
 {
     hold raw = read_field[read_cap, input_path, "record"]
     hold optional_raw = read_field[read_cap, input_path, "note"]
-    hold parsed = parse_field["record", raw]
+    hold parsed = flow raw == "__SHERA_MISSING_RECORD__" then ResultErr["missing field"] else parse_field["record", raw]
     flow parsed
         | ResultOk[value] -> {
-            hold optional = optional_field["note", optional_raw]
+            hold optional = flow optional_raw == "__SHERA_MISSING_RECORD__" then OptionNone else optional_field["note", optional_raw]
             flow optional
                 | OptionSome[note] -> {
                     write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value + "\n" + note]
