@@ -1,21 +1,22 @@
 realm examples.sssv_phase2.stdlib.validator
 
-/// Validates a bounded key=value field value extracted from the record.
-act parse_field [key ~ Text, input ~ Text] give Result<Text,Text>
+/// Validates a bounded key=value field in a single file-content snapshot.
+act parse_field [input ~ Text, key ~ Text] give Result<Text,Text>
     pact
         ask key.len > 0
         ask input.len > 0
         ask input.len <= 500
+        ask input.contains(key + "=")
         vow result == ResultOk[input]
 {
     give ResultOk[input]
 }
 
-/// Represents a present optional field value as Some.
-act optional_field [key ~ Text, input ~ Text] give Option<Text>
+/// Represents a present optional field in the same file-content snapshot as Some.
+act optional_field [input ~ Text, key ~ Text] give Option<Text>
     pact
         ask key.len > 0
-        ask input != "__SHERA_MISSING_RECORD__"
+        ask input.contains(key + "=")
         ask input.len <= 500
         vow result == OptionSome[input]
 {
