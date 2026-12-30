@@ -2,6 +2,7 @@ from __future__ import annotations
 import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
+from src.compiler.monomorphize import monomorphize_program, GenericInstantiationError
 from src.lexer.lexer import LexError
 from src.checker.checker import check
 from src.dsa.solver import verify_program, solver_version, DSA_SEMANTICS
@@ -284,6 +285,10 @@ def cmd_check(args):
         policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,json.JSONDecodeError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
+    try:
+        linked.program=monomorphize_program(linked.program)
+    except GenericInstantiationError as exc:
+        print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
     r=check_or_exit(linked.program, policy=policy)
     print(json.dumps({"status":"OK","realm":linked.entry.realm,"linked_realms":list(linked.order),"errors":r.errors,"warnings":r.warnings},indent=2))
     return 0
@@ -482,6 +487,10 @@ def cmd_verify(args):
         print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
     p=linked.program
     try:
+        p=monomorphize_program(p)
+    except GenericInstantiationError as exc:
+        print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
+    try:
         policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,TrustArtifactError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
@@ -543,6 +552,10 @@ def cmd_build(args):
                 print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
             p=linked.program
             linked_realms=list(linked.order)
+        try:
+            p=monomorphize_program(p)
+        except GenericInstantiationError as exc:
+            print(f"generic instantiation error in {path}: {exc}",file=sys.stderr); return EXIT["type"]
         r=check(p, policy=capability_policy)
         if r.errors:
             print(json.dumps({"file":str(path),"realm":p.realm,"errors":r.errors},indent=2),file=sys.stderr); return EXIT["type"]
@@ -1136,6 +1149,10 @@ def cmd_build_native(args):
                 program = load_linked_project(path).program
             except ModuleResolutionError as exc:
                 return reject("REJECTED", str(path), str(exc), EXIT["module"])
+        try:
+            program = monomorphize_program(program)
+        except GenericInstantiationError as exc:
+            return reject("REJECTED", str(path), f"generic instantiation error: {exc}", EXIT["type"])
         checked = check(program, policy=capability_policy)
         if checked.errors:
             invalid_foreign = next((act for act in program.acts if act.foreign), None)
@@ -1814,6 +1831,10 @@ def cmd_run(args):
         print(f"trust/module error: {e}",file=sys.stderr)
         return EXIT["audit"] if isinstance(e,TrustArtifactError) else EXIT["module"]
     p=linked.program
+    try:
+        p=monomorphize_program(p)
+    except GenericInstantiationError as exc:
+        print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
     try:
         policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,json.JSONDecodeError) as e:
