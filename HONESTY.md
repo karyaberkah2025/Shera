@@ -1327,3 +1327,10 @@ The historical web application at commit `7b69d3eaa1698aa9541ff6265b1860441229cd
 ## E1-C design status — OPEN
 
 The E1-C ABI/lifetime contract is recorded in `docs/E1C-TEXT-ABI.md`. This is a design baseline, not implementation or acceptance evidence. No native/WASM Text parity or E1-C closure is claimed on this documentation commit.
+
+
+## E1-C ABI safety refinement — 2026-12-30
+
+The owner selected **Shera Secure State Validator (SSSV)** as the E3 professional flagship direction. SSSV is a planned application, not an implemented or accepted product: it is intended to validate untrusted state/configuration/build-manifest inputs against Shera pact invariants, write only validated output through explicit filesystem capabilities, and retain auditable verification evidence. Its parser, threat model, file format, quarantine policy, ledger schema, and acceptance tests still require a separate E3 design.
+
+E1-C remains **implementation OPEN**. The ABI design now requires every arena Text materialization to reserve checked `len + 1` bytes, copy the exact payload, and write a trailing NUL at offset `len`. This sentinel is excluded from Shera's logical byte length and all Text operations. The pointer-plus-length pair remains authoritative. The sentinel does not make embedded-NUL payloads safe for arbitrary C string APIs; such APIs must be avoided for those payloads or guarded by an explicit embedded-NUL policy. No native/WASM implementation or E1-C acceptance is claimed by this documentation update.

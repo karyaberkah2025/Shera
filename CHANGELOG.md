@@ -55,3 +55,10 @@ This is the package/compiler implementation version. The canonical language cont
 - Added `docs/E1C-TEXT-ABI.md` to lock the bounded direct-Text ABI, byte semantics, 1 MiB per-invocation arena budget, invalid-UTF-8 and allocation failure categories, and per-instance return-view lifetime before implementation.
 - The ABI design commit is not E1-C implementation evidence. E1-C remains OPEN until interpreter/native/WASM parity, lifetime, invalid-UTF-8, budget-exhaustion, and full regression acceptance pass on one exact Runner commit.
 - Corrected the E3 roadmap: the owner withdrew Task Manager as the assumed flagship and requested a more professional application. Product selection is pending; no substitute is invented.
+
+
+## E1-C ABI safety refinement — 2026-12-30
+
+- Owner selected Shera Secure State Validator (SSSV) as the intended E3 professional flagship. This is a product direction only; implementation and the separate E3 threat-model/design gate remain OPEN.
+- Tightened the E1-C Text arena contract: every materialized payload reserves checked `len + 1` bytes and receives an explicit trailing NUL at offset `len`. Shera continues to use ptr+len as the authoritative representation; embedded NUL must be handled explicitly at any NUL-terminated C API boundary.
+- Updated the tutorial with the borrowed-view lifetime and host-copy rule. This documentation-only commit does not implement E1-C or claim acceptance.

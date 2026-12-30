@@ -282,3 +282,14 @@ Before depending on a feature, consult:
 - [IMPLEMENTATION.md](../IMPLEMENTATION.md) — implementation inventory.
 - [The canonical v0.1.2 specification](../spec/SHERA-SPEC-v0.1.2.md) — language contract.
 - [Standard-library readiness](../stdlib/README.md) — current `Option`/`Result` boundaries.
+
+
+## 10. Direct Text ABI and borrowed return lifetime (E1-C)
+
+The direct Text ABI uses a pointer plus an explicit UTF-8 byte length. The length is authoritative: it is not a C-string length and does not count Unicode characters. The native/WASM boundary validates UTF-8 and rejects malformed pointer/length ranges before evaluating an act.
+
+For safety and controlled C interoperability, every Text byte sequence materialized in the per-instance arena reserves **length + 1** bytes. Shera copies the payload and writes a trailing zero byte at offset `len`. That sentinel is outside the logical Text value: it is excluded from length, equality, concatenation, and containment. Code must continue to use the explicit length. A C API that scans until NUL must not receive arbitrary Shera Text containing an embedded NUL unless truncation is explicitly intended; prefer length-aware C APIs.
+
+Each loaded native library or WASM module instance has an isolated arena with a 1 MiB maximum. The arena is reset at the start of the next act invocation on that same instance. Therefore, a returned Text is a borrowed view valid only until the next call on its owning instance. The host must copy the returned `len` bytes into host-owned memory before invoking that instance again. A host copy remains valid after later calls; the borrowed pointer does not. Calls on a different instance do not invalidate it.
+
+This is an FFI lifetime contract, not a general ownership or garbage-collection guarantee. Text nested in aggregates and unsupported ABI shapes remain outside E1-C. The implementation and exact acceptance status are tracked in `docs/E1C-TEXT-ABI.md` and `HONESTY.md`.
