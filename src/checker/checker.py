@@ -747,7 +747,7 @@ class Checker:
                     required = "Eq" if op in ("==","!=") else "Ord"
                     declared = self.generic_traits[generic_name]
                     if declared != "Ord" and required == "Ord":
-                        self.error(f"{e.line}:{e.column}: generic type {generic_name} needs trait Ord for operator {op}; saran: deklarasikan batas parameter sebagai {generic_name} ~ Ord (hint: add ~ Ord to the generic parameter)")
+                        self.error(f"{e.line}:{e.column}: generic type {generic_name} requires trait Ord for operator {op}; saran: deklarasikan batas parameter sebagai {generic_name} ~ Ord (hint: add ~ Ord to the generic parameter)")
                     elif declared not in ("Eq","Ord"):
                         self.error(f"{e.line}:{e.column}: generic type {generic_name} does not provide trait {required}; saran: deklarasikan batas parameter sebagai {generic_name} ~ {required} (hint: add ~ {required} to the generic parameter)")
                     if a != b:
