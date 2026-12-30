@@ -185,5 +185,9 @@ def monomorphize_program(program: Program) -> Program:
     for seal in result.seals:
         seal.value = rewrite_expr(seal.value, {})
 
-    result.acts = rewritten_acts + [instances[key] for key in sorted(instances)]
+    specialized_names = {key[0] for key in instances}
+    result.acts = [
+        act for act in rewritten_acts
+        if not (act.generic_params and act.name in specialized_names)
+    ] + [instances[key] for key in sorted(instances)]
     return result
