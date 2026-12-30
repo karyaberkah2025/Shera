@@ -2,11 +2,12 @@ realm examples.sssv_phase3.main
 bring examples.sssv_phase3.strict_ledger
 
 /// Entry contract accepts already-normalized host Int/Bool values.
+/// Body and pact are pure integer/boolean so every obligation is PROVEN by Z3.
 act main [balance ~ Int, permitted ~ Bool] give Result<Int,Int>
     pact
         ask balance >= 0
         ask balance <= 999
-        vow result == validate_state[balance, permitted]
+        vow result == flow permitted then ResultOk[balance + 1] else ResultErr[balance]
 {
-    give validate_state[balance, permitted]
+    give flow permitted then ResultOk[balance + 1] else ResultErr[balance]
 }

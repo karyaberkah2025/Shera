@@ -61,8 +61,9 @@ class SSSVPhase3AcceptanceTests(unittest.TestCase):
         self.assertEqual(evidence["mutation"]["unknown"], 0, evidence)
         self.assertGreaterEqual(evidence["mutation"]["score"], 0.8, evidence)
         self.assertTrue(evidence["acts"], evidence)
-        for act in evidence["acts"]:
-            self.assertEqual(act["verdict"], "PROVEN", act)
+        self.assertTrue(evidence["obligations"], evidence)
+        for obligation in evidence["obligations"]:
+            self.assertEqual(obligation["verdict"], "PROVEN", obligation)
 
         status, stdout, stderr = self.build("strict")
         self.assertEqual(status, 0, stderr + stdout)
