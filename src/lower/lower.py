@@ -603,6 +603,7 @@ def _lower_native_text_act(act, *, target, source_files_hash):
         ])
     for ask in act.asks:
         state["prelude"] = []
+        state["declarations"] = []
         ask_code = _text_c_expr(ask, env, "Bool", state)
         body.extend(state["declarations"])
         body.extend(state["prelude"])
@@ -615,6 +616,7 @@ def _lower_native_text_act(act, *, target, source_files_hash):
     body.append(f"    {('shera_text' if return_type == 'Text' else 'bool' if return_type == 'Bool' else 'int64_t')} _shera_result = {value};")
     for vow in act.vows:
         state["prelude"] = []
+        state["declarations"] = []
         vow_code = _text_c_expr(vow, {**env, "result": return_type}, "Bool", state)
         body.extend(state["declarations"])
         body.extend(state["prelude"])
@@ -628,7 +630,6 @@ def _lower_native_text_act(act, *, target, source_files_hash):
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
-#include <string.h>
 #include <limits.h>
 
 typedef struct { const uint8_t *ptr; uint32_t len; } shera_text;
@@ -636,6 +637,8 @@ static uint8_t shera_text_arena[1048576];
 static uint32_t shera_text_arena_used = 0u;
 const uint8_t *shera_text_arena_base(void) { return shera_text_arena; }
 uint32_t shera_text_arena_capacity(void) { return (uint32_t)sizeof(shera_text_arena); }
+static void shera_text_bytes_copy(uint8_t *dst, const uint8_t *src, uint32_t n) { for (uint32_t i = 0u; i < n; ++i) dst[i] = src[i]; }
+static int32_t shera_text_bytes_equal(const uint8_t *a, const uint8_t *b, uint32_t n) { for (uint32_t i = 0u; i < n; ++i) if (a[i] != b[i]) return 0; return 1; }
 static int32_t shera_text_utf8_valid(const uint8_t *s, uint32_t n) {
     uint32_t i = 0u;
     while (i < n) {
@@ -666,7 +669,7 @@ static int32_t shera_text_alloc(const uint8_t *src, uint32_t len, shera_text *ou
     if (!shera_text_utf8_valid(src, len)) return 2;
     if (len == UINT32_MAX || len + 1u > (uint32_t)sizeof(shera_text_arena) - shera_text_arena_used) return 1;
     uint8_t *dst = shera_text_arena + shera_text_arena_used;
-    if (len != 0u) memcpy(dst, src, len);
+    if (len != 0u) shera_text_bytes_copy(dst, src, len);
     dst[len] = 0u;
     shera_text_arena_used += len + 1u;
     out->ptr = dst; out->len = len;
@@ -677,19 +680,19 @@ static int32_t shera_text_concat(shera_text a, shera_text b, shera_text *out) {
     uint32_t len = a.len + b.len;
     if (len == UINT32_MAX || len + 1u > (uint32_t)sizeof(shera_text_arena) - shera_text_arena_used) return 1;
     uint8_t *dst = shera_text_arena + shera_text_arena_used;
-    if (a.len) memcpy(dst, a.ptr, a.len);
-    if (b.len) memcpy(dst + a.len, b.ptr, b.len);
+    if (a.len) shera_text_bytes_copy(dst, a.ptr, a.len);
+    if (b.len) shera_text_bytes_copy(dst + a.len, b.ptr, b.len);
     dst[len] = 0u; shera_text_arena_used += len + 1u;
     out->ptr = dst; out->len = len; return 0;
 }
 static bool shera_text_equal(shera_text a, shera_text b) {
-    return a.len == b.len && (a.len == 0u || memcmp(a.ptr, b.ptr, a.len) == 0);
+    return a.len == b.len && (a.len == 0u || shera_text_bytes_equal(a.ptr, b.ptr, a.len));
 }
 static bool shera_text_contains(shera_text a, shera_text b) {
     if (b.len == 0u) return true;
     if (b.len > a.len) return false;
     for (uint32_t i = 0u; i <= a.len - b.len; ++i)
-        if (memcmp(a.ptr + i, b.ptr, b.len) == 0) return true;
+        if (shera_text_bytes_equal(a.ptr + i, b.ptr, b.len)) return true;
     return false;
 }
 """

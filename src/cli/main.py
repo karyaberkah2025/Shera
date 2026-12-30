@@ -1185,14 +1185,15 @@ def cmd_build_native(args):
                 scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
                 if any(str(param.type) not in scalar_types for param in act.params) or str(act.return_type) not in scalar_types:
                     return reject("REJECTED", act.name, "--exe requires scalar argv parameters and a scalar return type", EXIT["type"])
-            elide_guards = (not exe_mode) and semantic.get("verdict") == "PROVEN" and semantic_proof is not None
+            text_abi = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
+            elide_guards = (not exe_mode) and (not text_abi) and semantic.get("verdict") == "PROVEN" and semantic_proof is not None
             try:
                 c_source = lower_native_act(
                     act,
                     source_files_hash=aggregate_hash,
                     dsa_semantics=DSA_SEMANTICS,
                     range_proof=range_proof,
-                    semantic_proof=semantic_proof,
+                    semantic_proof=None if text_abi else semantic_proof,
                     elide_guards=elide_guards,
                     program=program,
                     target=target,
@@ -1434,7 +1435,7 @@ def _native_abi_input(type_name, value, shape_defs, owned):
             raise ValueError("TEXT_INVALID_UTF8: native Text argument is not valid UTF-8") from exc
         if len(payload) > 0xFFFFFFFF:
             raise ValueError("TEXT_ABI_INVALID: native Text argument exceeds uint32 length")
-        buffer = ctypes.create_string_buffer(payload + b"\\0", len(payload) + 1)
+        buffer = ctypes.create_string_buffer(payload + b"\0", len(payload) + 1)
         owned.append(buffer)
         return ctypes.cast(buffer, ctypes.POINTER(ctypes.c_uint8)), len(payload)
     ctype = _native_type_for_abi(type_name, shape_defs)

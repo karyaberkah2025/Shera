@@ -106,7 +106,10 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
             raise ValueError("signed WASM manifest contains an invalid export name")
         exports = instance.exports(store)
         if abi.get("text_abi"):
-            memory = exports.get("memory")
+            try:
+                memory = exports["memory"]
+            except KeyError:
+                memory = None
             if memory is None:
                 raise ValueError("TEXT_ABI_INVALID: WASM module does not export linear memory")
             scratch = bytearray()
@@ -137,12 +140,12 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
             return_type = abi.get("return_type")
             if return_type == "Text":
                 out_ptr_slot = memory.data_len(store) + len(scratch)
-                scratch.extend(b"\\0" * 8)
+                scratch.extend(b"\0" * 8)
                 out_len_slot = out_ptr_slot + 4
                 call_args.extend([out_ptr_slot, out_len_slot])
             elif return_type == "Bool":
                 out_value_slot = memory.data_len(store) + len(scratch)
-                scratch.extend(b"\\0")
+                scratch.extend(b"\0")
                 call_args.append(out_value_slot)
             elif return_type == "Int64":
                 out_value_slot = memory.data_len(store) + len(scratch)
