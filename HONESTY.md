@@ -32,7 +32,7 @@ This is the current implementation boundary. Historical audit entries below rema
 
 ## E1-A Text runtime and DSA sequence model
 
-Text runtime values must be valid UTF-8. Text.len counts UTF-8 bytes, equality and inequality are byte-wise, concatenation preserves the byte sequence, and Text.contains uses byte-subsequence containment with Shera existing bracket-call syntax. The DSA maps Text to Z3 Seq(BitVec(8)); unsupported Text operators, regex, normalization, and indexing remain outside the admitted proof fragment. tests/test_e1a_text.py is included as a dedicated CI acceptance step. The exact-commit Runner result is the acceptance evidence; this status does not imply native/WASM Text ABI support, which remains E1-C.
+Text runtime values must be valid UTF-8. Text.len counts UTF-8 bytes, equality and inequality are byte-wise, concatenation preserves the byte sequence, and Text.contains uses byte-subsequence containment with Shera bracket-call syntax. The DSA maps Text to Z3 Seq(BitVec(8)); unsupported Text operators, regex, normalization, and indexing remain outside the admitted proof fragment. tests/test_e1a_text.py is included as a dedicated CI acceptance step. The exact-commit Runner result is the acceptance evidence; this status does not imply native/WASM Text ABI support, which remains E1-C.
 
 ## B1 capability checker and runtime filesystem capability — CLOSED
 
