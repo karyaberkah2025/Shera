@@ -58,7 +58,7 @@ A gate opens only after its dependencies are accepted. Work outside the active g
 | E1-C | Text ABI: interpreter/native/WASM | Pointer+length ABI, per-act bounded arena/lifetime; differential parity across all three targets; reject unsupported ABI cases. |
 | E2 | Core DX | `shera test`; deterministic AST-based `shera fmt`; generated-C `#line` diagnostics mapped to `.sx` locations. |
 | E3 | Flagship application | A real config validator/file processor using Text and capability I/O, with strict policy and reproducible tests across interpreter/native/WASM; external developer usability test. |
-| E4 | User-defined generics | Bounded monomorphization; Text in aggregates such as `List<Text>`; soundness, resource, and code-size limits tested. |
+| E4 | User-defined generics | Bounded monomorphization; Text in aggregates such as `List<Text>` and form/shape payloads; soundness, resource, and code-size limits tested. |
 | E5 | Registry + Trust Constraint Graph | Minimal package manager/registry; signed, content-addressed attestations; transitive re-verification; deterministic graph constraints and dependency trace. |
 | E6 | Concurrency (deferred) | Data-race freedom demonstrated from ownership/resource rules, negative tests, and runtime evidence. No concurrency implementation before E1–E5 and ownership prerequisites. |
 
@@ -76,7 +76,7 @@ A gate opens only after its dependencies are accepted. Work outside the active g
 
 The DSA encoding must model the same byte-sequence semantics as the runtime. The implementation must demonstrate that its selected Z3 sequence/bit-vector representation preserves byte values and operation meaning; a Unicode-string abstraction that changes byte length/equality semantics is not an acceptable substitute.
 
-Supported obligations in E1-A are limited to `len`, `concat`, `eq`, and `contains` over the documented bounded fragment. Unsupported constructs, solver timeout, resource exhaustion, or undecided obligations produce **UNKNOWN**, never PROVEN. Counterexamples produce BREACH. Only a solver proof in the admitted fragment produces PROVEN.
+Supported obligations in E1-A are limited to direct Text values in the documented bounded act fragment: `len`, `concat`, `eq`, and `contains`. Text fields nested in forms/shapes and Text collections are deferred to E4, where aggregate representation and ownership constraints are addressed. Unsupported constructs, solver timeout, resource exhaustion, or undecided obligations produce **UNKNOWN**, never PROVEN. Counterexamples produce BREACH. Only a solver proof in the admitted fragment produces PROVEN.
 
 ### 4.3 Required acceptance matrix
 

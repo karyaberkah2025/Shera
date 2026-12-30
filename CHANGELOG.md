@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- Implemented and accepted E1-A for direct valid UTF-8 Text values: byte-wise length/equality/concatenation/contains backed by Z3 `Seq(BitVec(8))`.
+- Added 11 dedicated E1-A acceptance tests covering PROVEN, BREACH with a concrete fixed-input witness, UNKNOWN/fail-closed cases, UTF-8 multi-byte parity, invalid-UTF-8 rejection, and E4 aggregate deferral. All 11 passed on Runner #504.
+- Changed the DSA semantics identity so proof-cache entries from the previous Text-blind verifier cannot be reused.
+- Updated compiler/package identity to 0.3.0; evidence and signed manifests bound to compiler 0.2.0 become stale and must be regenerated before strict reuse. The canonical language specification remains v0.1.2.
+- E1-A acceptance evidence: commit `2f8a5ce23b20e8f328d3db64b556fd2eabe107db`; [Runner #504 — SUCCESS, 51/51 steps](https://github.com/karyaberkah2025/Shera/actions/runs/52705487829). Aggregate Text remains deferred to E4; native/WASM Text ABI remains E1-C.
+
+
 ## 0.2.0 — 2026-12-30
 
 This is the package/compiler implementation version. The canonical language contract remains SHERA-SPEC v0.1.2.
@@ -19,3 +28,9 @@ This is the package/compiler implementation version. The canonical language cont
 - Adopted the dependency-ordered E1–E6 roadmap and trust-as-resource identity in `docs/BLUEPRINT.md`.
 - Recorded Trust Continuum attestations, stale-evidence/cache invalidation rules, Trust Constraint Graph semantics, explicit capability-boundary constraints, and E1-A byte-wise UTF-8 Text/DSA acceptance contract.
 - This is a strategic contract only; no roadmap feature is claimed implemented by this documentation change. The canonical language specification remains v0.1.2.
+
+## E1-A validation history
+
+- Runner #502 (commit `64047b55192a85a5840d4e05c9d376f85f00b635`) is preserved as RED: 470 tests in the unified v0.1.1 pack, 3 failures. The dedicated E1-A step was skipped. The failures were traced to the assistant changing an established PROVEN diagnostic and leaving an F3-A1 fixture on the prior DSA semantics identity; see HONESTY.md for the exact failure record. No E1-A pass is claimed from this run.
+
+- Runner #503 (commit `992e9752f0524d3e0171c44231689d5c728c855f`) is preserved as RED: the unified pack stopped on one NameError from a stale unqualified DSA semantics fixture reference. The dedicated E1-A step was skipped. See HONESTY.md for the failure details.

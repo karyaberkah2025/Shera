@@ -2,7 +2,7 @@
 
 ## Project identity and implementation stage
 
-Shera is a **Formally Verified Systems Programming Language**: a real systems programming language designed for mathematical safety, secure and dependable systems, and deployable software, with formal verification integrated into its compiler/toolchain. Shera is in its **early core-implementation phase (v0.2 roadmap)**; this describes implementation maturity, while the binding language specification currently remains v0.1.2. The engineering target is production systems software. Production readiness is earned per capability through implementation and reproducible acceptance—not asserted from the project identity.
+Shera is a **Formally Verified Systems Programming Language**: a real systems programming language designed for mathematical safety, secure and dependable systems, and deployable software, with formal verification integrated into its compiler/toolchain. Shera is in its **early core-implementation phase (v0.3 roadmap)**; this describes implementation maturity, while the binding language specification currently remains v0.1.2. The engineering target is production systems software. Production readiness is earned per capability through implementation and reproducible acceptance—not asserted from the project identity.
 
 A complete standard library, production-grade concurrency, package/registry ecosystem, and broad platform/runtime support remain roadmap work (v0.3+ or later). Standalone native executable output is now implemented and accepted for scalar CLI parameters and scalar returns: `build-native --exe` emits a real `main()`, signs the executable digest in the Ed25519 manifest, and strict execution launches the authenticated open descriptor through `/proc/self/fd`. The wrapper retains pact guards and maps guard failure to interpreter runtime exit code 6. Aggregate CLI ABI, foreign acts, and cross-platform portability are not claimed. Unsupported constructs remain explicit rejections, never placeholders.
 
@@ -14,7 +14,8 @@ This is the current implementation boundary. Historical audit entries below rema
 |---|---|---|
 | Installable CLI / interpreter | Implemented | Python package; runtime pact guards |
 | Pact verification | Implemented for a bounded fragment | Z3-backed DSA; PROVEN, BREACH, UNKNOWN remain distinct and fail-closed |
-| Tier 3 | Implemented for current phase | Highest-effort Z3 tier, 30,000 ms timeout; UNKNOWN rejected. Independent certificate checker is v1.0+ research, not a v0.2 blocker |
+| Text runtime + DSA (E1-A) | CLOSED — bounded direct-Text fragment | Runner #504 GREEN on exact commit; 11 dedicated tests plus full regression suite. Aggregate Text remains deferred to E4; native/WASM Text ABI remains E1-C. |
+| Tier 3 | Implemented for current phase | Highest-effort Z3 tier, 30,000 ms timeout; UNKNOWN rejected. Independent certificate checker is v1.0+ research, not a v0.3 blocker |
 | Trust Ledger / Packages-as-Proofs | Implemented for bounded module flows | Source/spec/compiler/mutation evidence and artifact binding; weak transitive evidence rejected by strict policy |
 | B1 capability checker + runtime filesystem read | CLOSED | Host-minted project-root FileReadCap; repeated read_text and explicit forwarding; traversal/symlink escape and JSON forgery rejected |
 | Native shared object | Implemented | .so output; foreign C integration remains an explicit trust boundary |
@@ -28,6 +29,22 @@ This is the current implementation boundary. Historical audit entries below rema
 | Broad platform portability | Not implemented | Strict native executable relies on Linux /proc/self/fd; WASM is freestanding wasm32 |
 | ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification incomplete |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
+
+## E1-A Text runtime and DSA sequence model — CLOSED (bounded direct-Text scope)
+
+E1-A is accepted on exact commit `2f8a5ce23b20e8f328d3db64b556fd2eabe107db`; [Runner #504](https://github.com/karyaberkah2025/Shera/actions/runs/52705487829) completed **SUCCESS**, with all 51/51 steps green. The dedicated `tests/test_e1a_text.py` step passed all 11 tests, and the same run passed the complete regression suite.
+
+Text runtime values/literals are validated as UTF-8. `Text.len` counts UTF-8 bytes; equality/inequality are byte-wise; concatenation preserves byte sequences; `Text.contains[...]` tests byte-subsequence membership. Direct Text values map to Z3 `Seq(BitVec(8))`; supported DSA operations are byte length, equality/inequality, concatenation, and contains. Unsupported Text operations and solver timeouts remain fail-closed. Because `Seq(BitVec(8))` admits invalid UTF-8 byte strings, a BREACH model involving an unconstrained Text symbol is downgraded to UNKNOWN until valid-UTF-8 constraints are modeled; fixed literal asks can still yield concrete Text counterexamples.
+
+Text nested in forms/shapes and collections is deliberately deferred to E4. Native/WASM Text ABI is deferred to E1-C. E1-A does not claim Unicode normalization, grapheme indexing, regex, or Unicode collation. EBNF and canonical language specification v0.1.2 were not changed.
+
+### Runner #502 — RED, preserved (30 December 2026)
+
+- Exact tested commit: `64047b55192a85a5840d4e05c9d376f85f00b635`; [GitHub Actions run #502](https://github.com/karyaberkah2025/Shera/actions/runs/52704779959).
+- The first three acceptance steps (B3, B1, B1-G2) passed. The unified v0.1.1 acceptance pack ran 470 tests and failed 3 assertions; E1-A's dedicated CI step was skipped and therefore was **not executed**.
+- Failure 1: an assistant-authored change rewrote the existing PROVEN explanation and broke the closed-shape test's established diagnostic contract.
+- Failures 2–3: the DSA semantics identity was intentionally bumped for proof-cache invalidation, but the F3-A1 test fixture still passed a hard-coded previous identity. This caused the native-lowering checks to reject the proof as stale before their intended obligation-identity/lowering-semantics assertions.
+- Correction: restore the backward-compatible PROVEN explanation and make the native test fixture consume the imported current `DSA_SEMANTICS` constant. The RED run remains historical evidence; it is not erased or counted as a pass.
 
 ## B1 capability checker and runtime filesystem capability — CLOSED
 
@@ -1235,3 +1252,10 @@ The adopted roadmap and normative design boundaries are recorded in [docs/BLUEPR
 - Deferred: direct LLVM integration, early production concurrency, crypto claims without constant-time analysis, and public registry before attestation prerequisites.
 
 The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e549739cae. Roadmap entries remain NOT IMPLEMENTED until code and same-commit acceptance evidence establish otherwise.
+
+### Runner #503 — RED, preserved (30 December 2026)
+
+- Exact tested commit: `992e9752f0524d3e0171c44231689d5c728c855f`; [GitHub Actions run #503](https://github.com/karyaberkah2025/Shera/actions/runs/52705178555).
+- The first three acceptance steps (B3, B1, B1-G2) passed. The unified v0.1.1 acceptance pack ran 470 tests and stopped on one error; E1-A's dedicated CI step was skipped and **not executed**.
+- The remaining failure was an assistant-authored incomplete fixture migration: one assertion still referenced the old unqualified `DSA_SEMANTICS` symbol after its import was aliased to `CURRENT_DSA_SEMANTICS`. The assertion now uses `self.DSA_SEMANTICS`, which resolves to the active DSA semantics identity.
+- Runner #503 remains RED in the historical record; no E1-A pass is inferred from it.

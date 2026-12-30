@@ -1,6 +1,6 @@
 # Shera implementation status — compiler, verifier, runtime, and backends
 
-Shera is in early core implementation (package/compiler version 0.2.0) governed by the canonical language contract [SHERA-SPEC v0.1.2](spec/SHERA-SPEC-v0.1.2.md). The specification version identifies the language contract; it is independent of the package/compiler implementation version.
+Shera is in early core implementation (package/compiler version 0.3.0) governed by the canonical language contract [SHERA-SPEC v0.1.2](spec/SHERA-SPEC-v0.1.2.md). The specification version identifies the language contract; it is independent of the package/compiler implementation version.
 
 ## Compiler and front end
 
@@ -8,9 +8,9 @@ The installable CLI and compiler toolchain are implemented in Python 3.11+. The 
 
 ## Deterministic verification (DSA)
 
-The semantic analyzer uses the Z3 C API through a narrow ctypes bridge. The supported fragment is bounded and includes Bool, mathematical Int, signed Int8/16/32/64 expressions, selected List<Int> length/indexing obligations, Option<Int>, Result<Int,Int>, and a bounded top-level closed-shape match fragment. Unsupported expressions and solver timeouts fail closed to UNKNOWN; counterexamples are BREACH; only solver-proven obligations in the supported fragment are PROVEN.
+The accepted semantic analyzer uses the Z3 C API through a narrow ctypes bridge for Bool, mathematical Int, signed Int8/16/32/64, direct UTF-8 byte-sequence Text operations, selected List<Int> obligations, Option<Int>, Result<Int,Int>, and a bounded top-level closed-shape match fragment. E1-A is CLOSED for direct Text values on commit `2f8a5ce23b20e8f328d3db64b556fd2eabe107db`, validated by [Runner #504](https://github.com/karyaberkah2025/Shera/actions/runs/52705487829): 11 dedicated Text acceptance tests and all 51 CI steps passed. Text is encoded as Z3 `Seq(BitVec(8))` with byte length, equality/inequality, concatenation, and contains. Text in forms/shapes and collections is deferred to E4. Unsupported Text operations, regex, normalization, indexing, and solver timeouts remain fail-closed as UNKNOWN; unconstrained Text counterexamples are not surfaced as BREACH until the symbolic domain excludes invalid UTF-8 sequences.
 
-Tier 3 in the current v0.2 phase is the highest-effort Z3 tier with a 30,000 ms solver timeout (Tier 2: 5,000 ms). Tier 3 rejects UNKNOWN and only labels all-PROVEN builds verified. An independent proof-certificate checker is future research for v1.0+, not a current Tier 3 acceptance requirement. CVC5 fallback and the separate internal linear-arithmetic verifier are not implemented.
+Tier 3 in the current v0.3 phase is the highest-effort Z3 tier with a 30,000 ms solver timeout (Tier 2: 5,000 ms). Tier 3 rejects UNKNOWN and only labels all-PROVEN builds verified. An independent proof-certificate checker is future research for v1.0+, not a current Tier 3 acceptance requirement. CVC5 fallback and the separate internal linear-arithmetic verifier are not implemented.
 
 ## Contracts, mutation, and module trust
 
@@ -22,7 +22,7 @@ B1 static capability checking is CLOSED. B1-G2 runtime filesystem capability is 
 
 ## Runtime types and standard library
 
-The checker/interpreter support primitive types, forms, closed shapes, lists, and tagged Option/Result runtime values. Bounded F2-C map for Option/Result is implemented and accepted in the interpreter/DSA fragment; it does not imply first-class function values, lambdas, general higher-order programming, or native aggregate lowering. The standard library remains incomplete. General networking, full filesystem operations, production concurrency, and a package/registry ecosystem are not implemented.
+The checker/interpreter validate UTF-8 Text values, count Text.len in bytes, and implement byte-subsequence contains and byte-preserving concatenation. Direct Text DSA is accepted under E1-A; Text nested in aggregate parameters remains deferred to E4. No normalization, grapheme indexing, regex, or general Unicode collation is claimed. Bounded F2-C map for Option/Result is implemented and accepted in the interpreter/DSA fragment; it does not imply first-class function values, lambdas, general higher-order programming, or native aggregate lowering. The standard library remains incomplete. General networking, full filesystem operations, production concurrency, and a package/registry ecosystem are not implemented.
 
 ## Native backends
 
@@ -36,7 +36,7 @@ Trust Ledger records source, toolchain, verification, lowering semantics, and ar
 
 ## Explicitly incomplete capabilities
 
-Not implemented: generic user-defined types; complete ownership and borrowing/resource lifetime model; arbitrary Text and general record-value DSA; general symbolic flow control and interprocedural contracts; aggregate native/WASM ABI; complete standard library; production concurrency; package manager/registry; broad cross-platform portability; CVC5 fallback; independent Tier-3 proof-certificate checker (v1.0+ research); end-to-end ABDR patch generation and re-verification; bootable OS/kernel. Unsupported backend or verifier constructs are rejected or return UNKNOWN rather than silently approximated.
+Not implemented: generic user-defined types; complete ownership and borrowing/resource lifetime model; Text DSA for direct values is implemented and accepted under E1-A; aggregate Text DSA remains deferred to E4, while regex, normalization, and indexing remain outside the bounded fragment; general record-value DSA; general symbolic flow control and interprocedural contracts; aggregate native/WASM ABI; complete standard library; production concurrency; package manager/registry; broad cross-platform portability; CVC5 fallback; independent Tier-3 proof-certificate checker (v1.0+ research); end-to-end ABDR patch generation and re-verification; bootable OS/kernel. Unsupported backend or verifier constructs are rejected or return UNKNOWN rather than silently approximated.
 
 ## Reproducible checks
 

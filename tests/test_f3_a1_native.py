@@ -11,7 +11,7 @@ from unittest.mock import patch
 from src.ast.nodes import ActDecl, Expr, Param, Program, Stmt, TypeRef
 from src.interp.interpreter import Interpreter
 from src.dsa.range_proof import verify_int_range
-from src.dsa.solver import DSA_SEMANTICS
+from src.dsa.solver import DSA_SEMANTICS as CURRENT_DSA_SEMANTICS
 from src.lower.lower import (
     LOWERING_SEMANTICS,
     NativeLoweringError,
@@ -22,7 +22,7 @@ from src.lower.lower import (
 
 class F3A1NativeLoweringTests(unittest.TestCase):
     SOURCE_HASH = "test-source-sha256"
-    DSA_SEMANTICS = "f2-list-option-result-map-1"
+    DSA_SEMANTICS = CURRENT_DSA_SEMANTICS
 
     def test_a1_p1_int8_straight_line_lowers_to_native_c(self):
         act = ActDecl(
@@ -105,7 +105,7 @@ class F3A1NativeLoweringTests(unittest.TestCase):
         report, proof = verify_int_range(program, act, self.SOURCE_HASH)
         self.assertEqual(report.verdict, "PROVEN", report.explanation)
         self.assertIsNotNone(proof)
-        self.assertEqual(proof.dsa_semantics, DSA_SEMANTICS)
+        self.assertEqual(proof.dsa_semantics, self.DSA_SEMANTICS)
         self.assertTrue(proof.all_values_and_intermediates_in_range)
 
     def test_a1_n1_unbounded_int_range_is_not_proven(self):
