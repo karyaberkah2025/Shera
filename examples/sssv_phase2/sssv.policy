@@ -10,8 +10,8 @@
   "capabilities": {
     "FileReadCap": {
       "effect": "IO",
-      "operations": ["read_text"],
-      "foreign_binding": "fs.read_text",
+      "operations": ["read_field"],
+      "foreign_binding": "fs.read_field",
       "scope": {"kind": "filesystem-root", "source": "host-bootstrap"}
     },
     "FileWriteCap": {
