@@ -1285,3 +1285,12 @@ The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e54
 - Root cause: the hygiene test treated archived historical `.sx` snapshots as active source inputs. The archive intentionally preserves pre-current-language syntax byte-for-byte and must not be rewritten to satisfy the current parser.
 - Corrective action: scope the active-source parser scan to tracked `.sx` files outside `history/`; retain the historical files and their original blob identities unchanged. This is a test-domain correction, not a parser or archived-source change.
 - Runner #515 remains RED; no GREEN is inferred from it.
+
+
+### Runner #516 — RED, preserved (30 December 2026)
+
+- Exact tested archive PR head: `5b0ae584a5f1d55af90148be866176536687ad50`; [GitHub Actions run #516](https://github.com/karyaberkah2025/Shera/actions/runs/52713313320).
+- The active-source hygiene test was corrected and the unified v0.1.1 acceptance pack passed. The later `Interpreter, SGR, mutation, ledger and build` workflow step failed when `shera mutate --suggest` scanned `history/web_tasks_7b69d3ea/examples/web_tasks/main.sx` through the default `project_files()` discovery path; the current parser rejected that historical syntax.
+- Root cause: the CLI's general project-file discovery also treated archived `.sx` snapshots as active project sources. Excluding history only from the hygiene test was insufficient.
+- Corrective action: exclude the `history/` tree from `project_files()` and add a regression asserting historical `.sx` files never enter active project discovery. The archive blob objects remain unchanged.
+- Runner #516 remains RED; no GREEN is inferred from its passing earlier steps.

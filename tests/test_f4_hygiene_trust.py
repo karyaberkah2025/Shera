@@ -17,7 +17,7 @@ from src.checker.checker import check
 from src.dsa.native_proof import verify_native_semantics
 from src.parser.parser import parse
 from src.ast.nodes import ActDecl, Expr, Param, Program, Stmt, TypeRef
-from src.cli.main import verify_with_auto_tier, verify_with_cache
+from src.cli.main import project_files, verify_with_auto_tier, verify_with_cache
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,6 +79,12 @@ class F4HygieneTrustTests(unittest.TestCase):
             and (Path(path).parent.as_posix(), Path(path).stem) in sx_names
         ]
         self.assertEqual(collisions, [])
+
+    def test_historical_snapshots_are_not_active_project_inputs(self):
+        active_sources = project_files(ROOT)
+        self.assertFalse(
+            [path.as_posix() for path in active_sources if "history" in path.parts]
+        )
 
     def test_h3_manifest_and_actual_compiler_inputs_preserve_file_domains(self):
         from src.cli import main as cli
