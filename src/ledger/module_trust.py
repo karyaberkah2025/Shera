@@ -66,8 +66,11 @@ def build_module_ledger(
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
     spec_sha256 = hashlib.sha256(spec_path.read_bytes()).hexdigest()
     seals = {item.name: item for item in semantic_program.seals}
+    verification_tier = tier if isinstance(tier, int) else (
+        2 if str(tier) == "auto" else int(tier)
+    )
     dsa_reports = {
-        item.act: item for item in verify_program(semantic_program, int(tier))
+        item.act: item for item in verify_program(semantic_program, verification_tier)
     }
     obligations = []
     for act in sorted(module_program.acts, key=lambda item: item.name):
