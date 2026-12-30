@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.cli.main import EXIT, main
+from src.cli.main import EXIT, main, project_files
 
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -14,9 +14,14 @@ ROOT=Path(__file__).resolve().parents[1]
 class SheraTestCommandTests(unittest.TestCase):
     def invoke(self,*arguments):
         output=io.StringIO()
-        with contextlib.redirect_stdout(output):
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             code=main(["test",*[str(value) for value in arguments]])
         return code,output.getvalue()
+
+    def test_pure_shera_suite_sources_are_not_project_discovery_inputs(self):
+        discovered=project_files(ROOT)
+        suite_sources=[path for path in discovered if "suite" in path.parts]
+        self.assertEqual(suite_sources,[])
 
     def test_repository_pure_shera_suite_passes_all_modes(self):
         with tempfile.TemporaryDirectory() as temporary:
