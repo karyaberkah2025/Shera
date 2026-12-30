@@ -449,6 +449,14 @@ def _text_expr_type(expr, env):
         return "Int"
     if expr.kind == "bool":
         return "Bool"
+    if expr.kind == "ite":
+        if _text_expr_type(expr.children[0], env) != "Bool":
+            raise NativeLoweringError("Text ABI flow condition must be Bool")
+        yes = _text_expr_type(expr.children[1], env)
+        no = _text_expr_type(expr.children[2], env)
+        if yes != no:
+            raise NativeLoweringError("Text ABI flow branches must have the same type")
+        return yes
     if expr.kind == "member" and expr.value == "len":
         if _text_expr_type(expr.children[0], env) != "Text":
             raise NativeLoweringError("Text.len requires Text")
@@ -461,7 +469,7 @@ def _text_expr_type(expr, env):
             return "Text"
         if op in ("==", "!=") and left == right and left in ("Text", "Bool", "Int"):
             return "Bool"
-        if op in ("<", "<=", ">", ">=") and left == right and left == "Int":
+        if op in ("<", "<=", ">", ">=") and left == right and left in ("Int", "Text"):
             return "Bool"
         if op in ("&&", "||", "implies") and left == right == "Bool":
             return "Bool"
@@ -477,6 +485,11 @@ def _text_expr_type(expr, env):
 
 def _text_c_expr(expr, env, expected, state):
     kind = expr.kind
+    if kind == "ite":
+        condition = _text_c_expr(expr.children[0], env, "Bool", state)
+        yes = _text_c_expr(expr.children[1], env, expected, state)
+        no = _text_c_expr(expr.children[2], env, expected, state)
+        return f"(({condition}) ? ({yes}) : ({no}))"
     if kind == "text":
         raw = expr.value.encode("utf-8", errors="strict")
         index = state["literal_count"]
@@ -541,6 +554,10 @@ def _text_c_expr(expr, env, expected, state):
             right = _text_c_expr(expr.children[1], env, "Text", state)
             equal = f"shera_text_equal({left}, {right})"
             return equal if op == "==" else f"(!{equal})"
+        if op in ("<", "<=", ">", ">=") and left_type == right_type == "Text":
+            left = _text_c_expr(expr.children[0], env, "Text", state)
+            right = _text_c_expr(expr.children[1], env, "Text", state)
+            return f"(shera_text_compare({left}, {right}) {op} 0)"
         if op in ("&&", "||", "implies"):
             left = _text_c_expr(expr.children[0], env, "Bool", state)
             right = _text_c_expr(expr.children[1], env, "Bool", state)
@@ -690,6 +707,14 @@ static int32_t shera_text_concat(shera_text a, shera_text b, shera_text *out) {
 }
 static bool shera_text_equal(shera_text a, shera_text b) {
     return a.len == b.len && (a.len == 0u || shera_text_bytes_equal(a.ptr, b.ptr, a.len));
+}
+static int32_t shera_text_compare(shera_text a, shera_text b) {
+    uint32_t n = a.len < b.len ? a.len : b.len;
+    for (uint32_t i = 0u; i < n; ++i) {
+        if (a.ptr[i] < b.ptr[i]) return -1;
+        if (a.ptr[i] > b.ptr[i]) return 1;
+    }
+    return a.len < b.len ? -1 : (a.len > b.len ? 1 : 0);
 }
 static bool shera_text_contains(shera_text a, shera_text b) {
     if (b.len == 0u) return true;
