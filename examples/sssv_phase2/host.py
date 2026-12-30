@@ -72,7 +72,7 @@ class SSSVPhase2Host:
             raise ValueError("SSSV Phase 2 type/capability check failed: " + "; ".join(checked.errors))
 
         reports = {item.act: item for item in verify_program(program, 2)}
-        for required in ("parse_field", "optional_field"):
+        for required in ("parse_field", "optional_field", "field_size"):
             report = reports.get(required)
             if report is None or report.verdict != "PROVEN":
                 raise ValueError(
@@ -108,7 +108,7 @@ class SSSVPhase2Host:
                     "verdict": reports[name].verdict,
                     "explanation": reports[name].explanation,
                 }
-                for name in ("parse_field", "optional_field")
+                for name in ("parse_field", "optional_field", "field_size")
             },
             "trust": trust,
         }
