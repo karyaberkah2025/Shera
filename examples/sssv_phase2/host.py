@@ -16,6 +16,7 @@ from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker
 
 _MAX_INPUT_BYTES = 500
 _MAX_FIELDS = 5
+_MISSING_FIELD = "__SHERA_MISSING_RECORD__"
 _KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\Z")
 
 
@@ -86,8 +87,8 @@ class SSSVPhase2Host:
 
         def read_text(values, _vm):
             raw = read_broker.read_text(values[0], values[1])
-            self.validate_record(raw)
-            return raw
+            fields = self.validate_record(raw)
+            return raw if fields.get("record") else _MISSING_FIELD
 
         def write_text(values, _vm):
             return write_broker.write_text(values[0], values[1], values[2])
