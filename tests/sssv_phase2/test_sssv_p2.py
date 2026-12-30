@@ -28,7 +28,6 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
             f"{PHASE_ROOT}/weak_validator.sx",
             f"{PHASE_ROOT}/sssv.policy",
             f"{PHASE_ROOT}/input.txt",
-            "stdlib/io.sx",
             "spec/SHERA-SPEC-v0.1.2.md",
         ):
             destination = self.root / relative
@@ -65,6 +64,7 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
         evidence = ledger["module"]
         self.assertGreaterEqual(evidence["mutation"]["score"], 0.8)
+        self.assertEqual(evidence["mutation"]["unknown"], 0, evidence["acts"])
 
         for obligation in evidence["obligations"]:
             verdict = obligation["verdict"]
