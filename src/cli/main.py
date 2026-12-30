@@ -1264,6 +1264,7 @@ def cmd_build_native(args):
                 "verdict": semantic.get("verdict", "UNKNOWN"),
                 "tier": semantic.get("tier", 3),
                 "range_verdict": range_report.verdict if range_report else "NOT_REQUIRED",
+                "range_input_domain": range_proof.input_domain if range_proof else "NOT_REQUIRED",
                 "semantic_essence": semantic.get("essence"),
                 "semantic_proof": "PROVEN" if semantic_proof is not None else "NOT_ISSUED",
                 "guard_decision": "removed" if elide_guards else "retained",
