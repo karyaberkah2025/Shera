@@ -95,9 +95,13 @@ class SSSVHost:
         return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
     def _expected_hashes(self, program) -> dict[str, str]:
+        # Fixture pins live in the imported state_schema realm, not in main's
+        # Program object. Parse that authenticated source explicitly.
+        schema_path = self.root / "examples/sssv/state_schema.sx"
+        schema_program = parse(schema_path.read_text(encoding="utf-8"))
         seals = {
             seal.name: seal.value.value
-            for seal in program.seals
+            for seal in schema_program.seals
             if getattr(seal.value, "kind", None) == "text"
         }
         return {

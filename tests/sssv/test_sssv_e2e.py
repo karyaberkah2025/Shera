@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -94,7 +95,7 @@ class SSSVE2ETests(unittest.TestCase):
 
     def test_invalid_utf8_is_quarantined_without_bypassing_text_capability(self):
         path = self.root / "examples/sssv/corrupt_save.txt"
-        path.write_bytes(b"\\xff\\xfe")
+        path.write_bytes(bytes([0xFF, 0xFE]))
         result = self._run("examples/sssv/corrupt_save.txt")
         self.assertEqual(result.exit_code, 4)
         self.assertEqual(result.status, "BREACH")
