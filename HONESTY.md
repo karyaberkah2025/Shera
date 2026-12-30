@@ -1342,3 +1342,6 @@ A first runtime-contract implementation is present on `feat/e1c-text-abi`: inter
 
 
 The E1-C branch now contains a direct Text lowering subset and host ABI wiring in addition to the interpreter arena. The ABI flattens each Text input to ptr+len and uses status/out-parameters; the native host validates arena-owned results and copies them, while the WASM host uses linear-memory scratch offsets and copies the returned bytes. Supported lowering is deliberately narrow (all parameters Text; return Text/Bool/Int64; single give expression). Mixed types, effects, foreign calls, local bindings/control-flow, and aggregate Text remain rejected. Native/WASM compilation and full Runner acceptance are still required; no GREEN or closure is claimed.
+
+
+The E1-C ABI version is separate from the existing scalar lowering identity: Text artifacts carry e1c-text-ptr-len-arena-v1 in their generated C and per-act signed manifest metadata; scalar artifacts retain f3-a2-dsa-parity-c-v2. This preserves existing scalar proof identities while making Text ABI changes independently versioned.

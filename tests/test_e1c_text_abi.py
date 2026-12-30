@@ -147,6 +147,9 @@ class TextLoweringParityTests(unittest.TestCase):
             ("Aé🙂你好", "🙂你"),
         ]
         sources = {
+            "identity": '''realm e1c.wasm.identity
+act identity [t ~ Text] give Text
+{ give t }''',
             "length": '''realm e1c.length
 act length [t ~ Text] give Int64
 { give t.len }''',
@@ -337,6 +340,23 @@ act concat [a ~ Text, b ~ Text] give Text
             self.assertNotEqual(bytes(memory.read(stores["concat"][0], first[0], first[0] + first[1])), host_copy)
             # The WASM arena has the same 1 MiB budget and status category.
             self.assertEqual(invoke("concat", ["a" * 600000, "b" * 600000], "Text"), 1)
+
+            # A raw malformed UTF-8 sequence crossing the WASM ABI is rejected
+            # with the same status as the native C boundary.
+            store, exports, _ = stores["identity"]
+            memory = exports["memory"]
+            base = memory.data_len(store)
+            scratch = bytearray(b"\xc0\xaf\0")
+            scratch.extend(b"\0" * ((-len(scratch)) % 8))
+            out_ptr_slot = base + len(scratch)
+            scratch.extend(b"\0" * 8)
+            out_len_slot = out_ptr_slot + 4
+            memory.grow(store, (len(scratch) + 65535) // 65536)
+            memory.write(store, bytes(scratch), base)
+            status = exports["shera_identity"](
+                store, base, 2, out_ptr_slot, out_len_slot,
+            )
+            self.assertEqual(status, 2)
 
     def test_authenticated_native_and_wasm_hosts_copy_text_results(self):
         from cryptography.hazmat.primitives import serialization

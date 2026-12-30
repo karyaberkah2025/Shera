@@ -80,3 +80,6 @@ Status values are fixed: 0 success, 1 TEXT_ARENA_EXHAUSTED, 2 TEXT_INVALID_UTF8,
 The accepted expression subset currently includes direct identifiers, Text literals, Text.len, Text equality/inequality, Text.contains, Text concatenation, Boolean composition, and Int64 comparisons. Only a single give expression is admitted. Mixed Text/non-Text parameters, foreign acts, effects, proof/runtime budgets, local bindings, loops, matches, nested aggregate Text, and other unsupported forms fail closed.
 
 This is a bounded E1-C implementation slice, not closure. The Runner must compile and execute the new native/WASM tests, the authenticated exec-native/exec-wasm paths, and all existing regressions on one exact commit before E1-C can be accepted.
+
+
+The E1-C Text lowering version is tracked separately as e1c-text-ptr-len-arena-v1. The pre-existing scalar/aggregate lowering identity remains f3-a2-dsa-parity-c-v2; this avoids invalidating unrelated scalar proof fixtures while binding Text artifacts to the new ABI identity in their per-act manifest record and the signed text_abi_semantics field.
