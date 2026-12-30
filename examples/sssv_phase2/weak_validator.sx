@@ -15,3 +15,12 @@ act optional_field [key ~ Text, input ~ Text] give Option<Text>
 {
     give OptionSome[input]
 }
+
+/// Deliberately under-specified length act creates surviving mutants for the gate.
+act field_size [input ~ Text] give Int
+    pact
+        ask input.len <= 500
+        vow result >= 0
+{
+    give input.len + 0
+}
