@@ -16,7 +16,6 @@ from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker
 
 _MAX_INPUT_BYTES = 500
 _MAX_FIELDS = 5
-_MISSING_FIELD = "__SHERA_MISSING_RECORD__"
 _KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\Z")
 
 
@@ -85,17 +84,16 @@ class SSSVPhase2Host:
         read_cap = read_broker.mint()
         write_cap = write_broker.mint()
 
-        def read_field(values, _vm):
+        def read_text(values, _vm):
             raw = read_broker.read_text(values[0], values[1])
-            fields = self.validate_record(raw)
-            value = fields.get(values[2], _MISSING_FIELD)
-            return value if value else _MISSING_FIELD
+            self.validate_record(raw)
+            return raw
 
         def write_text(values, _vm):
             return write_broker.write_text(values[0], values[1], values[2])
 
         registry = HostFunctionRegistry()
-        registry.register("fs.read_field", read_field, ("IO",))
+        registry.register("fs.read_text", read_text, ("IO",))
         registry.register("fs.write_text", write_text, ("IO",))
         accepted = Interpreter(program, host_functions=registry).call(
             "main", [read_cap, write_cap, input_path]
