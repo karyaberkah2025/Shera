@@ -45,6 +45,8 @@ jobs:
         run: shera test suite
       - name: E2-A runner internals and negative-control acceptance
         run: python -m unittest tests.test_shera_test -v
+      - name: E1-B write_text capability acceptance
+        run: python -m unittest tests.test_e1b_write_capability -v
       - name: F2-C Runtime Option and Result acceptance
         run: python -m unittest tests.stdlib.test_readiness tests.interp.test_interpreter -v
       - name: F2-C DSA Option and Result acceptance

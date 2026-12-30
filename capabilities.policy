@@ -18,10 +18,24 @@
       "operations": [
         "read_text"
       ],
+      "foreign_binding": "fs.read_text",
       "scope": {
         "kind": "filesystem-root",
         "source": "host-bootstrap"
       }
+    },
+    "FileWriteCap": {
+      "effect": "IO",
+      "operations": [
+        "write_text"
+      ],
+      "foreign_binding": "fs.write_text",
+      "scope": {
+        "kind": "filesystem-root",
+        "source": "host-bootstrap"
+      },
+      "max_bytes": 1048576,
+      "replace": "atomic-regular-file-only"
     }
   }
 }

@@ -194,7 +194,7 @@ class Checker:
             inferred=self.infer(s.value,{})
             if inferred and not compatible(inferred,str(s.type)): self.error(f"seal {s.name}: expected {s.type}, got {inferred}")
         for capability_type, declaration in self.capabilities.items():
-            if not isinstance(declaration, dict) or not isinstance(declaration.get("effect"), str) or not isinstance(declaration.get("operations"), list) or not declaration.get("operations") or not isinstance(declaration.get("scope"), dict):
+            if not isinstance(declaration, dict) or not isinstance(declaration.get("effect"), str) or not isinstance(declaration.get("operations"), list) or not declaration.get("operations") or not isinstance(declaration.get("scope"), dict) or not isinstance(declaration.get("foreign_binding"), str) or not declaration.get("foreign_binding"):
                 self.error(f"E-CAP-001: malformed policy capability declaration for {capability_type}")
         for a in self.p.acts: self.check_act(a)
         return CheckResult(self.errors,self.warnings)
@@ -506,13 +506,22 @@ class Checker:
                 self._bind_pattern_types(child,field_type,env)
 
     def check_capability_effects(self, act):
-        declared_effects=set(act.touch or [])
+        if not act.foreign:
+            return
         for capability_type, declaration in self.capabilities.items():
             if not isinstance(declaration, dict):
                 continue
+            if declaration.get("foreign_binding") != act.foreign:
+                continue
             effect=declaration.get("effect")
-            if effect in declared_effects and not any(str(param.type)==capability_type for param in act.params):
-                self.error(f"E-CAP-001: {act.name}: touch[{effect}] requires a direct {capability_type} capability parameter")
+            if effect not in set(act.touch or []):
+                self.error(
+                    f"E-CAP-001: {act.name}: foreign binding {act.foreign!r} requires declared touch effect {effect}"
+                )
+            if not any(str(param.type)==capability_type for param in act.params):
+                self.error(
+                    f"E-CAP-001: {act.name}: foreign binding {act.foreign!r} requires a direct {capability_type} capability parameter"
+                )
 
     def check_bond_ownership(self, act):
         # A foreign act is an explicit ownership boundary: bond inputs leave Shera here.

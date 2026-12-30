@@ -58,7 +58,7 @@ A gate opens only after its dependencies are accepted. Work outside the active g
 | E1-B | write_text capability | Starts only after E2-A is CLOSED; separate host-minted write capability; broker path confinement; traversal/symlink/forgery denial; safe write/replace semantics; explicit forwarding; read capability unchanged. |
 | E1-C | Text ABI: interpreter/native/WASM | Pointer+length ABI, per-act bounded arena/lifetime; differential parity across all three targets; reject unsupported ABI cases. |
 | E2-B | Remaining core DX | Deterministic AST-based shera fmt; generated-C #line diagnostics mapped to .sx locations. |
-| E3 | Flagship application | A real config validator/file processor using Text and capability I/O, with strict policy and reproducible tests across interpreter/native/WASM; external developer usability test. |
+| E3 | Flagship application | A modern Task Manager with Shera-owned business logic, explicit HTTP/storage host capabilities, strict policy, pure-Shera tests, and reproducible interpreter/native/WASM behavior; external developer usability test. |
 | E4 | User-defined generics | Bounded monomorphization; Text in aggregates such as List<Text> and form/shape payloads; soundness, resource, and code-size limits tested. |
 | E5 | Registry + Trust Constraint Graph | Minimal package manager/registry; signed, content-addressed attestations; transitive re-verification; deterministic graph constraints and dependency trace. |
 | E6 | Concurrency (deferred) | Data-race freedom demonstrated from ownership/resource rules, negative tests, and runtime evidence. No concurrency implementation before E1–E5 and ownership prerequisites. |
@@ -78,7 +78,20 @@ After E1-A was accepted on main, the owner advanced only the test-runner portion
 - The default suite migrates five existing golden programs (max_ok, max_bug, unknown_case, inc_safe, inc_overflow) and all five E1-A scenarios (length, equality, contains BREACH, unsupported-regex UNKNOWN, and UTF-8 parity including multi-byte text). A separate deliberately failing .sx fixture must make the command return non-zero; it is invoked only by the runner's negative-control test, not by the default passing suite.
 - E2-A may close only when all suite cases, runner internals, negative control, existing Python regression suites, and the complete CI workflow pass on one exact commit.
 
-Task Manager provenance check: the current repository tree and the searched path history/code-search scope contain no recoverable Task Manager source. No restoration or historical commit is claimed. A bounded rebuild using Text and Option/Result may be considered as an E3 flagship candidate, with a new provenance record, only after E2-A/E1-B/E1-C prerequisites are met.
+Task Manager provenance check (updated 30 December 2026): source commit `7b69d3eaa1698aa9541ff6265b1860441229cd6f` was recovered through the GitHub commit/blob API and preserved byte-identically under `history/web_tasks_7b69d3ea/` (PR #32; merge commit `5f99dbff5d1a0da2f0435e85e4ba9d477cee5ec5`). The historical app predates B1 and used an opt-in host registry with ambient host bindings; it is archival evidence only, not current capability-compliant runtime code. The modern rebuild is the owner-approved E3 flagship candidate after E1-B/E1-C prerequisites.
+
+### 3.3 Owner-approved E3 flagship decision (30 December 2026)
+
+The E3 flagship candidate is changed from a config validator/file processor to a modern Task Manager. The historical source is preserved at `history/web_tasks_7b69d3ea/`; it must not be reconnected to the active runtime because its host model predates B1. The modern rebuild must use explicit host-minted FileReadCap/FileWriteCap values, explicit forwarding, a bounded HTTP/storage adapter, Shera-owned request/domain logic, strict policy, and the E2-A pure-Shera test pack. E3 remains blocked until E1-B and E1-C are accepted.
+
+### 3.4 E1-B write capability contract
+
+- FileWriteCap is a distinct host-minted capability; it is not derived from or interchangeable with FileReadCap. Static authorization binds each capability type to its exact foreign operation, not merely to the shared broad IO effect.
+- The only admitted operation is UTF-8 `write_text`, scoped to the project root and explicitly forwarded as a parameter.
+- The CLI may inject FileReadCap and/or FileWriteCap only as a unique leading capability-parameter prefix of entry act `main`; JSON values cannot satisfy either capability type. Non-entry CLI invocation cannot mint capabilities.
+- Paths must be relative, remain below the capability root, and must not traverse symlinks. Parent directories must already exist.
+- Writes are bounded to the policy-declared maximum (at most 1 MiB) and use a same-directory temporary file followed by atomic replacement. Only a regular-file destination may be replaced; symlink and non-regular destinations are rejected.
+- No directory creation, deletion, rename API, arbitrary binary I/O, or unrestricted filesystem access is introduced. Existing FileReadCap behavior remains unchanged.
 
 ## 4. E1-A normative design contract
 

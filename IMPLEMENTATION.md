@@ -1,6 +1,6 @@
 # Shera implementation status — compiler, verifier, runtime, and backends
 
-Shera is in early core implementation (package/compiler version 0.3.0) governed by the canonical language contract [SHERA-SPEC v0.1.2](spec/SHERA-SPEC-v0.1.2.md). The specification version identifies the language contract; it is independent of the package/compiler implementation version.
+Shera is in early core implementation (package/compiler version 0.3.1) governed by the canonical language contract [SHERA-SPEC v0.1.2](spec/SHERA-SPEC-v0.1.2.md). The specification version identifies the language contract; it is independent of the package/compiler implementation version.
 
 ## Compiler and front end
 
@@ -26,7 +26,7 @@ The interpreter enforces runtime ask/vow guards. The mutation engine evaluates c
 
 ## Capabilities and I/O
 
-B1 static capability checking is CLOSED. B1-G2 runtime filesystem capability is also CLOSED for its bounded scope. stdlib/io.sx declares std.io.read_text with a FileReadCap parameter and IO effect. The CLI mints a capability scoped to the project root only for entry act main when its first parameter requests FileReadCap; downstream acts must receive it through explicit forwarding. The broker resolves paths and rejects traversal/symlink escapes, non-files, and invalid capability values. The only admitted filesystem operation is UTF-8 text reading; there is no general filesystem API, write access, or unrestricted host I/O.
+B1 static capability checking and B1-G2 runtime FileReadCap are CLOSED. The accepted read operation remains UTF-8 `read_text`, scoped to the project root and explicitly forwarded from entry act `main`. E1-B adds a distinct host-minted FileWriteCap and a bounded UTF-8 `write_text` operation. Static capability authorization maps FileReadCap to `fs.read_text` and FileWriteCap to `fs.write_text`, allowing both operations to share the IO effect without cross-requiring the other capability. The write broker uses no-follow directory handles, rejects traversal and symlink components/targets, permits only existing parent directories and regular-file replacement, and commits via same-directory temporary file plus atomic replace. The policy bounds writes to at most 1 MiB. The CLI injects the requested read/write capability prefix only into entry act `main`; JSON-shaped forgery and non-entry bootstrap are denied. No delete, directory-create, general filesystem, or unrestricted host I/O API is added. E1-B is CLOSED for this bounded write_text scope on commit `3eb87a031b97209e3511be218003181faca888ed`, validated by [Runner #521](https://github.com/karyaberkah2025/Shera/actions/runs/52716202565). The dedicated E1-B suite passed all 12 tests, and the full CI workflow passed.
 
 ## Runtime types and standard library
 

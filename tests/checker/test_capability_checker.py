@@ -23,6 +23,7 @@ POLICY = {
         "FileReadCap": {
             "effect": "IO",
             "operations": ["read_text"],
+            "foreign_binding": "fs.read_text",
             "scope": {"kind": "filesystem-root", "source": "host-bootstrap"},
         }
     }
@@ -49,16 +50,90 @@ act main [cap ~ FileReadCap] give Text
 
 
 class CapabilityCheckerTests(unittest.TestCase):
-    def test_io_effect_without_capability_is_rejected_with_e_cap_001(self):
+    def test_registered_foreign_io_without_matching_capability_is_rejected(self):
         program = parse("""realm tests.cap_missing
+bond FileReadCap { root ~ Text }
 act read_file [path ~ Text] give Text
+    pact
+        ask path != ""
+        vow result != ""
     touch [IO]
+    foreign "fs.read_text"
 {
-    give path
 }
 """)
         result = check(program, policy=POLICY)
-        self.assertTrue(any("E-CAP-001" in error for error in result.errors), result.errors)
+        self.assertTrue(any("E-CAP-001" in error and "FileReadCap" in error for error in result.errors), result.errors)
+
+    def test_same_io_effect_uses_the_capability_bound_to_each_foreign_operation(self):
+        policy = {
+            **POLICY,
+            "capabilities": {
+                **POLICY["capabilities"],
+                "FileWriteCap": {
+                    "effect": "IO",
+                    "operations": ["write_text"],
+                    "foreign_binding": "fs.write_text",
+                    "scope": {"kind": "filesystem-root", "source": "host-bootstrap"},
+                },
+            },
+        }
+        program = parse("""realm tests.cap_read_write
+bond FileReadCap { root ~ Text }
+bond FileWriteCap { root ~ Text }
+act read_text [read_cap ~ FileReadCap, path ~ Text] give Text
+    pact
+        ask path != ""
+        vow result != ""
+    touch [IO]
+    foreign "fs.read_text"
+{
+}
+act write_text [write_cap ~ FileWriteCap, path ~ Text, content ~ Text] give Bool
+    pact
+        ask path != ""
+        vow result == true
+    touch [IO]
+    foreign "fs.write_text"
+{
+}
+act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap] give Bool
+    touch [IO]
+{
+    hold source = read_text[read_cap, "one.txt"]
+    give write_text[write_cap, "copy.txt", source]
+}
+""")
+        result = check(program, policy=policy)
+        self.assertEqual(result.errors, [])
+
+    def test_write_foreign_binding_rejects_read_capability_substitution(self):
+        policy = {
+            **POLICY,
+            "capabilities": {
+                **POLICY["capabilities"],
+                "FileWriteCap": {
+                    "effect": "IO",
+                    "operations": ["write_text"],
+                    "foreign_binding": "fs.write_text",
+                    "scope": {"kind": "filesystem-root", "source": "host-bootstrap"},
+                },
+            },
+        }
+        program = parse("""realm tests.cap_wrong_write_cap
+bond FileReadCap { root ~ Text }
+bond FileWriteCap { root ~ Text }
+act write_text [cap ~ FileReadCap, path ~ Text, content ~ Text] give Bool
+    pact
+        ask path != ""
+        vow result == true
+    touch [IO]
+    foreign "fs.write_text"
+{
+}
+""")
+        result = check(program, policy=policy)
+        self.assertTrue(any("FileWriteCap" in error and "fs.write_text" in error for error in result.errors), result.errors)
 
     def test_source_literal_cannot_forge_registered_capability_bond(self):
         program = parse("""realm tests.cap_forgery

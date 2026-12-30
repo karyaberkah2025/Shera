@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 — 2026-12-30
+
+- Added the E1-B FileWriteCap implementation candidate: a distinct host-minted capability and bounded UTF-8 `write_text` operation with traversal/symlink denial, existing-directory-only paths, regular-file-only atomic replacement, explicit forwarding, and JSON/non-entry bootstrap rejection.
+- Added 12 dedicated E1-B broker/runtime/CLI tests covering UTF-8 writes, byte limits, traversal and symlink rejection, atomic replacement and cleanup, capability issuer isolation, JSON forgery, non-entry denial, and explicit read/write capability forwarding. All 12 passed.
+- E1-B CLOSED on exact commit `3eb87a031b97209e3511be218003181faca888ed`; [Runner #521 — SUCCESS, 54/54 job steps](https://github.com/karyaberkah2025/Shera/actions/runs/52716202565). The full workflow passed, including B1-G2 regression, capability checker, E1-B dedicated tests, unified acceptance, all examples, backend, trust, and usability gates.
+- Preserved Runner #519 RED: the first FileWriteCap attempt exposed the checker’s effect-only mapping, which cross-required read/write capabilities. The correction binds each capability to its exact foreign operation (`fs.read_text` or `fs.write_text`) while both retain the IO effect; see HONESTY.md.
+- Bumped package/compiler identity from 0.3.0 to 0.3.1; build evidence and manifests bound to 0.3.0 must be regenerated before strict reuse. The canonical language contract remains SHERA-SPEC v0.1.2.
+- Preserved historical Task Manager source commit `7b69d3eaa1698aa9541ff6265b1860441229cd6f` byte-identically under `history/web_tasks_7b69d3ea/` (PR #32, merge `5f99dbff5d1a0da2f0435e85e4ba9d477cee5ec5`); the archive is not active runtime code.
+- Owner-approved E3 flagship candidate is now a modern Task Manager, gated on E1-B/E1-C. Its historical pre-B1 implementation remains archival only.
+
 ## 0.3.0 — 2026-12-30
 
 - Implemented and accepted E1-A for direct valid UTF-8 Text values: byte-wise length/equality/concatenation/contains backed by Z3 `Seq(BitVec(8))`.
