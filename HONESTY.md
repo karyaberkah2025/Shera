@@ -1308,7 +1308,7 @@ The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e54
 
 - Added a separate host-minted FileWriteCap and scoped UTF-8 `write_text` broker operation. The intended boundary is a maximum 1 MiB write, no traversal/symlink following, existing directories only, regular-file destination only, and atomic same-directory replacement.
 - Entry bootstrap accepts unique leading FileReadCap/FileWriteCap parameters only on `main`; the capability objects are injected by the host and forwarded explicitly. JSON forgery and non-entry bootstrap are denied.
-- Status at this documentation snapshot: implementation and dedicated acceptance tests are prepared; E1-B is not marked CLOSED until the exact same commit passes the complete CI workflow.
+- E1-B CLOSED for the bounded scope on commit `3eb87a031b97209e3511be218003181faca888ed`; [Runner #521](https://github.com/karyaberkah2025/Shera/actions/runs/52716202565) completed successfully (54/54 job steps; no failed steps). The dedicated suite passed all 12 tests, including UTF-8 byte bounds, symlink/traversal denial, atomic replacement cleanup, cross-broker/JSON forgery rejection, explicit forwarding, and simultaneous read/write capability injection.
 
 
 ### Runner #519 — RED, preserved (30 December 2026)
