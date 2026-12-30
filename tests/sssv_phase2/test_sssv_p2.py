@@ -119,7 +119,7 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
 
     def test_parser_enforces_five_field_and_500_byte_bounds(self):
         with self.assertRaisesRegex(ValueError, "five-field"):
-            SSSVPhase2Host.validate_record("\\n".join(f"k{i}=v" for i in range(6)))
+            SSSVPhase2Host.validate_record("\n".join(f"k{i}=v" for i in range(6)))
         with self.assertRaisesRegex(ValueError, "500-byte"):
             SSSVPhase2Host.validate_record("record=" + "x" * 501)
 
