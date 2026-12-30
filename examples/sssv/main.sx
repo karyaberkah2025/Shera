@@ -43,7 +43,7 @@ act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] g
     hold player_name = parse_text_field[raw, "player_name"]
     hold state_valid = validate_state[gold, inventory, player_name]
     hold proof_text = proof_record[raw, gold, inventory, player_name, input_path]
-    flow state_valid && proof_text.contains("\"status\":\"PROVEN\"")
+    flow state_valid && proof_text.contains["\"status\":\"PROVEN\""]
         | true -> {
             write_text[write_cap, "examples/sssv/validated_save.txt", raw]
             give true
