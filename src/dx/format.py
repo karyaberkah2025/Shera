@@ -69,9 +69,10 @@ def format_program(program):
     lines=["realm "+program.realm]
     lines += ["bring "+x for x in program.brings]
     for form in program.forms:
+        lines.append("")
         if getattr(form,"doc_string",""):
-            lines += [""] + ["/// "+line for line in form.doc_string.splitlines()]
-        lines += ["", "form "+form.name+" "+_block_fields(form.fields)]
+            lines += ["/// "+line for line in form.doc_string.splitlines()]
+        lines.append("form "+form.name+" "+_block_fields(form.fields))
     for bond in program.bonds: lines += ["", "bond "+bond.name+" "+_block_fields(bond.fields)]
     for shape in program.shapes:
         lines += ["", "shape "+shape.name+" {"]
@@ -81,9 +82,9 @@ def format_program(program):
         lines.append("}")
     for seal in program.seals: lines += ["", f"seal {seal.name} ~ {seal.type} = {_expr(seal.value)}"]
     for act in program.acts:
-        if getattr(act,"doc_string",""):
-            lines += [""] + ["/// "+line for line in act.doc_string.splitlines()]
         lines.append("")
+        if getattr(act,"doc_string",""):
+            lines += ["/// "+line for line in act.doc_string.splitlines()]
         generic="["+ ", ".join(x.name+" ~ "+x.trait for x in act.generic_params)+"]" if act.generic_params else ""
         params=", ".join(x.name+" ~ "+str(x.type) for x in act.params)
         lines.append(f"act {act.name}{generic}[{params}] give {act.return_type}")
