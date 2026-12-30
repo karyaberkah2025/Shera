@@ -331,7 +331,21 @@ def verification_summary(report):
 
 
 def _policy_rejection_summary(failures):
-    details="; ".join(str(item) for item in failures) or "policy tidak menerima build"
+    rendered = []
+    for item in failures:
+        if isinstance(item, dict):
+            location = item.get("location", "lokasi modul tidak tersedia")
+            module = item.get("module", "modul")
+            reason = item.get("reason", "kebijakan tidak terpenuhi")
+            rendered.append(
+                f"{location}: modul {module} ditolak ({reason}); saran: "
+                "perbaiki kewajiban DSA hingga PROVEN dan tingkatkan mutation_score "
+                "menjadi sekurang-kurangnya 0.80, atau nyatakan asumsi yang tepat "
+                "secara eksplisit pada root policy."
+            )
+        else:
+            rendered.append(str(item))
+    details = "; ".join(rendered) or "policy tidak menerima build"
     return f"Ditolak oleh strict policy: {details}."
 
 
@@ -469,10 +483,18 @@ def _resolve_bring_module_ledgers(
                 stored = read_module_ledger(root, realm)
                 reasons = verify_module_ledger(stored, expected, threshold, assumptions)
                 if reasons:
+                    reason_text = "; ".join(reasons)
+                    related_act = next(
+                        (item for item in module_program.acts
+                         if f"{realm}.{item.name}" in reason_text),
+                        None,
+                    )
+                    source_line = related_act.line if related_act is not None else 1
                     failures.append({
                         "module": realm,
                         "import_chain": chain_text,
-                        "reason": "; ".join(reasons),
+                        "location": f"{source_path}:{source_line}:1",
+                        "reason": reason_text,
                     })
                     continue
             else:
