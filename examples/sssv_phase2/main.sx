@@ -31,6 +31,7 @@ act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] g
     hold parsed = flow raw == "__SHERA_MISSING_RECORD__" then ResultErr["missing field"] else parse_field["record", raw]
     flow parsed
         | ResultOk[value] -> {
+            hold size_witness = field_size[value.len]
             hold optional = flow optional_raw == "__SHERA_MISSING_RECORD__" then OptionNone else optional_field["note", optional_raw]
             flow optional
                 | OptionSome[note] -> {
