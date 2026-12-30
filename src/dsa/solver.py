@@ -209,7 +209,7 @@ class SMTEncoder:
             )
             if parameter_type!="Text" and self._contains_text_field(parameter_type) and not builtin_collection:
                 raise UnsupportedFragment(
-                    "Text nested in user aggregates is outside the current DSA fragment"
+                    "Text nested in aggregate parameters is deferred to E4"
                 )
         self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
         self.arrays={}; self.list_domain_constraints=[]
