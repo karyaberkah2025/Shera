@@ -8,7 +8,7 @@ from typing import Any
 from src.checker.checker import check
 from src.dsa.solver import verify_program
 from src.interp.interpreter import Interpreter
-from src.ledger.trust import load_policy
+from src.ledger.trust import load_policy, verify_trusted_execution
 from src.modules.loader import load_linked_project
 from src.runtime.capabilities import HostFunctionRegistry
 from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker
@@ -53,6 +53,15 @@ class SSSVPhase2Host:
 
     def run(self, input_path: str, *, strict: bool = True) -> dict[str, Any]:
         policy = load_policy(self.policy_path)
+        trust = {"status": "UNVERIFIED"}
+        if strict:
+            trust = verify_trusted_execution(
+                self.root / ".shera/build/artifact.json",
+                self.root / ".shera/ledger.json",
+                self.entry,
+                self.policy_path,
+                project_root=self.root,
+            )
         linked = load_linked_project(self.entry, project_root=self.root)
         program = linked.program
         checked = check(program, policy=policy)
@@ -97,7 +106,7 @@ class SSSVPhase2Host:
                 }
                 for name in ("parse_field", "optional_field")
             },
-            "strict_requested": strict,
+            "trust": trust,
         }
 
 
