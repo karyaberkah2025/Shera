@@ -2177,6 +2177,10 @@ def cmd_mutate(args):
                 p=load_linked_project(path).program
             except ModuleResolutionError as e:
                 print(f"module error: {e}",file=sys.stderr); return EXIT["module"]
+        try:
+            p=monomorphize_program(p)
+        except GenericInstantiationError as exc:
+            print(f"generic instantiation error in {path}: {exc}",file=sys.stderr); return EXIT["type"]
         check_or_exit(p, policy=policy)
         for act in p.acts:
             r=mutation_report(p,act,args.tier); r["file"]=str(path); reports.append(r); total_killed+=r["killed"]; total_gap+=r["survived_spec_gap"]
@@ -2208,6 +2212,10 @@ def cmd_audit(args):
 
 def cmd_sgr(args):
     p=read_program(args.file)
+    try:
+        p=monomorphize_program(p)
+    except GenericInstantiationError as exc:
+        print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
     try: policy=load_cli_policy(args.policy_file)
     except (OSError,ValueError,TrustArtifactError) as e: print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     check_or_exit(p, policy=policy)
