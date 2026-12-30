@@ -1,6 +1,26 @@
 realm examples.sssv_phase2.main
-bring std.io
 bring examples.sssv_phase2.stdlib.validator
+
+bond FileReadCap { root ~ Text }
+bond FileWriteCap { root ~ Text }
+
+act read_text [cap ~ FileReadCap, path ~ Text] give Text
+    pact
+        ask path != ""
+        vow result != ""
+    touch [IO]
+    foreign "fs.read_text"
+{
+}
+
+act write_text [cap ~ FileWriteCap, path ~ Text, content ~ Text] give Bool
+    pact
+        ask path != ""
+        vow result == true
+    touch [IO]
+    foreign "fs.write_text"
+{
+}
 
 act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] give Bool
     touch [IO]
