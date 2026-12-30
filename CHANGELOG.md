@@ -12,3 +12,10 @@ This is the package/compiler implementation version. The canonical language cont
 - Updated package metadata and COMPILER_VERSION to 0.2.0. This intentionally changes compiler identity: module trust evidence and signed build manifests bound to the previous compiler version become stale and must be regenerated before strict reuse. The language contract/specification version does not change.
 - Recorded the process Definition of Done: code, tests, documentation, gate status, and version metadata must be updated together in the same commit.
 
+
+
+## Unreleased — Shera Professional Language Blueprint v0.3
+
+- Adopted the dependency-ordered E1–E6 roadmap and trust-as-resource identity in `docs/BLUEPRINT.md`.
+- Recorded Trust Continuum attestations, stale-evidence/cache invalidation rules, Trust Constraint Graph semantics, explicit capability-boundary constraints, and E1-A byte-wise UTF-8 Text/DSA acceptance contract.
+- This is a strategic contract only; no roadmap feature is claimed implemented by this documentation change. The canonical language specification remains v0.1.2.

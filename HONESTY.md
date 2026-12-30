@@ -1221,3 +1221,17 @@ The CLI injects the capability only into the first parameter of the entry act `m
 - Runtime acceptance covers two distinct file reads using one capability (including explicit downstream forwarding), no injection without a capability parameter, parent traversal rejection, symlink escape rejection, entry JSON forgery rejection, and non-entry JSON forgery rejection.
 
 B1 is CLOSED against owner acceptance criteria with #455/#456 evidence. B3 is CLOSED for the admitted scope with #491/#492 evidence and identical tested/merged tree. B1 filesystem authority remains limited to project-root read_text.
+
+
+## Strategic architecture decisions — Blueprint v0.3 (30 December 2026)
+
+The adopted roadmap and normative design boundaries are recorded in [docs/BLUEPRINT.md](docs/BLUEPRINT.md). These decisions are not implementation evidence and do not close any gate.
+
+- Identity: trust is treated as a resource carried by content-addressed attestations across development, build/distribution, and execution. Re-verifiable evidence is bound to source tree, dependency graph, compiler/toolchain, spec, DSA/solver semantics, mutation evidence, target, policy, and artifact digest.
+- Stale evidence: changed bound inputs make dependent evidence STALE and invalidate derived cache entries. Cache deletion must not erase append-only ledger/audit history. A deployed loader cannot inspect source files that are not present; source drift is detected during rebuild/re-verification, while the loader authenticates artifact bytes and available signed attestation/policy identities.
+- Trust Constraint Graph: UNKNOWN propagates under strict policy; an explicit permitted assumption remains ASSUMED/UNKNOWN and never becomes PROVEN. WEAK evidence below policy threshold is a hard strict-mode rejection. Required capabilities are accumulated transitively and must be authorized at the application boundary. No averaging/scalar score.
+- Capability ergonomics: effect summaries may be inferred for diagnostics, but B1 host-minted capability values and explicit forwarding rules remain binding. No ambient authority or silent capability minting is introduced.
+- E1-A: Text uses valid UTF-8 with byte-wise length/equality/concatenation/contains semantics. Z3 is verification-only and must preserve the runtime byte semantics; unsupported or timed-out obligations remain UNKNOWN. No EBNF change.
+- Deferred: direct LLVM integration, early production concurrency, crypto claims without constant-time analysis, and public registry before attestation prerequisites.
+
+The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e549739cae. Roadmap entries remain NOT IMPLEMENTED until code and same-commit acceptance evidence establish otherwise.
