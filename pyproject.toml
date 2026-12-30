@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shera-lang"
-version = "0.3.0"
-description = "Shera v0.3 formally verified systems programming language tools"
+version = "0.2.0"
+description = "Shera v0.2 formally verified systems programming language tools"
 requires-python = ">=3.11"
 license = { text = "Proprietary - project specification owned by karyaberkah2025" }
 authors = [{ name = "karyaberkah2025" }]

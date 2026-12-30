@@ -39,8 +39,6 @@ jobs:
         run: python -m unittest tests.interp.test_interpreter -v
       - name: F2-B Symbolic List bounds and runtime agreement acceptance
         run: python -m unittest tests.dsa.test_dsa_lists -v
-      - name: E1-A UTF-8 Text runtime and Z3 sequence acceptance
-        run: python -m unittest tests.test_e1a_text -v
       - name: F2-C Runtime Option and Result acceptance
         run: python -m unittest tests.stdlib.test_readiness tests.interp.test_interpreter -v
       - name: F2-C DSA Option and Result acceptance
