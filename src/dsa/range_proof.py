@@ -79,7 +79,7 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         # Native mathematical-Int parameters arrive through an int64 ABI.
         # Constrain the proof domain to representable ABI inputs; this is not
         # a source-language Int restriction, only the native entry boundary.
-        assumptions = list(enc.list_domain_constraints) + input_abi_bounds + [
+        assumptions = list(enc.list_domain_constraints) + [
             enc.translate(ask, types, "Bool", terms, old_terms)
             for ask in act.asks
         ]
