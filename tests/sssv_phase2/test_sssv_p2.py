@@ -75,7 +75,7 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         self.assertEqual(status, 0, stderr + stdout)
 
         result = SSSVPhase2Host(self.root).run(
-            f"{PHASE_ROOT}/input.txt", strict=False
+            f"{PHASE_ROOT}/input.txt", strict=True
         )
         self.assertEqual(result["status"], "PROVEN", result)
         self.assertTrue(result["accepted"], result)
@@ -101,6 +101,9 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         )
         self.assertLess(ledger["module"]["mutation"]["score"], 0.8)
 
+        artifact = self.root / ".shera/build/artifact.json"
+        if artifact.exists():
+            artifact.unlink()
         status, stdout, stderr = self.build("strict")
         diagnostic = (stderr + stdout).lower()
         self.assertNotEqual(status, 0, "strict build accepted a weak validator")
@@ -114,6 +117,12 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
             (self.root / ".shera/build/artifact.json").exists(),
             "strict rejection must not emit an executable artifact",
         )
+
+    def test_parser_enforces_five_field_and_500_byte_bounds(self):
+        with self.assertRaisesRegex(ValueError, "five-field"):
+            SSSVPhase2Host.validate_record("\\n".join(f"k{i}=v" for i in range(6)))
+        with self.assertRaisesRegex(ValueError, "500-byte"):
+            SSSVPhase2Host.validate_record("record=" + "x" * 501)
 
     def test_doc_json_and_markdown_include_act_signature_and_pact(self):
         source = REPO_ROOT / PHASE_ROOT / "stdlib/validator.sx"
