@@ -286,10 +286,10 @@ def cmd_check(args):
     except (OSError,ValueError,json.JSONDecodeError) as e:
         print(f"policy error: {e}",file=sys.stderr); return EXIT["audit"]
     try:
-        linked.program=monomorphize_program(linked.program)
+        program=monomorphize_program(linked.program)
     except GenericInstantiationError as exc:
         print(f"generic instantiation error: {exc}",file=sys.stderr); return EXIT["type"]
-    r=check_or_exit(linked.program, policy=policy)
+    r=check_or_exit(program, policy=policy)
     print(json.dumps({"status":"OK","realm":linked.entry.realm,"linked_realms":list(linked.order),"errors":r.errors,"warnings":r.warnings},indent=2))
     return 0
 
