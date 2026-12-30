@@ -14,10 +14,10 @@
       "mode": "breach"
     },
     {
-      "id": "golden.unknown_case",
+      "id": "golden.empty_list_breach",
       "file": "golden/unknown_case.sx",
       "act": "first",
-      "mode": "unknown"
+      "mode": "breach"
     },
     {
       "id": "golden.inc_safe",
