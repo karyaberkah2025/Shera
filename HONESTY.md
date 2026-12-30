@@ -1318,3 +1318,33 @@ The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e54
 - Root cause: capability authorization was keyed only by broad effect name, not by the specific foreign host binding. Two distinct capabilities legitimately share the IO effect.
 - Corrective action: bind each policy capability to its exact foreign binding (`fs.read_text` or `fs.write_text`) and require the matching capability type only on that foreign act. User acts continue to forward capability values explicitly through typed parameters; generic IO effects alone no longer imply unrelated filesystem authority.
 - Runner #519 remains RED; no E1-B acceptance is inferred from the other passing steps.
+
+
+## Owner correction — E3 flagship selection (30 December 2026)
+
+The historical web application at commit `7b69d3eaa1698aa9541ff6265b1860441229cd6f` is the Task Manager vertical slice. It was recovered and preserved as an archive; its historical success is not erased by later removal. The owner has explicitly said not to assume that Task Manager is the professional E3 flagship and has requested a more professional application. The exact replacement product has not yet been specified, so E3 product selection is OPEN. No alternative product is invented in this record. The historical Task Manager remains evidence only and is not reconnected to the active runtime.
+
+## E1-C design status — OPEN
+
+The E1-C ABI/lifetime contract is recorded in `docs/E1C-TEXT-ABI.md`. This is a design baseline, not implementation or acceptance evidence. No native/WASM Text parity or E1-C closure is claimed on this documentation commit.
+
+
+## E1-C ABI safety refinement — 2026-12-30
+
+The owner selected **Shera Secure State Validator (SSSV)** as the E3 professional flagship direction. SSSV is a planned application, not an implemented or accepted product: it is intended to validate untrusted state/configuration/build-manifest inputs against Shera pact invariants, write only validated output through explicit filesystem capabilities, and retain auditable verification evidence. Its parser, threat model, file format, quarantine policy, ledger schema, and acceptance tests still require a separate E3 design.
+
+E1-C remains **implementation OPEN**. The ABI design now requires every arena Text materialization to reserve checked `len + 1` bytes, copy the exact payload, and write a trailing NUL at offset `len`. This sentinel is excluded from Shera's logical byte length and all Text operations. The pointer-plus-length pair remains authoritative. The sentinel does not make embedded-NUL payloads safe for arbitrary C string APIs; such APIs must be avoided for those payloads or guarded by an explicit embedded-NUL policy. No native/WASM implementation or E1-C acceptance is claimed by this documentation update.
+
+
+## E1-C implementation checkpoint — 2026-12-30
+
+A first runtime-contract implementation is present on `feat/e1c-text-abi`: interpreter Text allocations are charged to a per-top-level-call 1 MiB budget with len+1/NUL accounting; invalid UTF-8 and arena exhaustion have stable categories; a reusable arena/view helper checks expiry after reset; and a WASM32 memory-snapshot helper validates ptr+len bounds and UTF-8. These changes are groundwork only. Native C Text lowering and host marshaling, WASM module Text execution integration, and the complete interpreter/native/WASM acceptance matrix have NOT been implemented or verified. E1-C remains OPEN.
+
+
+The E1-C branch now contains a direct Text lowering subset and host ABI wiring in addition to the interpreter arena. The ABI flattens each Text input to ptr+len and uses status/out-parameters; the native host validates arena-owned results and copies them, while the WASM host uses linear-memory scratch offsets and copies the returned bytes. Supported lowering is deliberately narrow (all parameters Text; return Text/Bool/Int; single give expression). Mixed types, effects, foreign calls, local bindings/control-flow, and aggregate Text remain rejected. Native/WASM compilation and full Runner acceptance are still required; no GREEN or closure is claimed.
+
+
+The E1-C ABI version is separate from the existing scalar lowering identity: Text artifacts carry e1c-text-ptr-len-arena-v1 in their generated C and per-act signed manifest metadata; scalar artifacts retain f3-a2-dsa-parity-c-v2. This preserves existing scalar proof identities while making Text ABI changes independently versioned.
+
+
+Native arena isolation is implemented as thread-local storage per loaded library image (one 1 MiB arena per calling thread); the host copies returned Text on the same thread before returning. WASM uses per-module-instance linear memory. This prevents concurrent native calls from racing on one arena and gives a borrowed view a lifetime no shorter than the documented same-thread next-call boundary.

@@ -10,7 +10,7 @@ from src.cache.proof_cache import ProofCache
 from src.ledger.ledger import Ledger, collect_entries
 from src.ledger.trust import (TrustArtifactError, load_policy, evaluate_policy, seal_pair, verify_pair, verify_trusted_execution, source_files_hash, sha256_payload)
 from src.sgr.emit import act_sgr
-from src.lower.lower import lower_act
+from src.lower.lower import lower_act, TEXT_LOWERING_SEMANTICS
 from src.interp.interpreter import run_program, RuntimeGuardError, Interpreter
 from src.runtime.capabilities import HostFunctionRegistry
 from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker, MAX_WRITE_TEXT_BYTES
@@ -22,6 +22,12 @@ from src.ledger.module_trust import (
 )
 
 COMPILER_VERSION="0.3.1"
+
+# Keep each fd-backed dlopen path unique for this process. glibc may cache
+# /proc/self/fd/N by its pathname while a CDLL remains loaded; reusing N for a
+# different artifact can return the prior handle. Retaining the duplicate fd
+# also preserves the exact verified inode for the lifetime of that handle.
+_NATIVE_FD_KEEPALIVE = []
 
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9,"test":10}
 
@@ -1077,6 +1083,7 @@ def cmd_build_native(args):
         "source_files_hash": aggregate_hash,
         "dsa_semantics": DSA_SEMANTICS,
         "lowering_semantics": lowering_semantics,
+        "text_abi_semantics": None,
         "toolchain": toolchain,
         "flags": flags,
         "link_sources": [path.as_posix() for path in link_sources],
@@ -1156,7 +1163,8 @@ def cmd_build_native(args):
                     "loop native lowering is excluded: the current Int64 range certificate does not cover loop-carried values and intermediates (DSA loop mode alone is insufficient)",
                     EXIT["type"],
                 )
-            if _native_requires_f3a2(act, program) and semantic.get("verdict") != "PROVEN":
+            text_abi = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
+            if _native_requires_f3a2(act, program) and not text_abi and semantic.get("verdict") != "PROVEN":
                 return reject(
                     "UNKNOWN", act.name,
                     "F3-A2 native parity requires the exact act's DSA verdict to be PROVEN; got "
@@ -1172,7 +1180,8 @@ def cmd_build_native(args):
 
             range_report = None
             range_proof = None
-            if _native_contains_int(act):
+            # Text ABI Int expressions are limited to Text.len and signed-64-bit literals; the 1 MiB arena bounds Text.len, so this path has an ABI-derived Int64 range bound and does not require the general mathematical-Int DSA certificate.
+            if _native_contains_int(act) and not text_abi:
                 range_report, range_proof = verify_int_range(program, act, aggregate_hash, tier=3)
                 if range_report.verdict == "BREACH":
                     return reject("BREACH", act.name, range_report.explanation or "Int range BREACH", EXIT["breach"])
@@ -1185,14 +1194,14 @@ def cmd_build_native(args):
                 scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
                 if any(str(param.type) not in scalar_types for param in act.params) or str(act.return_type) not in scalar_types:
                     return reject("REJECTED", act.name, "--exe requires scalar argv parameters and a scalar return type", EXIT["type"])
-            elide_guards = (not exe_mode) and semantic.get("verdict") == "PROVEN" and semantic_proof is not None
+            elide_guards = (not exe_mode) and (not text_abi) and semantic.get("verdict") == "PROVEN" and semantic_proof is not None
             try:
                 c_source = lower_native_act(
                     act,
                     source_files_hash=aggregate_hash,
                     dsa_semantics=DSA_SEMANTICS,
                     range_proof=range_proof,
-                    semantic_proof=semantic_proof,
+                    semantic_proof=None if text_abi else semantic_proof,
                     elide_guards=elide_guards,
                     program=program,
                     target=target,
@@ -1240,7 +1249,7 @@ def cmd_build_native(args):
                 "semantic_proof": "PROVEN" if semantic_proof is not None else "NOT_ISSUED",
                 "guard_decision": "removed" if elide_guards else "retained",
                 "guards_removed": bool(elide_guards),
-                "lowering_semantics": lowering_semantics,
+                "lowering_semantics": (f"{lowering_semantics}+text={TEXT_LOWERING_SEMANTICS}" if text_abi else lowering_semantics),
                 "toolchain": toolchain,
                 "flags": flags,
                 "binary": binary_path.name,
@@ -1255,6 +1264,7 @@ def cmd_build_native(args):
                 "ask_boundary_guards": len(act.asks) if act.foreign else 0,
                 "vow_boundary_guards": len(act.vows) if act.foreign else 0,
                 "native_abi": {
+                    "text_abi": any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text",
                     "function": f"shera_{''.join(ch if ch.isalnum() or ch == '_' else '_' for ch in act.name)}",
                     "params": [{"name": param.name, "type": str(param.type)} for param in act.params],
                     "return_type": str(act.return_type),
@@ -1279,6 +1289,7 @@ def cmd_build_native(args):
                 },
             })
 
+    ledger["text_abi_semantics"] = TEXT_LOWERING_SEMANTICS if any(item.get("native_abi", {}).get("text_abi") for item in ledger["acts"]) else None
     ledger["status"] = "BUILT"
     ledger["artifact_emitted"] = True
     file_domains = {
@@ -1315,6 +1326,7 @@ def cmd_build_native(args):
         "artifacts": artifacts,
         "dsa_semantics": DSA_SEMANTICS,
         "lowering_semantics": lowering_semantics,
+        "text_abi_semantics": ledger["text_abi_semantics"],
         "toolchain": toolchain,
         "compiler": str(Path(compiler).resolve()),
         "compiler_sha256": hashlib.sha256(Path(compiler).resolve().read_bytes()).hexdigest(),
@@ -1424,6 +1436,18 @@ def _native_type_for_abi(type_name, shape_defs=None):
 
 
 def _native_abi_input(type_name, value, shape_defs, owned):
+    if type_name == "Text":
+        if not isinstance(value, str):
+            raise ValueError("native Text argument must be a string")
+        try:
+            payload = value.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ValueError("TEXT_INVALID_UTF8: native Text argument is not valid UTF-8") from exc
+        if len(payload) > 0xFFFFFFFF:
+            raise ValueError("TEXT_ABI_INVALID: native Text argument exceeds uint32 length")
+        buffer = ctypes.create_string_buffer(payload + b"\0", len(payload) + 1)
+        owned.append(buffer)
+        return ctypes.cast(buffer, ctypes.POINTER(ctypes.c_uint8)), len(payload)
     ctype = _native_type_for_abi(type_name, shape_defs)
     if type_name == "List<Int>":
         if not isinstance(value, list):
@@ -1567,26 +1591,86 @@ def _execute_native_fd(artifact_path, argv, trust_key_path, act_name=None, after
         argtypes = []
         converted = []
         owned_arguments = []
+        text_abi = bool(abi.get("text_abi"))
         for parameter, value in zip(parameters, argv):
             type_name = parameter.get("type")
-            c_type = _native_type_for_abi(type_name, shape_defs)
-            converted.append(_native_abi_input(type_name, value, shape_defs, owned_arguments))
-            argtypes.append(c_type)
+            if text_abi and type_name == "Text":
+                pointer, length = _native_abi_input(type_name, value, shape_defs, owned_arguments)
+                argtypes.extend([ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint32])
+                converted.extend([pointer, length])
+            else:
+                c_type = _native_type_for_abi(type_name, shape_defs)
+                converted.append(_native_abi_input(type_name, value, shape_defs, owned_arguments))
+                argtypes.append(c_type)
 
         if after_verify is not None:
             after_verify()
-        fd_path = f"/proc/self/fd/{fd}"
+        load_fd = os.dup(fd)
+        os.set_inheritable(load_fd, False)
+        fd_path = f"/proc/self/fd/{load_fd}"
         if not os.path.exists(fd_path):
+            os.close(load_fd)
             raise ValueError("strict native execution requires /proc/self/fd support")
-        library = ctypes.CDLL(fd_path, mode=getattr(os, "RTLD_NOW", 2))
+        try:
+            library = ctypes.CDLL(fd_path, mode=getattr(os, "RTLD_NOW", 2))
+        except Exception:
+            os.close(load_fd)
+            raise
+        _NATIVE_FD_KEEPALIVE.append((load_fd, library))
         symbol = abi.get("function")
         if not isinstance(symbol, str) or not symbol.startswith("shera_"):
             raise ValueError("native manifest contains an invalid exported function name")
         function = getattr(library, symbol)
-        function.argtypes = argtypes
-        function.restype = _native_type_for_abi(abi.get("return_type"))
-        result = function(*converted)
-        result = _native_abi_output(abi.get("return_type"), result, shape_defs)
+        if text_abi:
+            return_type = abi.get("return_type")
+            if return_type == "Text":
+                out_ptr = ctypes.POINTER(ctypes.c_uint8)()
+                out_len = ctypes.c_uint32()
+                argtypes.extend([ctypes.POINTER(ctypes.POINTER(ctypes.c_uint8)), ctypes.POINTER(ctypes.c_uint32)])
+                converted.extend([ctypes.byref(out_ptr), ctypes.byref(out_len)])
+            elif return_type == "Bool":
+                out_value = ctypes.c_bool()
+                argtypes.append(ctypes.POINTER(ctypes.c_bool))
+                converted.append(ctypes.byref(out_value))
+            elif return_type == "Int":
+                out_value = ctypes.c_int64()
+                argtypes.append(ctypes.POINTER(ctypes.c_int64))
+                converted.append(ctypes.byref(out_value))
+            else:
+                raise ValueError("TEXT_ABI_INVALID: unsupported Text ABI return type")
+            function.argtypes = argtypes
+            function.restype = ctypes.c_int32
+            status = int(function(*converted))
+            categories = {
+                1: "TEXT_ARENA_EXHAUSTED",
+                2: "TEXT_INVALID_UTF8",
+                3: "TEXT_ABI_INVALID",
+                4: "PACT_GUARD_BREACH",
+            }
+            if status:
+                category = categories.get(status, "TEXT_ABI_INVALID")
+                raise RuntimeError(f"{category}: native Text ABI invocation failed")
+            if return_type == "Text":
+                base_fn = library.shera_text_arena_base
+                base_fn.restype = ctypes.c_void_p
+                capacity_fn = library.shera_text_arena_capacity
+                capacity_fn.restype = ctypes.c_uint32
+                base = int(base_fn() or 0)
+                pointer = ctypes.cast(out_ptr, ctypes.c_void_p).value or 0
+                length = int(out_len.value)
+                capacity = int(capacity_fn())
+                if pointer < base or pointer + length + 1 > base + capacity:
+                    raise RuntimeError("TEXT_ABI_INVALID: native Text result is outside its instance arena")
+                result = ctypes.string_at(pointer, length).decode("utf-8", errors="strict")
+            elif return_type == "Bool":
+                result = bool(out_value.value)
+            else:
+                result = int(out_value.value)
+        else:
+            function.argtypes = argtypes
+            function.restype = _native_type_for_abi(abi.get("return_type"))
+            result = function(*converted)
+            result = _native_abi_output(abi.get("return_type"), result, shape_defs)
         return {
             "result": result,
             "act": entry["act"],

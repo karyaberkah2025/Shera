@@ -5,6 +5,7 @@ import os
 import secrets
 import stat
 from pathlib import Path
+from src.runtime.text_abi import read_wasm_text
 
 
 class WasmCapabilityBroker:
@@ -99,30 +100,122 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
         abi = entry.get("native_abi") or {}
         params = abi.get("params") or []
         if not isinstance(argv, list) or len(argv) != len(params):
-            raise ValueError(f"{entry.get('act')} expects {len(params)} scalar arguments")
-        call_args = []
-        for param, value in zip(params, argv):
-            typ = param.get("type")
-            if typ == "Bool":
-                if not isinstance(value, bool):
-                    raise ValueError("WASM Bool argument must be boolean")
-            elif typ == "Int32":
-                if isinstance(value, bool) or not isinstance(value, int) or not -(1 << 31) <= value < (1 << 31):
-                    raise ValueError("WASM Int32 argument is outside its ABI range")
-            else:
-                raise ValueError("WASM execution admits only Bool and Int32 scalar ABI arguments")
-            call_args.append(value)
-        if entry.get("kind") == "foreign":
-            call_args.insert(0, broker.mint())
+            raise ValueError(f"{entry.get('act')} expects {len(params)} arguments")
         function_name = (abi.get("function") or "")
         if not function_name.startswith("shera_"):
             raise ValueError("signed WASM manifest contains an invalid export name")
-        try:
-            result = instance.exports(store)[function_name](store, *call_args)
-        except wasmtime.Trap as exc:
-            if broker.calls:
-                broker.events.append({"operation": "shera_host_add", "status": "VOW_FAILURE_OR_POST_IMPORT_TRAP", "reason": str(exc), "assumption_recorded": True, "verdict": "UNKNOWN"})
-            raise
+        exports = instance.exports(store)
+        if abi.get("text_abi"):
+            try:
+                memory = exports["memory"]
+            except KeyError:
+                memory = None
+            if memory is None:
+                raise ValueError("TEXT_ABI_INVALID: WASM module does not export linear memory")
+            scratch = bytearray()
+            call_args = []
+            for param, value in zip(params, argv):
+                typ = param.get("type")
+                if typ == "Text":
+                    if not isinstance(value, str):
+                        raise ValueError("TEXT_ABI_INVALID: WASM Text argument must be a string")
+                    try:
+                        payload = value.encode("utf-8", errors="strict")
+                    except UnicodeEncodeError as exc:
+                        raise ValueError("TEXT_INVALID_UTF8: WASM Text argument is not valid UTF-8") from exc
+                    pointer = memory.data_len(store) + len(scratch)
+                    scratch.extend(payload)
+                    scratch.append(0)
+                    call_args.extend([pointer, len(payload)])
+                elif typ == "Bool":
+                    if not isinstance(value, bool):
+                        raise ValueError("WASM Bool argument must be boolean")
+                    call_args.append(value)
+                elif typ == "Int32":
+                    if isinstance(value, bool) or not isinstance(value, int) or not -(1 << 31) <= value < (1 << 31):
+                        raise ValueError("WASM Int32 argument is outside its ABI range")
+                    call_args.append(value)
+                else:
+                    raise ValueError(f"TEXT_ABI_INVALID: unsupported WASM Text ABI parameter {typ!r}")
+            # C out-parameters may be uint32_t* or uint64_t*; keep scratch
+            # slots naturally aligned even when UTF-8 inputs have odd lengths.
+            scratch.extend(b"\0" * ((-len(scratch)) % 8))
+            return_type = abi.get("return_type")
+            if return_type == "Text":
+                out_ptr_slot = memory.data_len(store) + len(scratch)
+                scratch.extend(b"\0" * 8)
+                out_len_slot = out_ptr_slot + 4
+                call_args.extend([out_ptr_slot, out_len_slot])
+            elif return_type == "Bool":
+                out_value_slot = memory.data_len(store) + len(scratch)
+                scratch.extend(b"\0")
+                call_args.append(out_value_slot)
+            elif return_type == "Int":
+                out_value_slot = memory.data_len(store) + len(scratch)
+                scratch.extend(b"\0" * 8)
+                call_args.append(out_value_slot)
+            else:
+                raise ValueError("TEXT_ABI_INVALID: unsupported WASM Text ABI return type")
+            base = memory.data_len(store)
+            required = len(scratch)
+            pages = (required + 65535) // 65536
+            if pages:
+                try:
+                    memory.grow(store, pages)
+                except Exception as exc:
+                    raise ValueError("TEXT_ABI_INVALID: unable to reserve WASM host scratch memory") from exc
+            if scratch:
+                memory.write(store, bytes(scratch), base)
+            try:
+                status = int(exports[function_name](store, *call_args))
+            except wasmtime.Trap:
+                raise
+            categories = {
+                1: "TEXT_ARENA_EXHAUSTED",
+                2: "TEXT_INVALID_UTF8",
+                3: "TEXT_ABI_INVALID",
+                4: "PACT_GUARD_BREACH",
+            }
+            if status:
+                raise ValueError(f"{categories.get(status, 'TEXT_ABI_INVALID')}: WASM Text ABI invocation failed")
+            if return_type == "Text":
+                raw_ptr = memory.read(store, out_ptr_slot, out_ptr_slot + 4)
+                raw_len = memory.read(store, out_len_slot, out_len_slot + 4)
+                result_ptr = int.from_bytes(raw_ptr, "little", signed=False)
+                result_len = int.from_bytes(raw_len, "little", signed=False)
+                arena_base = int(exports["shera_text_arena_base"](store))
+                arena_capacity = int(exports["shera_text_arena_capacity"](store))
+                if result_ptr < arena_base or result_ptr + result_len + 1 > arena_base + arena_capacity:
+                    raise ValueError("TEXT_ABI_INVALID: WASM Text result is outside its instance arena")
+                memory_snapshot = bytes(memory.read(store, 0, memory.data_len(store)))
+                result = read_wasm_text(memory_snapshot, result_ptr, result_len)
+                # The returned Python string is the host-owned copy. No borrowed
+                # pointer is retained across the next invocation on this instance.
+            elif return_type == "Bool":
+                result = bool(memory.read(store, out_value_slot, out_value_slot + 1)[0])
+            else:
+                result = int.from_bytes(memory.read(store, out_value_slot, out_value_slot + 8), "little", signed=True)
+        else:
+            call_args = []
+            for param, value in zip(params, argv):
+                typ = param.get("type")
+                if typ == "Bool":
+                    if not isinstance(value, bool):
+                        raise ValueError("WASM Bool argument must be boolean")
+                elif typ == "Int32":
+                    if isinstance(value, bool) or not isinstance(value, int) or not -(1 << 31) <= value < (1 << 31):
+                        raise ValueError("WASM Int32 argument is outside its ABI range")
+                else:
+                    raise ValueError("WASM execution admits only Bool and Int32 scalar ABI arguments")
+                call_args.append(value)
+            if entry.get("kind") == "foreign":
+                call_args.insert(0, broker.mint())
+            try:
+                result = exports[function_name](store, *call_args)
+            except wasmtime.Trap as exc:
+                if broker.calls:
+                    broker.events.append({"operation": "shera_host_add", "status": "VOW_FAILURE_OR_POST_IMPORT_TRAP", "reason": str(exc), "assumption_recorded": True, "verdict": "UNKNOWN"})
+                raise
         if broker.events:
             _append_wasm_runtime_ledger(path.parent / "ledger.json", broker.events)
         return {"result": result, "act": entry["act"], "artifact_sha256": digest,
