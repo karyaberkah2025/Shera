@@ -459,9 +459,9 @@ def _text_expr_type(expr, env):
         op = expr.value
         if op in ("+",) and left == right == "Text":
             return "Text"
-        if op in ("==", "!=") and left == right and left in ("Text", "Bool", "Int", "Int64"):
+        if op in ("==", "!=") and left == right and left in ("Text", "Bool", "Int"):
             return "Bool"
-        if op in ("<", "<=", ">", ">=") and left == right and left in ("Int", "Int64"):
+        if op in ("<", "<=", ">", ">=") and left == right and left == "Int":
             return "Bool"
         if op in ("&&", "||", "implies") and left == right == "Bool":
             return "Bool"
@@ -502,7 +502,7 @@ def _text_c_expr(expr, env, expected, state):
             raise NativeLoweringError("Text ABI result type mismatch")
         return "_shera_result"
     if kind == "number":
-        if expected not in ("Int", "Int64"):
+        if expected != "Int":
             raise NativeLoweringError("numeric literal requires Int in Text ABI subset")
         value = int(expr.value)
         if not -(1 << 63) <= value < (1 << 63):
@@ -560,7 +560,7 @@ def _lower_native_text_act(act, *, target, source_files_hash):
     if any(str(param.type) != "Text" for param in act.params):
         raise NativeLoweringError("E1-C currently admits direct Text parameters only; mixed and aggregate ABI shapes remain excluded")
     return_type = str(act.return_type)
-    if return_type not in ("Text", "Bool", "Int", "Int64"):
+    if return_type not in ("Text", "Bool", "Int"):
         raise NativeLoweringError("E1-C currently admits Text, Bool, or Int direct returns")
     if len(act.body) != 1 or act.body[0].kind != "give" or act.body[0].expr is None:
         raise NativeLoweringError("E1-C Text lowering currently admits a single give expression; holds, loops, and aggregates remain excluded")

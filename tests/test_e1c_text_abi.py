@@ -172,7 +172,7 @@ act concat [a ~ Text, b ~ Text] give Text
                 program, library = built["length"]
                 expected = len(left.encode("utf-8"))
                 self.assertEqual(Interpreter(program).call("length", [left]), expected)
-                self.assertEqual(self._native_call(library, "length", [left], "Int64"), expected)
+                self.assertEqual(self._native_call(library, "length", [left], "Int"), expected)
 
                 program, library = built["equal"]
                 expected_bool = left == right
@@ -224,7 +224,7 @@ act concat [a ~ Text, b ~ Text] give Text
 act identity [t ~ Text] give Text
 { give t }''',
             "length": '''realm e1c.wasm.length
-act length [t ~ Text] give Int64
+act length [t ~ Text] give Int
 { give t.len }''',
             "equal": '''realm e1c.wasm.equal
 act equal [a ~ Text, b ~ Text] give Bool
@@ -317,7 +317,7 @@ act concat [a ~ Text, b ~ Text] give Text
                 program = stores["length"][2]
                 expected = len(left.encode("utf-8"))
                 self.assertEqual(Interpreter(program).call("length", [left]), expected)
-                self.assertEqual(invoke("length", [left], "Int64"), expected)
+                self.assertEqual(invoke("length", [left], "Int"), expected)
 
                 program = stores["equal"][2]
                 expected_equal = left == right

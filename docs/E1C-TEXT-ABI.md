@@ -73,11 +73,11 @@ The interpreter now charges each Text materialization against a per-top-level-ca
 
 ## Implemented direct ABI subset (checkpoint)
 
-The current implementation checkpoint emits a status-returning C ABI for acts whose parameters are all direct Text values and whose return is Text, Bool, or Int64. Each Text argument is flattened to const uint8_t pointer plus uint32_t length; Text results use pointer and length out-parameters. Scalar results use an out-value pointer because the function return is reserved for the stable status category.
+The current implementation checkpoint emits a status-returning C ABI for acts whose parameters are all direct Text values and whose return is Text, Bool, or Int. Each Text argument is flattened to const uint8_t pointer plus uint32_t length; Text results use pointer and length out-parameters. Scalar results use an out-value pointer because the function return is reserved for the stable status category. Shera Int results are represented as signed 64-bit values; Text.len is bounded by the 1 MiB arena and therefore fits this ABI representation.
 
 Status values are fixed: 0 success, 1 TEXT_ARENA_EXHAUSTED, 2 TEXT_INVALID_UTF8, 3 TEXT_ABI_INVALID, and 4 PACT_GUARD_BREACH. The native host marshals UTF-8 bytes with an explicit length and copies Text output before returning it. The WASM host writes arguments into a host-owned scratch region in linear memory, passes wasm32 offsets, checks the returned view against the module's Text arena, and copies the bytes before returning.
 
-The accepted expression subset currently includes direct identifiers, Text literals, Text.len, Text equality/inequality, Text.contains, Text concatenation, Boolean composition, and Int64 comparisons. Only a single give expression is admitted. Mixed Text/non-Text parameters, foreign acts, effects, proof/runtime budgets, local bindings, loops, matches, nested aggregate Text, and other unsupported forms fail closed.
+The accepted expression subset currently includes direct identifiers, Text literals, Text.len, Text equality/inequality, Text.contains, Text concatenation, Boolean composition, and Int comparisons. Only a single give expression is admitted. Mixed Text/non-Text parameters, foreign acts, effects, proof/runtime budgets, local bindings, loops, matches, nested aggregate Text, and other unsupported forms fail closed.
 
 This is a bounded E1-C implementation slice, not closure. The Runner must compile and execute the new native/WASM tests, the authenticated exec-native/exec-wasm paths, and all existing regressions on one exact commit before E1-C can be accepted.
 

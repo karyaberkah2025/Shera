@@ -150,7 +150,7 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
                 out_value_slot = memory.data_len(store) + len(scratch)
                 scratch.extend(b"\0")
                 call_args.append(out_value_slot)
-            elif return_type in ("Int", "Int64"):
+            elif return_type == "Int":
                 out_value_slot = memory.data_len(store) + len(scratch)
                 scratch.extend(b"\0" * 8)
                 call_args.append(out_value_slot)
