@@ -27,6 +27,7 @@ class SSSVE2ETests(unittest.TestCase):
             "examples/sssv/invalid_save.txt",
             "examples/sssv/sssv.policy",
             "stdlib/io.sx",
+            "spec/SHERA-SPEC-v0.1.2.md",
         ):
             destination = self.root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
