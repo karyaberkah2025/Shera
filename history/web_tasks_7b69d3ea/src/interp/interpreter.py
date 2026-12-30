@@ -1,0 +1,443 @@
+from __future__ import annotations
+import time
+from src.ast.nodes import *
+from src.runtime.capabilities import HostFunctionRegistry
+
+class RuntimeGuardError(RuntimeError): pass
+class ReturnSignal(Exception):
+    def __init__(self,value): self.value=value
+
+class Interpreter:
+    def __init__(self,program:Program,max_steps=100000,host_functions=None):
+        self.program=program; self.max_steps=max_steps; self.steps=0
+        self.host_functions=host_functions or HostFunctionRegistry()
+        self.call_stack=[]
+        self.acts={a.name:a for a in program.acts}
+        self.forms={f.name:{x.name:str(x.type) for x in f.fields} for f in program.forms}
+        self.form_type_refs={f.name:{x.name:x.type for x in f.fields} for f in program.forms}
+        self.bonds={b.name:{x.name:str(x.type) for x in b.fields} for b in program.bonds}
+        self.bond_type_refs={b.name:{x.name:x.type for x in b.fields} for b in program.bonds}
+        self.shape_type_refs={
+            shape.name:{
+                variant_name:[(field.name,field.type) for field in fields]
+                for variant_name,fields in shape.variants
+            }
+            for shape in program.shapes
+        }
+        self.shapes={
+            shape.name:{
+                variant_name:[(field.name,str(field.type)) for field in fields]
+                for variant_name,fields in shape.variants
+            }
+            for shape in program.shapes
+        }
+        self.variant_owners={}
+        for shape_name,variants in self.shapes.items():
+            for variant_name in variants:
+                self.variant_owners[variant_name]=shape_name
+        self.seal_types={s.name:str(s.type) for s in program.seals}
+        self.seals={s.name:self.wrap(self.eval_expr(s.value,{},self.seal_types,str(s.type)),str(s.type)) for s in program.seals}
+
+    def tick(self):
+        self.steps+=1
+        if self.steps>self.max_steps: raise RuntimeGuardError("runtime guard: step limit exceeded")
+
+    def invoke_host_callback(self,name,args):
+        """Run a host-initiated callback under its declaring foreign act's effects."""
+        if not self.call_stack:
+            return self.call(name,args)
+        previous_stack=list(self.call_stack)
+        previous_steps=self.steps
+        parent_name=self.call_stack[-1]
+        self.call_stack[:]=[parent_name]
+        self.steps=0
+        try:
+            return self.call(name,args)
+        finally:
+            self.call_stack[:]=previous_stack
+            self.steps=previous_steps
+
+    @staticmethod
+    def wrap(value,typ):
+        if typ and typ.startswith("Int") and typ!="Int":
+            bits=int(typ[3:]); modulus=1<<bits; value%=modulus
+            if value >= 1<<(bits-1): value-=modulus
+        return value
+
+    def validate_runtime_value(self,value,type_ref,context):
+        """Validate values crossing the interpreter's call boundary."""
+        if not isinstance(type_ref,TypeRef):
+            raise RuntimeGuardError(f"{context}: invalid runtime type descriptor")
+        name=type_ref.name
+        if name=="Bool":
+            if not isinstance(value,bool):
+                raise RuntimeGuardError(f"{context}: expected Bool")
+            return value
+        if name=="Text":
+            if not isinstance(value,str):
+                raise RuntimeGuardError(f"{context}: expected Text")
+            return value
+        if name in ("Int","Int8","Int16","Int32","Int64"):
+            if isinstance(value,bool) or not isinstance(value,int):
+                raise RuntimeGuardError(f"{context}: expected {name}")
+            return self.wrap(value,name)
+        if name=="List":
+            if len(type_ref.args)!=1:
+                raise RuntimeGuardError(f"{context}: invalid List type arity")
+            if not isinstance(value,list):
+                raise RuntimeGuardError(f"{context}: expected {name} value")
+            return [
+                self.validate_runtime_value(item,type_ref.args[0],f"{context}[{index}]")
+                for index,item in enumerate(value)
+            ]
+        if name in ("Option","Result"):
+            raise RuntimeGuardError(
+                f"{context}: runtime semantics for {name} are not implemented in v0.1.1"
+            )
+        if name in self.form_type_refs or name in self.bond_type_refs:
+            fields=(
+                self.form_type_refs.get(name)
+                if name in self.form_type_refs else self.bond_type_refs[name]
+            )
+            if not isinstance(value,dict):
+                raise RuntimeGuardError(f"{context}: expected {name} record")
+            missing=set(fields)-set(value)
+            extra=set(value)-set(fields)
+            if missing or extra:
+                raise RuntimeGuardError(
+                    f"{context}: invalid {name} fields; missing={sorted(missing)}, extra={sorted(extra)}"
+                )
+            return {
+                field_name:self.validate_runtime_value(
+                    value[field_name],field_type,f"{context}.{field_name}"
+                )
+                for field_name,field_type in fields.items()
+            }
+        if name in self.shape_type_refs:
+            if not isinstance(value,dict) or set(value)!={"tag","values"}:
+                raise RuntimeGuardError(f"{context}: expected tagged {name} value")
+            tag=value.get("tag")
+            variants=self.shape_type_refs[name]
+            if not isinstance(tag,str) or tag not in variants:
+                raise RuntimeGuardError(f"{context}: unknown {name} variant {tag!r}")
+            fields=variants[tag]
+            payload=value.get("values")
+            if not isinstance(payload,list) or len(payload)!=len(fields):
+                raise RuntimeGuardError(
+                    f"{context}: variant {tag} expects {len(fields)} payload value(s)"
+                )
+            checked=[
+                self.validate_runtime_value(
+                    item,field_type,f"{context}.{tag}.{field_name}"
+                )
+                for item,(field_name,field_type) in zip(payload,fields)
+            ]
+            return {"tag":tag,"values":checked}
+        raise RuntimeGuardError(f"{context}: unknown runtime type {name}")
+
+    def expr_type(self,e,types,hint=None):
+        """Infer only the runtime type information needed for IntN semantics."""
+        if e is None: return hint or "Unknown"
+        if e.kind=="number": return hint or "Int"
+        if e.kind=="text": return "Text"
+        if e.kind=="bool": return "Bool"
+        if e.kind=="ident":
+            if e.value in types: return types[e.value]
+            if e.value in self.variant_owners: return self.variant_owners[e.value]
+        if e.kind=="old": return types.get("old_"+e.value,types.get(e.value,"Unknown"))
+        if e.kind=="result": return types.get("result",hint or "Unknown")
+        if e.kind=="unary": return "Bool" if e.value=="!" else self.expr_type(e.children[0],types,hint)
+        if e.kind=="binary":
+            if e.value in ("&&","||","implies","==","!=","<","<=",">",">="): return "Bool"
+            return self.numeric_operand_type(e.children[0],e.children[1],types,hint)
+        if e.kind=="ite":
+            return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
+        if e.kind=="call":
+            target=e.children[0]
+            if target.kind=="ident" and target.value in self.variant_owners:
+                return self.variant_owners[target.value]
+            if target.kind=="ident" and target.value in self.acts:
+                return str(self.acts[target.value].return_type)
+        if e.kind=="list":
+            item=self.expr_type(e.children[0],types) if e.children else "Unknown"
+            return f"List<{item}>"
+        if e.kind=="member" and e.value=="len": return "Int"
+        return hint or "Unknown"
+
+    @staticmethod
+    def is_integer_literal(expr):
+        return expr.kind=="number" or (
+            expr.kind=="unary" and expr.value=="-" and len(expr.children)==1
+            and expr.children[0].kind=="number"
+        )
+
+    def numeric_operand_type(self,left,right,types,hint=None):
+        left_is_literal=self.is_integer_literal(left)
+        right_is_literal=self.is_integer_literal(right)
+        if left_is_literal and not right_is_literal:
+            return self.expr_type(right,types,hint)
+        if right_is_literal and not left_is_literal:
+            return self.expr_type(left,types,hint)
+        lt=self.expr_type(left,types,hint)
+        if lt not in ("Unknown",None): return lt
+        rt=self.expr_type(right,types,hint)
+        return rt if rt not in ("Unknown",None) else (hint or "Int")
+
+    def _invoke_foreign(self,name,act,args):
+        binding=self.host_functions.resolve(act.foreign)
+        if binding is None:
+            raise RuntimeGuardError(
+                f"{name}: foreign host binding {act.foreign!r} is not registered"
+            )
+        declared=set(act.touch or [])
+        missing=sorted(binding.effects-declared)
+        if missing:
+            raise RuntimeGuardError(
+                f"{name}: foreign binding {act.foreign!r} requires declared touch effect(s): "
+                + ", ".join(missing)
+            )
+        try:
+            result=binding.handler(tuple(args),self)
+        except RuntimeGuardError:
+            raise
+        except Exception as exc:
+            raise RuntimeGuardError(
+                f"{name}: host capability {act.foreign!r} failed: {exc}"
+            ) from exc
+        return self.validate_runtime_value(result,act.return_type,f"{name} foreign return")
+
+    def call(self,name,args):
+        if name not in self.acts: raise RuntimeGuardError(f"unknown act {name}")
+        act=self.acts[name]
+        if len(args)!=len(act.params): raise RuntimeGuardError(f"{name}: wrong argument count")
+        if self.call_stack:
+            caller=self.acts[self.call_stack[-1]]
+            caller_effects=set(caller.touch or [])
+            missing=sorted(set(act.touch or [])-caller_effects)
+            if missing:
+                raise RuntimeGuardError(
+                    f"{caller.name}: calling {name} requires propagated touch effect(s): "
+                    + ", ".join(missing)
+                )
+        self.call_stack.append(name)
+        try:
+            env=dict(self.seals); types=dict(self.seal_types)
+            for p,v in zip(act.params,args):
+                typ=str(p.type)
+                env[p.name]=self.validate_runtime_value(v,p.type,f"{name} parameter {p.name}")
+                types[p.name]=typ
+                env["old_"+p.name]=env[p.name]; types["old_"+p.name]=typ
+            start=time.monotonic()
+            for ask in act.asks:
+                if not self.eval_expr(ask,env,types,"Bool"):
+                    raise RuntimeGuardError(f"ask guard failed in {name}: {ask.kind}")
+            if act.foreign:
+                value=self._invoke_foreign(name,act,[env[p.name] for p in act.params])
+            else:
+                try:
+                    self.exec_block(act.body,env,types)
+                except ReturnSignal as ret:
+                    value=self.validate_runtime_value(ret.value,act.return_type,f"{name} return")
+                else:
+                    raise RuntimeGuardError(f"{name}: missing return")
+            postenv=dict(env); posttypes=dict(types)
+            postenv["result"]=value; posttypes["result"]=str(act.return_type)
+            for vow in act.vows:
+                if not self.eval_expr(vow,postenv,posttypes,"Bool"):
+                    raise RuntimeGuardError(f"vow guard failed in {name}")
+            for b in act.budget_bounds:
+                if b.name in ("millis","ms"):
+                    limit=self.eval_expr(b.expr,env,types,"Int")
+                    elapsed=(time.monotonic()-start)*1000
+                    if elapsed>limit: raise RuntimeGuardError(f"RUNTIME-MONITORED budget {b.name} exceeded")
+            return value
+        finally:
+            self.call_stack.pop()
+
+    def eval_expr(self,e,env,types=None,hint=None):
+        self.tick(); types=types or {}
+        k=e.kind
+        if k=="number": return self.wrap(e.value,hint or "Int")
+        if k in ("text","bool"): return e.value
+        if k=="ident":
+            if e.value in env: return env[e.value]
+            if e.value in self.variant_owners:
+                shape_name=self.variant_owners[e.value]
+                if self.shapes[shape_name][e.value]:
+                    raise RuntimeGuardError(f"variant {e.value} requires payload arguments")
+                return {"tag":e.value,"values":[]}
+            raise RuntimeGuardError(f"unbound name {e.value}")
+        if k=="result":
+            if "result" not in env: raise RuntimeGuardError("result is only available in vow")
+            return env["result"]
+        if k=="old":
+            key="old_"+e.value
+            if key not in env: raise RuntimeGuardError(f"old({e.value}) is unavailable")
+            return env[key]
+        if k=="unary":
+            operand_type=self.expr_type(e.children[0],types,hint)
+            value=self.eval_expr(e.children[0],env,types,operand_type)
+            return not value if e.value=="!" else self.wrap(-value,operand_type)
+        if k=="binary":
+            op=e.value
+            if op in ("&&","||","implies"):
+                left=self.eval_expr(e.children[0],env,types,"Bool")
+                if op=="&&" and not left: return False
+                if op=="||" and left: return True
+                right=self.eval_expr(e.children[1],env,types,"Bool")
+                if op=="&&": return bool(left and right)
+                if op=="||": return bool(left or right)
+                return (not left) or bool(right)
+            operand_type=self.numeric_operand_type(e.children[0],e.children[1],types,hint)
+            a=self.eval_expr(e.children[0],env,types,operand_type)
+            b=self.eval_expr(e.children[1],env,types,operand_type)
+            if op=="+": return self.wrap(a+b,operand_type)
+            if op=="-": return self.wrap(a-b,operand_type)
+            if op=="*": return self.wrap(a*b,operand_type)
+            if op=="/":
+                if b==0: raise RuntimeGuardError("division by zero")
+                q=abs(a)//abs(b); value=-q if (a<0)!=(b<0) else q
+                return self.wrap(value,operand_type)
+            if op=="%":
+                if b==0: raise RuntimeGuardError("modulo by zero")
+                q=abs(a)//abs(b); q=-q if (a<0)!=(b<0) else q
+                return self.wrap(a-q*b,operand_type)
+            if op=="==": return a==b
+            if op=="!=": return a!=b
+            if op=="<": return a<b
+            if op=="<=": return a<=b
+            if op==">": return a>b
+            if op==">=": return a>=b
+        if k=="ite":
+            branch_type=self.numeric_operand_type(e.children[1],e.children[2],types,hint)
+            condition=self.eval_expr(e.children[0],env,types,"Bool")
+            branch=e.children[1] if condition else e.children[2]
+            return self.eval_expr(branch,env,types,branch_type)
+        if k=="list": return [self.eval_expr(x,env,types) for x in e.children]
+        if k=="member":
+            obj=self.eval_expr(e.children[0],env,types)
+            if e.value=="len": return len(obj)
+            if isinstance(obj,dict): return obj[e.value]
+            raise RuntimeGuardError(f"member {e.value} not available")
+        if k=="call":
+            target=e.children[0]
+            if target.kind=="ident" and target.value in self.variant_owners:
+                shape_name=self.variant_owners[target.value]
+                fields=self.shapes[shape_name][target.value]
+                args=e.children[1:]
+                if len(args)!=len(fields):
+                    raise RuntimeGuardError(
+                        f"variant {target.value} expects {len(fields)} payload argument(s), got {len(args)}"
+                    )
+                values=[
+                    self.eval_expr(arg,env,types,field_type)
+                    for arg,(_,field_type) in zip(args,fields)
+                ]
+                return {"tag":target.value,"values":values}
+            if target.kind=="ident" and target.value in self.acts:
+                act=self.acts[target.value]
+                args=[self.eval_expr(x,env,types,str(p.type)) for x,p in zip(e.children[1:],act.params)]
+                return self.call(target.value,args)
+            args=[self.eval_expr(x,env,types,"Int") for x in e.children[1:]]
+            value=self.eval_expr(target,env,types)
+            if len(args)==1 and isinstance(value,list):
+                idx=args[0]
+                if idx<0 or idx>=len(value): raise RuntimeGuardError("list index out of bounds")
+                return value[idx]
+        if k=="form": return {x.value:self.eval_expr(x.children[0],env,types) for x in e.children}
+        if k=="variant": return {"tag":e.value,"values":[self.eval_expr(x,env,types) for x in e.children]}
+        raise RuntimeGuardError(f"unsupported expression {k}")
+
+    def exec_block(self,body,env,types):
+        for s in body:
+            self.tick()
+            if s.kind=="hold":
+                if s.name in env: raise RuntimeGuardError(f"duplicate binding {s.name}")
+                typ=str(s.type) if s.type else self.expr_type(s.expr,types)
+                env[s.name]=self.wrap(self.eval_expr(s.expr,env,types,typ),typ); types[s.name]=typ
+            elif s.kind=="assign":
+                if s.name not in env: raise RuntimeGuardError(f"assignment to unknown binding {s.name}")
+                typ=types.get(s.name,"Unknown")
+                env[s.name]=self.wrap(self.eval_expr(s.expr,env,types,typ),typ)
+            elif s.kind=="give": raise ReturnSignal(self.eval_expr(s.expr,env,types))
+            elif s.kind=="proof":
+                for q in s.body:
+                    if not self.eval_expr(q.expr,env,types,"Bool"): raise RuntimeGuardError("proof assertion failed")
+            elif s.kind=="assumed": continue
+            elif s.kind=="loop":
+                while self.eval_expr(s.expr,env,types,"Bool"):
+                    nested=dict(env); nested_types=dict(types)
+                    self.exec_block(s.body,nested,nested_types)
+                    for name in env:
+                        if name in nested: env[name]=nested[name]
+            elif s.kind=="iter":
+                collection_type=self.expr_type(s.expr,types)
+                item_type=collection_type[5:-1] if collection_type.startswith("List<") else "Unknown"
+                for item in self.eval_expr(s.expr,env,types):
+                    nested=dict(env); nested_types=dict(types)
+                    nested[s.name]=item; nested_types[s.name]=item_type
+                    self.exec_block(s.body,nested,nested_types)
+                    # Persist writes to outer bindings, but keep the iteration binder local.
+                    for name in env:
+                        if name in nested: env[name]=nested[name]
+                    for name in types:
+                        if name in nested_types: types[name]=nested_types[name]
+            elif s.kind=="match":
+                value=self.eval_expr(s.expr,env,types)
+                scrutinee_type=self.expr_type(s.expr,types)
+                matched=False
+                for pattern,arm in s.arms:
+                    nested=dict(env); nested_types=dict(types)
+                    if self.match_pattern(pattern,value,nested,nested_types,scrutinee_type):
+                        matched=True
+                        if isinstance(arm,list): self.exec_block(arm,nested,nested_types)
+                        else: self.eval_expr(arm,nested,nested_types)
+                        # Persist writes to outer bindings; pattern binders remain arm-local.
+                        for name in env:
+                            if name in nested: env[name]=nested[name]
+                        for name in types:
+                            if name in nested_types: types[name]=nested_types[name]
+                        break
+                if not matched:
+                    raise RuntimeGuardError(f"non-exhaustive match at runtime for {scrutinee_type}")
+            elif s.kind in ("expr","flow_expr") and s.expr:
+                self.eval_expr(s.expr,env,types)
+
+    def match_pattern(self,pattern,value,env,types,scrutinee_type="Unknown"):
+        if pattern=="_":
+            return True
+        if not isinstance(pattern,Expr):
+            return False
+        if pattern.kind=="binding":
+            variants=self.shapes.get(scrutinee_type,{})
+            if pattern.value in variants:
+                return (
+                    not variants[pattern.value]
+                    and isinstance(value,dict)
+                    and value.get("tag")==pattern.value
+                )
+            env[pattern.value]=value
+            types[pattern.value]=scrutinee_type
+            return True
+        if pattern.kind=="variant":
+            variants=self.shapes.get(scrutinee_type,{})
+            fields=variants.get(pattern.value)
+            if fields is None or not isinstance(value,dict) or value.get("tag")!=pattern.value:
+                return False
+            payload=value.get("values",[])
+            if len(payload)!=len(fields) or len(pattern.children)!=len(fields):
+                return False
+            for child,field_value,(_,field_type) in zip(pattern.children,payload,fields):
+                if not self.match_pattern(child,field_value,env,types,field_type):
+                    return False
+            return True
+        if pattern.kind in ("number","text","bool"):
+            return self.eval_expr(pattern,env,types)==value
+        return False
+
+def run_program(program,act_name=None,args=None,host_functions=None):
+    interpreter=Interpreter(program,host_functions=host_functions)
+    candidates=[a for a in program.acts if len(a.params)==0]
+    name=act_name or ("main" if "main" in interpreter.acts else candidates[0].name if candidates else None)
+    if name is None: raise RuntimeGuardError("no zero-argument entry act; specify --act and --args")
+    return interpreter.call(name,args or [])

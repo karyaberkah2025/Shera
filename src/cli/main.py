@@ -53,7 +53,7 @@ def act_dict(a):
             "ask":[repr(e) for e in a.asks],"vow":[repr(e) for e in a.vows],"touch":a.touch,"body":[s.kind for s in a.body]}
 
 def project_files(root=Path(".")):
-    return sorted(p for p in root.rglob("*.sx") if not any(x in p.parts for x in (".git",".shera","build",".venv","venv","tests","bench","suite")))
+    return sorted(p for p in root.rglob("*.sx") if not any(x in p.parts for x in (".git",".shera","build",".venv","venv","tests","bench","suite","history")))
 
 def load_project(paths=None):
     files=paths if paths is not None else project_files()

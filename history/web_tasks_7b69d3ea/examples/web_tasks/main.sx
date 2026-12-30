@@ -1,0 +1,71 @@
+realm examples.web_tasks.main
+bring std.http
+bring std.tasks
+bring std.html
+bring std.text
+
+act render_page [] give Text
+    touch [IO]
+{
+    hold tasks = all_tasks[]
+    hold page = "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Shera Tasks</title><style>body{font-family:system-ui;max-width:760px;margin:40px auto;padding:0 20px;background:#f7f7f7;color:#222}main{background:white;padding:24px;border-radius:12px}li{padding:12px 0;border-bottom:1px solid #ddd}.done{text-decoration:line-through;color:#777}form{display:inline-block;margin:4px}input{padding:8px}button{padding:8px 12px;cursor:pointer}</style></head><body><main><h1>Shera Tasks</h1><p>A real HTTP app executed by the Shera interpreter.</p><form method='post' action='/tasks'><input name='title' maxlength='200' required placeholder='New task'><button type='submit'>Add task</button></form><ul>"
+    flow tasks |task| {
+        hold safe_title = escape_text[task.title]
+        hold task_id = int_to_text[task.id]
+        hold status = flow task.completed then "Completed" else "Open"
+        hold css_class = flow task.completed then "done" else "open"
+        hold next_value = flow task.completed then "false" else "true"
+        hold button_label = flow task.completed then "Reopen" else "Complete"
+        page = page + "<li><span class='" + css_class + "'>" + safe_title + "</span> <small>(" + status + ")</small>"
+        page = page + "<form method='post' action='/tasks/toggle'><input type='hidden' name='id' value='" + task_id + "'><input type='hidden' name='completed' value='" + next_value + "'><button>" + button_label + "</button></form>"
+        page = page + "<form method='post' action='/tasks/delete'><input type='hidden' name='id' value='" + task_id + "'><button>Delete</button></form></li>"
+    }
+    give page + "</ul></main></body></html>"
+}
+
+act invalid_title [] give Text {
+    give "<!doctype html><html><body><h1>Title must contain 1 to 200 characters.</h1><a href='/'>Back</a></body></html>"
+}
+
+act save_new_task [title ~ Text] give Text
+    touch [IO, State<Tasks>]
+{
+    hold saved = create_task[title]
+    give render_page[]
+}
+
+act add_task [title ~ Text] give Text
+    touch [IO, State<Tasks>]
+{
+    give flow title.len > 0 && title.len <= 200 then save_new_task[title] else invalid_title[]
+}
+
+act toggle_task [id ~ Int, completed ~ Bool] give Text
+    touch [IO, State<Tasks>]
+{
+    hold updated = set_completed[id, completed]
+    give render_page[]
+}
+
+act remove_task [id ~ Int] give Text
+    touch [IO, State<Tasks>]
+{
+    hold removed = delete_task[id]
+    give render_page[]
+}
+
+act handle_request [method ~ Text, path ~ Text, title ~ Text, id ~ Int, completed ~ Bool] give Text
+    touch [IO, State<Tasks>]
+{
+    give flow method == "GET" && path == "/" then render_page[]
+    else flow method == "POST" && path == "/tasks" then add_task[title]
+    else flow method == "POST" && path == "/tasks/toggle" then toggle_task[id, completed]
+    else flow method == "POST" && path == "/tasks/delete" then remove_task[id]
+    else "<!doctype html><html><body><h1>Not found</h1><a href='/'>Home</a></body></html>"
+}
+
+act main [] give Int
+    touch [Net, IO, State<Tasks>]
+{
+    give serve[8080, "handle_request"]
+}
