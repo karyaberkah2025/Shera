@@ -67,6 +67,24 @@ class E4PipelineTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(set(seen), {"max_Int", "max_Text"})
 
+    def test_sgr_cli_receives_concrete_specializations(self):
+        import contextlib
+        import io
+        from argparse import Namespace
+        from unittest.mock import patch
+        from src.cli.main import cmd_sgr
+
+        with patch("src.cli.main.read_program", return_value=parse(SOURCE)), \
+             patch("src.cli.main.verify_with_cache", return_value=([{"verdict": "NOT_RUN"}, {"verdict": "NOT_RUN"}], 0)), \
+             patch("src.cli.main.act_sgr", side_effect=lambda program, act, tier, trust, report: {"act": act.name}):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                result = cmd_sgr(Namespace(file="max.sx", policy_file="strict.policy", tier=1, output=False))
+
+        self.assertEqual(result, 0)
+        names = {item["act"] for item in json.loads(output.getvalue())}
+        self.assertEqual(names, {"max_Int", "max_Text"})
+
 
 
 if __name__ == "__main__":
