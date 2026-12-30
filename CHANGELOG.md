@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- Implemented the bounded E1-A Text fragment: valid UTF-8 runtime values, byte-wise length/equality/concatenation/contains, and matching Z3 sequence semantics over 8-bit bytes.
+- Added the dedicated E1-A acceptance suite, including PROVEN, BREACH with a concrete fixed-input counterexample, UNKNOWN for unsupported regex, UTF-8 multi-byte parity, and runtime invalid-UTF-8 rejection.
+- Changed the DSA semantics identity to invalidate cached proof evidence created under the previous Text-blind verifier.
+- Updated compiler/package identity to 0.3.0; existing module evidence and signed manifests bound to compiler 0.2.0 must be regenerated before strict reuse. The canonical language specification remains v0.1.2.
+
+
 ## 0.2.0 — 2026-12-30
 
 This is the package/compiler implementation version. The canonical language contract remains SHERA-SPEC v0.1.2.

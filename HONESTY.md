@@ -2,7 +2,7 @@
 
 ## Project identity and implementation stage
 
-Shera is a **Formally Verified Systems Programming Language**: a real systems programming language designed for mathematical safety, secure and dependable systems, and deployable software, with formal verification integrated into its compiler/toolchain. Shera is in its **early core-implementation phase (v0.2 roadmap)**; this describes implementation maturity, while the binding language specification currently remains v0.1.2. The engineering target is production systems software. Production readiness is earned per capability through implementation and reproducible acceptance—not asserted from the project identity.
+Shera is a **Formally Verified Systems Programming Language**: a real systems programming language designed for mathematical safety, secure and dependable systems, and deployable software, with formal verification integrated into its compiler/toolchain. Shera is in its **early core-implementation phase (v0.3 roadmap)**; this describes implementation maturity, while the binding language specification currently remains v0.1.2. The engineering target is production systems software. Production readiness is earned per capability through implementation and reproducible acceptance—not asserted from the project identity.
 
 A complete standard library, production-grade concurrency, package/registry ecosystem, and broad platform/runtime support remain roadmap work (v0.3+ or later). Standalone native executable output is now implemented and accepted for scalar CLI parameters and scalar returns: `build-native --exe` emits a real `main()`, signs the executable digest in the Ed25519 manifest, and strict execution launches the authenticated open descriptor through `/proc/self/fd`. The wrapper retains pact guards and maps guard failure to interpreter runtime exit code 6. Aggregate CLI ABI, foreign acts, and cross-platform portability are not claimed. Unsupported constructs remain explicit rejections, never placeholders.
 
@@ -14,7 +14,8 @@ This is the current implementation boundary. Historical audit entries below rema
 |---|---|---|
 | Installable CLI / interpreter | Implemented | Python package; runtime pact guards |
 | Pact verification | Implemented for a bounded fragment | Z3-backed DSA; PROVEN, BREACH, UNKNOWN remain distinct and fail-closed |
-| Tier 3 | Implemented for current phase | Highest-effort Z3 tier, 30,000 ms timeout; UNKNOWN rejected. Independent certificate checker is v1.0+ research, not a v0.2 blocker |
+| Text runtime + DSA (E1-A) | Implemented for bounded operations | Valid UTF-8; byte-length, equality/inequality, concatenation, and contains map to Z3 Seq(BitVec(8)); unsupported Text features are not proven |
+| Tier 3 | Implemented for current phase | Highest-effort Z3 tier, 30,000 ms timeout; UNKNOWN rejected. Independent certificate checker is v1.0+ research, not a v0.3 blocker |
 | Trust Ledger / Packages-as-Proofs | Implemented for bounded module flows | Source/spec/compiler/mutation evidence and artifact binding; weak transitive evidence rejected by strict policy |
 | B1 capability checker + runtime filesystem read | CLOSED | Host-minted project-root FileReadCap; repeated read_text and explicit forwarding; traversal/symlink escape and JSON forgery rejected |
 | Native shared object | Implemented | .so output; foreign C integration remains an explicit trust boundary |
@@ -28,6 +29,10 @@ This is the current implementation boundary. Historical audit entries below rema
 | Broad platform portability | Not implemented | Strict native executable relies on Linux /proc/self/fd; WASM is freestanding wasm32 |
 | ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification incomplete |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
+
+## E1-A Text runtime and DSA sequence model
+
+Text runtime values must be valid UTF-8. Text.len counts UTF-8 bytes, equality and inequality are byte-wise, concatenation preserves the byte sequence, and Text.contains uses byte-subsequence containment with Shera existing bracket-call syntax. The DSA maps Text to Z3 Seq(BitVec(8)); unsupported Text operators, regex, normalization, and indexing remain outside the admitted proof fragment. tests/test_e1a_text.py is included as a dedicated CI acceptance step. The exact-commit Runner result is the acceptance evidence; this status does not imply native/WASM Text ABI support, which remains E1-C.
 
 ## B1 capability checker and runtime filesystem capability — CLOSED
 
