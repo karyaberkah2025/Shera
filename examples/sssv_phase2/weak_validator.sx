@@ -1,0 +1,17 @@
+realm examples.sssv_phase2.weak_validator
+
+/// Deliberately weak validator used only as a Trust Budget negative control.
+act parse_field [key ~ Text, input ~ Text] give Result<Text,Text>
+    pact
+        vow result == result
+{
+    give ResultOk[input]
+}
+
+/// Deliberately weak optional-field implementation used only as a negative control.
+act optional_field [key ~ Text, input ~ Text] give Option<Text>
+    pact
+        vow result == result
+{
+    give OptionSome[input]
+}
