@@ -75,6 +75,7 @@ class RangeProof:
     lowering_semantics: str
     all_values_and_intermediates_in_range: bool
     act_name: str = ""
+    input_domain: str = "mathematical-int"
     _issuer: object = field(default=None, repr=False, compare=False)
 
 
@@ -101,6 +102,8 @@ def require_int_range_proof(
         raise NativeLoweringError(f"Int range proof must be PROVEN, got {proof.verdict!r}")
     if not proof.all_values_and_intermediates_in_range:
         raise NativeLoweringError("Int range proof does not cover every value and intermediate")
+    if proof.input_domain not in {"mathematical-int", "native-int64-abi"}:
+        raise NativeLoweringError("Int range proof has an unsupported input domain")
     expected = {
         "source_files_hash": source_files_hash,
         "dsa_semantics": dsa_semantics,
