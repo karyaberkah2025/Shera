@@ -1,4 +1,5 @@
 import contextlib
+import copy
 import io
 import json
 import os
@@ -7,7 +8,9 @@ import unittest
 from pathlib import Path
 
 from src.cli.main import main
-from src.ledger.module_trust import module_ledger_path
+from src.ledger.module_trust import (
+    module_ledger_path, verify_module_ledger, _sha256, _integrity_digest,
+)
 
 
 POLICY = {
@@ -148,6 +151,27 @@ act increment [x ~ Int] give Int {
         self.assertEqual(status, 8, stdout + stderr)
         self.assertIn("non-PROVEN DSA obligation", stderr)
         self.assertIn("dep.c.increment", stderr)
+
+    def test_unknown_module_obligation_requires_explicit_root_policy_assumption(self):
+        self.dev_build()
+        sidecar = json.loads(
+            module_ledger_path(self.root, "dep.c").read_text(encoding="utf-8")
+        )
+        assumed_candidate = copy.deepcopy(sidecar)
+        assumed_candidate["module"]["obligations"][0]["verdict"] = "UNKNOWN"
+        assumed_candidate["module_artifact_sha256"] = _sha256(assumed_candidate["module"])
+        assumed_candidate["integrity"]["digest"] = _integrity_digest(assumed_candidate)
+
+        rejected = verify_module_ledger(assumed_candidate, assumed_candidate, 0.8)
+        self.assertTrue(any("non-PROVEN DSA obligation" in item for item in rejected), rejected)
+
+        allowed = verify_module_ledger(
+            assumed_candidate,
+            assumed_candidate,
+            0.8,
+            {("dep.c", "increment")},
+        )
+        self.assertFalse(any("non-PROVEN DSA obligation" in item for item in allowed), allowed)
 
     def test_missing_module_ledger_is_unknown_and_strict_rejects(self):
         status, stdout, stderr = self.strict_build()
