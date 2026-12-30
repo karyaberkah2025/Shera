@@ -16,7 +16,7 @@ from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker
 
 _MAX_INPUT_BYTES = 500
 _MAX_FIELDS = 5
-_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\\Z")
+_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}\Z")
 
 
 class SSSVPhase2Host:
