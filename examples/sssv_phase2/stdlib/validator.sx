@@ -4,20 +4,22 @@ realm examples.sssv_phase2.stdlib.validator
 act parse_field [key ~ Text, input ~ Text] give Result<Text,Text>
     pact
         ask key.len > 0
+        ask input != "__SHERA_MISSING_RECORD__"
         ask input.len <= 500
-        vow result == flow input == "__SHERA_MISSING_RECORD__" then ResultErr["missing field"] else ResultOk[input]
+        vow result == ResultOk[input]
 {
-    give flow input == "__SHERA_MISSING_RECORD__" then ResultErr["missing field"] else ResultOk[input]
+    give ResultOk[input]
 }
 
-/// Represents a non-empty optional field value as Some and an absent value as None.
+/// Represents a present optional field value as Some.
 act optional_field [key ~ Text, input ~ Text] give Option<Text>
     pact
         ask key.len > 0
+        ask input != "__SHERA_MISSING_RECORD__"
         ask input.len <= 500
-        vow result == flow input == "__SHERA_MISSING_RECORD__" then OptionNone else OptionSome[input]
+        vow result == OptionSome[input]
 {
-    give flow input == "__SHERA_MISSING_RECORD__" then OptionNone else OptionSome[input]
+    give OptionSome[input]
 }
 
 /// Computes a bounded input-size witness with a mutation-sensitive integer contract.
