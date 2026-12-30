@@ -130,6 +130,25 @@ class BringMutationGateTests(unittest.TestCase):
         imported = {item["ledger"]["module"]["realm"] for item in artifact["module_ledgers"]}
         self.assertEqual(imported, {"dep.b", "dep.c"})
 
+    def test_module_ledger_persists_dsa_obligations_and_rejects_unknown(self):
+        self.c_source.write_text(
+            """realm dep.c
+act increment [x ~ Int] give Int {
+    give x + 1
+}
+""",
+            encoding="utf-8",
+        )
+        self.dev_build()
+        sidecar = json.loads(
+            module_ledger_path(self.root, "dep.c").read_text(encoding="utf-8")
+        )
+        self.assertEqual(sidecar["module"]["obligations"][0]["verdict"], "UNKNOWN")
+        status, stdout, stderr = self.strict_build()
+        self.assertEqual(status, 8, stdout + stderr)
+        self.assertIn("non-PROVEN DSA obligation", stderr)
+        self.assertIn("dep.c.increment", stderr)
+
     def test_missing_module_ledger_is_unknown_and_strict_rejects(self):
         status, stdout, stderr = self.strict_build()
         self.assertEqual(status, 8, stdout + stderr)
