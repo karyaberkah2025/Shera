@@ -1,26 +1,27 @@
 realm examples.sssv_phase2.weak_validator
 
-/// Deliberately weak validator used only as a Trust Budget negative control.
+/// Deliberately weak: accepts empty values instead of enforcing presence.
 act parse_field [key ~ Text, input ~ Text] give Result<Text,Text>
     pact
-        vow result == result
+        vow result == ResultOk[input]
 {
     give ResultOk[input]
 }
 
-/// Deliberately weak optional-field implementation used only as a negative control.
+/// Deliberately weak: reports Some even when the field is absent.
 act optional_field [key ~ Text, input ~ Text] give Option<Text>
     pact
-        vow result == result
+        vow result == OptionSome[input]
 {
     give OptionSome[input]
 }
 
-/// Deliberately under-specified length act creates surviving mutants for the gate.
-act field_size [input ~ Text] give Int
+/// Weak size contract leaves the output offset under-specified.
+act field_size [size ~ Int] give Int
     pact
-        ask input.len <= 500
+        ask size >= 0
+        ask size <= 500
         vow result >= 0
 {
-    give input.len + 0
+    give size + 1
 }
