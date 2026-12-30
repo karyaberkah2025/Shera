@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from src.cache.essence import essence_hash
+from src.dsa.solver import verify_program
 from src.mutate.mutate import (
     MUTATION_ENGINE_VERSION,
     mutation_corpus_records,
@@ -65,6 +66,18 @@ def build_module_ledger(
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
     spec_sha256 = hashlib.sha256(spec_path.read_bytes()).hexdigest()
     seals = {item.name: item for item in semantic_program.seals}
+    dsa_reports = {
+        item.act: item for item in verify_program(semantic_program, int(tier))
+    }
+    obligations = []
+    for act in sorted(module_program.acts, key=lambda item: item.name):
+        report = dsa_reports.get(act.name)
+        obligations.append({
+            "act": act.name,
+            "verdict": report.verdict if report is not None else "UNKNOWN",
+            "obligation": getattr(report, "obligation", None) if report is not None else None,
+            "explanation": report.explanation if report is not None else "DSA report missing",
+        })
     act_evidence = []
 
     for act in sorted(module_program.acts, key=lambda item: item.name):
@@ -143,6 +156,7 @@ def build_module_ledger(
             "total_mutants": total,
             "act_count": len(act_evidence),
         },
+        "obligations": obligations,
         "acts": act_evidence,
     }
     module_artifact_sha256 = _sha256(module_record)
@@ -219,6 +233,22 @@ def verify_module_ledger(stored: dict, expected: dict, threshold: float) -> list
         or build.get("binary_label") not in ("unverified", "verified-partial")
     ):
         failures.append("module ledger has an invalid development build label")
+
+    obligations = module.get("obligations") if isinstance(module, dict) else None
+    if not isinstance(obligations, list):
+        failures.append("UNKNOWN: module DSA obligation evidence is missing")
+    else:
+        for item in obligations:
+            if not isinstance(item, dict) or not isinstance(item.get("act"), str):
+                failures.append("UNKNOWN: malformed module DSA obligation record")
+                continue
+            verdict = item.get("verdict")
+            if verdict != "PROVEN":
+                failures.append(
+                    f"{verdict if verdict in ('UNKNOWN', 'BREACH') else 'UNKNOWN'}: "
+                    f"module {module.get('realm', '<unknown>')}.{item['act']} "
+                    f"has a non-PROVEN DSA obligation"
+                )
 
     mutation = module.get("mutation") if isinstance(module, dict) else None
     if not isinstance(mutation, dict):
