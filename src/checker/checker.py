@@ -72,24 +72,32 @@ class Checker:
         variants=builtin_variants(type_name)
         return variants if variants is not None else self.shapes.get(type_name)
     @staticmethod
-    def _is_total_int_callback(callback):
+    def _is_total_primitive_callback(callback):
         if (
             callback.foreign or callback.asks or callback.vows or callback.touch
             or callback.proof_bounds or callback.budget_bounds
             or len(callback.params)!=1
-            or str(callback.params[0].type)!="Int"
-            or str(callback.return_type)!="Int"
+            or str(callback.params[0].type) not in ("Int","Text","Bool")
+            or str(callback.return_type)!=str(callback.params[0].type)
             or len(callback.body)!=1
             or callback.body[0].kind!="give"
         ):
             return False
         parameter=callback.params[0].name
+        typ=str(callback.params[0].type)
         def total(expr):
-            if expr.kind=="number": return True
             if expr.kind=="ident": return expr.value==parameter
-            if expr.kind=="unary": return expr.value=="-" and total(expr.children[0])
-            if expr.kind=="binary":
-                return expr.value in ("+","-","*") and all(total(child) for child in expr.children)
+            if typ=="Int":
+                if expr.kind=="number": return True
+                if expr.kind=="unary": return expr.value=="-" and total(expr.children[0])
+                if expr.kind=="binary": return expr.value in ("+","-","*") and all(total(child) for child in expr.children)
+            elif typ=="Text":
+                if expr.kind=="text": return True
+                if expr.kind=="binary" and expr.value=="+": return all(total(child) for child in expr.children)
+            elif typ=="Bool":
+                if expr.kind=="bool": return True
+                if expr.kind=="unary": return expr.value=="!" and total(expr.children[0])
+                if expr.kind=="binary" and expr.value in ("&&","||"): return all(total(child) for child in expr.children)
             return False
         return total(callback.body[0].expr)
     def check(self):
@@ -794,27 +802,24 @@ class Checker:
                 return f"Result<Unknown,{payload_type or 'Unknown'}>"
             if target.kind=="ident" and target.value=="map":
                 if len(e.children)!=3:
-                    self.error("map: expected an Option<Int> and a named total Int -> Int act callback")
+                    self.error("map: expected Option<T> and a named total primitive callback")
                     return "Unknown"
                 option_expr=e.children[1]
                 option_type=self.infer(option_expr,env,allow_result,allow_old)
-                is_none_literal=(
-                    option_expr.kind=="ident" and option_expr.value=="OptionNone"
-                )
-                if option_type!="Option<Int>" and not (
-                    option_type=="Option<Unknown>" and is_none_literal
-                ):
-                    self.error(f"map currently supports Option<Int>, got {option_type}")
+                parsed=split_generic_type(option_type or "")
+                if parsed is None or parsed[0]!="Option" or len(parsed[1])!=1 or parsed[1][0] not in ("Int","Text","Bool"):
+                    self.error(f"map supports Option<Int>, Option<Text>, or Option<Bool>, got {option_type}")
                     return "Unknown"
+                item_type=parsed[1][0]
                 callback_expr=e.children[2]
                 if callback_expr.kind!="ident" or callback_expr.value not in self.acts or callback_expr.value in env:
                     self.error("map callback must be an unshadowed act name")
                     return "Unknown"
                 callback=self.acts[callback_expr.value]
-                if not self._is_total_int_callback(callback):
-                    self.error("map callback must be a total pure Int -> Int act with one give expression using only literals, its parameter, unary minus, +, - or *")
+                if not self._is_total_primitive_callback(callback) or str(callback.params[0].type)!=item_type:
+                    self.error(f"map callback must be a total pure {item_type} -> {item_type} act")
                     return "Unknown"
-                return "Option<Int>"
+                return option_type
             if target.kind=="ident" and target.value=="unwrap_or":
                 if len(e.children)!=3:
                     self.error("unwrap_or: expected an Option and a default value")
