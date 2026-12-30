@@ -17,6 +17,8 @@ from src.runtime.capabilities import HostFunctionRegistry
 from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker, MAX_WRITE_TEXT_BYTES
 from src.mutate.mutate import mutation_report
 from src.modules.loader import load_linked_project, ModuleResolutionError, parse_bring
+from src.dx.format import format_source
+from src.dx.docs import render_docs
 from src.ledger.module_trust import (
     ModuleLedgerError, build_module_ledger,
     read_module_ledger, verify_module_ledger, write_module_ledger,
