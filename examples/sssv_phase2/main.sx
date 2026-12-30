@@ -2,8 +2,6 @@ realm examples.sssv_phase2.main
 bring std.io
 bring examples.sssv_phase2.stdlib.validator
 
-bond FileWriteCap { root ~ Text }
-
 act write_text [cap ~ FileWriteCap, path ~ Text, content ~ Text] give Bool
     pact
         ask path != ""
