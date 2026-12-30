@@ -76,7 +76,7 @@ give a<b
 """
         result = check(parse(source))
         message = "\n".join(result.errors)
-        self.assertIn("2:", message)
+        self.assertIn("3:6", message)
         self.assertIn("requires trait Ord", message)
         self.assertTrue("saran" in message.lower() or "hint" in message.lower())
         self.assertIn("T ~ Ord", message)
