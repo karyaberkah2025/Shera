@@ -74,7 +74,12 @@ def verify_int_range(
         def collect_intermediates(expr, env_types, env_terms, target, prefix):
             for index, node in enumerate(enc._walk_expr(expr)):
                 node_type = enc.expr_type(node, env_types, "Int")
-                if node_type == "Int":
+                arithmetic = (
+                    node.kind == "number"
+                    or (node.kind == "binary" and node.value in {"+", "-", "*", "/", "%"})
+                    or (node.kind == "unary" and node.value in {"-", "+"})
+                )
+                if node_type == "Int" and arithmetic:
                     value = enc.translate(node, env_types, "Int", env_terms, old_terms)
                     target.append((f"{prefix}:{index}:{node.kind}:{node.value}", value))
 
@@ -193,10 +198,10 @@ def verify_int_range(
         )
         report = VerificationReport(
             verdict, act.name, program.realm, tier,
-            obligation="all mathematical Int inputs, locals, body/contract intermediates and result fit signed int64",
+            obligation=("all native int64-ABI inputs, locals, body/contract arithmetic intermediates and result fit signed int64" if native_abi_inputs else "all mathematical Int inputs, locals, body/contract arithmetic intermediates and result fit signed int64"),
             counter_example=counterexample or None,
             explanation=(
-                "DSA proved every mathematical Int value and every retained ask/vow intermediate is within signed int64"
+                ("DSA proved every native int64-ABI input, body value and retained ask/vow arithmetic intermediate is within signed int64" if native_abi_inputs else "DSA proved every mathematical Int input, body value and retained ask/vow arithmetic intermediate is within signed int64")
                 if verdict == "PROVEN" else
                 "DSA found a value or contract/body intermediate outside signed int64"
                 if verdict == "BREACH" else
@@ -212,6 +217,7 @@ def verify_int_range(
                 lowering_semantics=LOWERING_SEMANTICS,
                 all_values_and_intermediates_in_range=True,
                 act_name=act.name,
+                input_domain="native-int64-abi" if native_abi_inputs else "mathematical-int",
             )
         else:
             proof = None
