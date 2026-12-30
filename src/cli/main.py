@@ -1077,7 +1077,7 @@ def cmd_build_native(args):
         "source_files_hash": aggregate_hash,
         "dsa_semantics": DSA_SEMANTICS,
         "lowering_semantics": lowering_semantics,
-        "text_abi_semantics": TEXT_LOWERING_SEMANTICS if any(item.get("native_abi", {}).get("text_abi") for item in ledger["acts"]) else None,
+        "text_abi_semantics": ledger["text_abi_semantics"],
         "toolchain": toolchain,
         "flags": flags,
         "link_sources": [path.as_posix() for path in link_sources],
@@ -1282,6 +1282,7 @@ def cmd_build_native(args):
                 },
             })
 
+    ledger["text_abi_semantics"] = TEXT_LOWERING_SEMANTICS if any(item.get("native_abi", {}).get("text_abi") for item in ledger["acts"]) else None
     ledger["status"] = "BUILT"
     ledger["artifact_emitted"] = True
     file_domains = {
