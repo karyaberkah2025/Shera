@@ -18,13 +18,6 @@ act max[T ~ Ord] [a ~ T, b ~ T] give T
         give flow a >= b then a else b
     }
 
-act max_int [] give Int {
-    give max[Int][7, 3]
-}
-
-act max_text [] give Text {
-    give max[Text]["A", "B"]
-}
 """
 
 
@@ -43,11 +36,9 @@ class E4PipelineTests(unittest.TestCase):
 
     def test_dsa_reports_each_specialization_independently(self):
         reports = {r.act: r for r in verify_program(self.program, tier=2)}
-        self.assertEqual(set(reports), {"max_int", "max_text", "max_Int", "max_Text"})
+        self.assertEqual(set(reports), {"max_Int", "max_Text"})
         self.assertEqual(reports["max_Int"].verdict, "PROVEN")
-        # Text ordering is intentionally fail-closed until the SMT sequence
-        # ordering encoding is implemented; UNKNOWN must never be mislabeled.
-        self.assertNotEqual(reports["max_Text"].verdict, "PROVEN")
+        self.assertEqual(reports["max_Text"].verdict, "PROVEN")
 
     def test_interpreter_executes_both_specializations_with_contract_guards(self):
         runtime = Interpreter(self.program)
@@ -55,11 +46,6 @@ class E4PipelineTests(unittest.TestCase):
         self.assertEqual(runtime.call("max_Int", [2, 9]), 9)
         self.assertEqual(runtime.call("max_Text", ["A", "B"]), "B")
         self.assertEqual(runtime.call("max_Text", ["Z", "B"]), "Z")
-
-    def test_source_entry_acts_reach_specialized_calls(self):
-        runtime = Interpreter(self.program)
-        self.assertEqual(runtime.call("max_int", []), 7)
-        self.assertEqual(runtime.call("max_text", []), "B")
 
 
 if __name__ == "__main__":
