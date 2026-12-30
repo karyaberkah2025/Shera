@@ -73,6 +73,59 @@ act inspect [value ~ Result<Int,Text>] give Int {
         report = self.verify(source)
         self.assertEqual(report.verdict, "UNKNOWN", report.explanation)
 
+    def test_option_text_unwrap_or_is_proven(self):
+        source = """realm tests.e5.option.text
+act read [value ~ Option<Text>, fallback ~ Text] give Text
+    pact
+        vow result == unwrap_or[value, fallback]
+{
+    give unwrap_or[value, fallback]
+}
+"""
+        report = self.verify(source)
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
+
+    def test_option_bool_unwrap_or_is_proven(self):
+        source = """realm tests.e5.option.bool
+act read [value ~ Option<Bool>, fallback ~ Bool] give Bool
+    pact
+        vow result == unwrap_or[value, fallback]
+{
+    give unwrap_or[value, fallback]
+}
+"""
+        report = self.verify(source)
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
+
+    def test_map_is_proven_independently_for_text_and_bool_instances(self):
+        for item_type, callback_body in (("Text", "give x"), ("Bool", "give !x")):
+            source = f"""realm tests.e5.option.map.{item_type.lower()}
+act transform [x ~ {item_type}] give {item_type} {{
+    {callback_body}
+}}
+act map_value [value ~ Option<{item_type}>] give Option<{item_type}>
+    pact
+        vow result == map[value, transform]
+{{
+    give map[value, transform]
+}}
+"""
+            report = self.verify(source)
+            self.assertEqual(report.verdict, "PROVEN", report.explanation)
+
+    def test_result_int_text_safe_division_is_proven(self):
+        source = """realm tests.e5.result.safe_div
+act safe_div [a ~ Int, b ~ Int] give Result<Int,Text>
+    pact
+        ask b != 0
+        vow result == flow b != 0 then ResultOk[a / b] else ResultErr["division by zero"]
+{
+    give flow b != 0 then ResultOk[a / b] else ResultErr["division by zero"]
+}
+"""
+        report = self.verify(source)
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
+
 
 if __name__ == "__main__":
     unittest.main()
