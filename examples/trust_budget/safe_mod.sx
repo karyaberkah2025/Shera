@@ -1,0 +1,9 @@
+realm examples.trust_budget.safe_mod
+
+act safe_increment [x ~ Int] give Int
+    pact
+        ask x >= 0
+        vow result == x + 1
+{
+    give x + 1
+}
