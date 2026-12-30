@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from src.ast.nodes import ActDecl, Expr, Stmt, TypeRef
 
 
-LOWERING_SEMANTICS = "f3-a2-dsa-parity-c-v2"
+LOWERING_SEMANTICS = "e1c-text-ptr-len-arena-v1"
 SUPPORTED_INT_WIDTHS = (8, 16, 32, 64)
 
 _INT_TYPES = {
@@ -423,6 +423,282 @@ static int64_t shera_int_mod(int64_t a, int64_t b) {
     )
 
 
+
+TEXT_ARENA_BUDGET = 1024 * 1024
+TEXT_STATUS = {
+    "TEXT_ARENA_EXHAUSTED": 1,
+    "TEXT_INVALID_UTF8": 2,
+    "TEXT_ABI_INVALID": 3,
+    "PACT_GUARD_BREACH": 4,
+}
+
+
+def _text_expr_type(expr, env):
+    if expr.kind == "text":
+        return "Text"
+    if expr.kind in ("ident", "old"):
+        if expr.value not in env:
+            raise NativeLoweringError(f"unknown Text ABI identifier: {expr.value}")
+        return env[expr.value]
+    if expr.kind == "result":
+        if "result" not in env:
+            raise NativeLoweringError("result is only available in vow")
+        return env["result"]
+    if expr.kind == "number":
+        return "Int64"
+    if expr.kind == "bool":
+        return "Bool"
+    if expr.kind == "member" and expr.value == "len":
+        if _text_expr_type(expr.children[0], env) != "Text":
+            raise NativeLoweringError("Text.len requires Text")
+        return "Int64"
+    if expr.kind == "binary":
+        left = _text_expr_type(expr.children[0], env)
+        right = _text_expr_type(expr.children[1], env)
+        op = expr.value
+        if op in ("+",) and left == right == "Text":
+            return "Text"
+        if op in ("==", "!=") and left == right and left in ("Text", "Bool", "Int64"):
+            return "Bool"
+        if op in ("<", "<=", ">", ">=") and left == right == "Int64":
+            return "Bool"
+        if op in ("&&", "||", "implies") and left == right == "Bool":
+            return "Bool"
+        raise NativeLoweringError(f"unsupported Text ABI binary expression: {left} {op} {right}")
+    if expr.kind == "call":
+        target = expr.children[0]
+        if target.kind == "member" and target.value == "contains" and len(expr.children) == 2:
+            if _text_expr_type(target.children[0], env) != "Text" or _text_expr_type(expr.children[1], env) != "Text":
+                raise NativeLoweringError("Text.contains requires Text operands")
+            return "Bool"
+    raise NativeLoweringError(f"unsupported Text ABI expression: {expr.kind}")
+
+
+def _text_c_expr(expr, env, expected, state):
+    kind = expr.kind
+    if kind == "text":
+        raw = expr.value.encode("utf-8", errors="strict")
+        index = state["literal_count"]
+        state["literal_count"] += 1
+        array = ", ".join(str(byte) for byte in (*raw, 0)) or "0"
+        state["declarations"].append(f"    static const uint8_t _shera_lit_{index}[] = {{{array}}};")
+        state["prelude"].append(
+            f"    shera_text _shera_lit_value_{index};\n"
+            f"    int32_t _shera_lit_status_{index} = shera_text_alloc(_shera_lit_{index}, {len(raw)}u, &_shera_lit_value_{index});\n"
+            f"    if (_shera_lit_status_{index} != 0) return _shera_lit_status_{index};"
+        )
+        return f"_shera_lit_value_{index}"
+    if kind == "ident":
+        if env.get(expr.value) != expected:
+            raise NativeLoweringError(f"Text ABI identifier {expr.value} has unexpected type")
+        return _safe_c_identifier(expr.value)
+    if kind == "old":
+        if env.get(expr.value) != expected:
+            raise NativeLoweringError(f"Text ABI old({expr.value}) has unexpected type")
+        return "_old_" + _safe_c_identifier(expr.value)
+    if kind == "result":
+        if env.get("result") != expected:
+            raise NativeLoweringError("Text ABI result type mismatch")
+        return "_shera_result"
+    if kind == "number":
+        if expected != "Int64":
+            raise NativeLoweringError("numeric literal requires Int64 in Text ABI subset")
+        value = int(expr.value)
+        if not -(1 << 63) <= value < (1 << 63):
+            raise NativeLoweringError("Text ABI integer literal is outside Int64")
+        return f"INT64_C({value})"
+    if kind == "bool":
+        if expected != "Bool":
+            raise NativeLoweringError("Boolean literal requires Bool")
+        return "true" if expr.value else "false"
+    if kind == "member" and expr.value == "len":
+        base = _text_c_expr(expr.children[0], env, "Text", state)
+        return f"((int64_t)({base}).len)"
+    if kind == "call":
+        target = expr.children[0]
+        if target.kind == "member" and target.value == "contains":
+            haystack = _text_c_expr(target.children[0], env, "Text", state)
+            needle = _text_c_expr(expr.children[1], env, "Text", state)
+            return f"shera_text_contains({haystack}, {needle})"
+    if kind == "binary":
+        op = expr.value
+        left_type = _text_expr_type(expr.children[0], env)
+        right_type = _text_expr_type(expr.children[1], env)
+        if op == "+" and left_type == right_type == expected == "Text":
+            left = _text_c_expr(expr.children[0], env, "Text", state)
+            right = _text_c_expr(expr.children[1], env, "Text", state)
+            index = state["temp_count"]
+            state["temp_count"] += 1
+            state["prelude"].append(
+                f"    shera_text _shera_concat_{index};\n"
+                f"    int32_t _shera_concat_status_{index} = shera_text_concat({left}, {right}, &_shera_concat_{index});\n"
+                f"    if (_shera_concat_status_{index} != 0) return _shera_concat_status_{index};"
+            )
+            return f"_shera_concat_{index}"
+        if op in ("==", "!=") and left_type == right_type == "Text":
+            left = _text_c_expr(expr.children[0], env, "Text", state)
+            right = _text_c_expr(expr.children[1], env, "Text", state)
+            equal = f"shera_text_equal({left}, {right})"
+            return equal if op == "==" else f"(!{equal})"
+        if op in ("&&", "||", "implies"):
+            left = _text_c_expr(expr.children[0], env, "Bool", state)
+            right = _text_c_expr(expr.children[1], env, "Bool", state)
+            return f"((!({left})) || ({right}))" if op == "implies" else f"(({left}) {op} ({right}))"
+        if op in ("==", "!=", "<", "<=", ">", ">="):
+            left = _text_c_expr(expr.children[0], env, left_type, state)
+            right = _text_c_expr(expr.children[1], env, right_type, state)
+            return f"(({left}) {op} ({right}))"
+    raise NativeLoweringError(f"unsupported Text ABI expression node: {kind}")
+
+
+def _lower_native_text_act(act, *, target, source_files_hash):
+    if act.foreign:
+        raise NativeLoweringError("Text ABI does not admit foreign acts")
+    if any(str(param.type) != "Text" for param in act.params):
+        raise NativeLoweringError("E1-C currently admits direct Text parameters only; mixed and aggregate ABI shapes remain excluded")
+    return_type = str(act.return_type)
+    if return_type not in ("Text", "Bool", "Int64"):
+        raise NativeLoweringError("E1-C currently admits Text, Bool, or Int64 direct returns")
+    if len(act.body) != 1 or act.body[0].kind != "give" or act.body[0].expr is None:
+        raise NativeLoweringError("E1-C Text lowering currently admits a single give expression; holds, loops, and aggregates remain excluded")
+    if any(stmt.kind in ("loop", "iter", "match") for stmt in act.body):
+        raise NativeLoweringError("E1-C does not admit control-flow or aggregate Text lowering")
+    env = {param.name: "Text" for param in act.params}
+    for param in act.params:
+        env["old_" + param.name] = "Text"
+    state = {"literal_count": 0, "temp_count": 0, "declarations": [], "prelude": []}
+    expression = act.body[0].expr
+    if _text_expr_type(expression, env) != return_type:
+        raise NativeLoweringError("E1-C give expression does not match the declared return type")
+    for ask in act.asks:
+        if _text_expr_type(ask, env) != "Bool":
+            raise NativeLoweringError("E1-C ask must be Bool")
+    for vow in act.vows:
+        if _text_expr_type(vow, {**env, "result": return_type}) != "Bool":
+            raise NativeLoweringError("E1-C vow must be Bool")
+    param_decls = []
+    arg_names = []
+    for param in act.params:
+        name = _safe_c_identifier(param.name)
+        param_decls.extend([f"const uint8_t *{name}_ptr", f"uint32_t {name}_len"])
+        arg_names.append((name, param.name))
+    if return_type == "Text":
+        param_decls.extend(["uint8_t **out_ptr", "uint32_t *out_len"])
+    elif return_type == "Bool":
+        param_decls.append("bool *out_value")
+    else:
+        param_decls.append("int64_t *out_value")
+    declarations = []
+    body = ["    shera_text_arena_used = 0u;"]
+    body.append("    if (" + " || ".join(
+        ["out_ptr == NULL || out_len == NULL"] if return_type == "Text"
+        else ["out_value == NULL"]
+    ) + ") return 3;")
+    for name, original in arg_names:
+        body.extend([
+            f"    shera_text {name};",
+            f"    int32_t _shera_input_status_{name} = shera_text_alloc({name}_ptr, {name}_len, &{name});",
+            f"    if (_shera_input_status_{name} != 0) return _shera_input_status_{name};",
+            f"    shera_text _old_{name} = {name};",
+        ])
+    for ask in act.asks:
+        state["prelude"] = []
+        ask_code = _text_c_expr(ask, env, "Bool", state)
+        body.extend(state["declarations"])
+        body.extend(state["prelude"])
+        body.append(f"    if (!({ask_code})) return 4;")
+    state["prelude"] = []
+    state["declarations"] = []
+    value = _text_c_expr(expression, env, return_type, state)
+    body.extend(state["declarations"])
+    body.extend(state["prelude"])
+    body.append(f"    {('shera_text' if return_type == 'Text' else 'bool' if return_type == 'Bool' else 'int64_t')} _shera_result = {value};")
+    for vow in act.vows:
+        state["prelude"] = []
+        vow_code = _text_c_expr(vow, {**env, "result": return_type}, "Bool", state)
+        body.extend(state["declarations"])
+        body.extend(state["prelude"])
+        body.append(f"    if (!({vow_code})) return 4;")
+    if return_type == "Text":
+        body.extend(["    *out_ptr = (uint8_t *)_shera_result.ptr;", "    *out_len = _shera_result.len;"])
+    else:
+        body.append("    *out_value = _shera_result;")
+    body.append("    return 0;")
+    includes = """
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+#include <limits.h>
+
+typedef struct { const uint8_t *ptr; uint32_t len; } shera_text;
+static uint8_t shera_text_arena[1048576];
+static uint32_t shera_text_arena_used = 0u;
+static int32_t shera_text_utf8_valid(const uint8_t *s, uint32_t n) {
+    uint32_t i = 0u;
+    while (i < n) {
+        uint8_t a = s[i++];
+        if (a <= 0x7fu) continue;
+        if (a >= 0xc2u && a <= 0xdfu) {
+            if (i >= n || (s[i++] & 0xc0u) != 0x80u) return 0;
+        } else if (a >= 0xe0u && a <= 0xefu) {
+            if (i + 1u >= n) return 0;
+            uint8_t b = s[i++], c = s[i++];
+            if ((c & 0xc0u) != 0x80u) return 0;
+            if (a == 0xe0u) { if (b < 0xa0u || b > 0xbfu) return 0; }
+            else if (a == 0xedu) { if (b < 0x80u || b > 0x9fu) return 0; }
+            else if ((b & 0xc0u) != 0x80u) return 0;
+        } else if (a >= 0xf0u && a <= 0xf4u) {
+            if (i + 2u >= n) return 0;
+            uint8_t b = s[i++], c = s[i++], d = s[i++];
+            if ((c & 0xc0u) != 0x80u || (d & 0xc0u) != 0x80u) return 0;
+            if (a == 0xf0u) { if (b < 0x90u || b > 0xbfu) return 0; }
+            else if (a == 0xf4u) { if (b < 0x80u || b > 0x8fu) return 0; }
+            else if ((b & 0xc0u) != 0x80u) return 0;
+        } else return 0;
+    }
+    return 1;
+}
+static int32_t shera_text_alloc(const uint8_t *src, uint32_t len, shera_text *out) {
+    if (out == NULL || (src == NULL && len != 0u)) return 3;
+    if (!shera_text_utf8_valid(src, len)) return 2;
+    if (len == UINT32_MAX || len + 1u > (uint32_t)sizeof(shera_text_arena) - shera_text_arena_used) return 1;
+    uint8_t *dst = shera_text_arena + shera_text_arena_used;
+    if (len != 0u) memcpy(dst, src, len);
+    dst[len] = 0u;
+    shera_text_arena_used += len + 1u;
+    out->ptr = dst; out->len = len;
+    return 0;
+}
+static int32_t shera_text_concat(shera_text a, shera_text b, shera_text *out) {
+    if (a.len > UINT32_MAX - b.len) return 1;
+    uint32_t len = a.len + b.len;
+    if (len == UINT32_MAX || len + 1u > (uint32_t)sizeof(shera_text_arena) - shera_text_arena_used) return 1;
+    uint8_t *dst = shera_text_arena + shera_text_arena_used;
+    if (a.len) memcpy(dst, a.ptr, a.len);
+    if (b.len) memcpy(dst + a.len, b.ptr, b.len);
+    dst[len] = 0u; shera_text_arena_used += len + 1u;
+    out->ptr = dst; out->len = len; return 0;
+}
+static bool shera_text_equal(shera_text a, shera_text b) {
+    return a.len == b.len && (a.len == 0u || memcmp(a.ptr, b.ptr, a.len) == 0);
+}
+static bool shera_text_contains(shera_text a, shera_text b) {
+    if (b.len == 0u) return true;
+    if (b.len > a.len) return false;
+    for (uint32_t i = 0u; i <= a.len - b.len; ++i)
+        if (memcmp(a.ptr + i, b.ptr, b.len) == 0) return true;
+    return false;
+}
+"""
+    signature = ", ".join(param_decls) if param_decls else "void"
+    fn = f"int32_t shera_{_safe_c_identifier(act.name)}({signature}) {{\n" + "\n".join(body) + "\n}\n"
+    return (
+        f"/* lowering_semantics={LOWERING_SEMANTICS}; target={target}; text_abi=ptr-len-v1; source_files_hash={source_files_hash} */\n"
+        + includes + "\n" + fn
+    )
+
+
 def lower_native_act(
     act: ActDecl,
     *,
@@ -455,6 +731,12 @@ def lower_native_act(
 
     if target not in ("native", "wasm32"):
         raise NativeLoweringError(f"unsupported native target: {target}")
+
+    direct_text = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
+    if direct_text:
+        if semantic_proof is not None or elide_guards:
+            raise NativeLoweringError("E1-C Text ABI guards cannot be elided")
+        return _lower_native_text_act(act, target=target, source_files_hash=source_files_hash)
 
     shape_names = {shape.name for shape in getattr(program, "shapes", [])}
     advanced_types = {"List<Int>", "Option<Int>", "Result<Int,Int>"} | shape_names
