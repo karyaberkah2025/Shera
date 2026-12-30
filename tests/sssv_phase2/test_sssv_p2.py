@@ -80,7 +80,20 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         self.assertTrue(result["accepted"], result)
         output = self.root / PHASE_ROOT / "validated_output.txt"
         self.assertTrue(output.is_file())
-        self.assertIn("account-42", output.read_text(encoding="utf-8"))
+        output_text = output.read_text(encoding="utf-8")
+        self.assertIn("account-42", output_text)
+        self.assertIn("verified-by-validator", output_text)
+
+        # Missing required field must take Shera's ResultErr branch and quarantine.
+        input_file = self.root / f"{PHASE_ROOT}/input.txt"
+        input_file.write_text("note=optional-only\\n", encoding="utf-8")
+        rejected = SSSVPhase2Host(self.root).run(
+            f"{PHASE_ROOT}/input.txt", strict=True
+        )
+        self.assertFalse(rejected["accepted"], rejected)
+        quarantine = self.root / f"{PHASE_ROOT}/input.txt.quarantined"
+        self.assertTrue(quarantine.is_file())
+        self.assertIn("Rejected: missing field", quarantine.read_text(encoding="utf-8"))
 
     def test_strict_policy_rejects_weak_imported_validator(self):
         entry = self.root / PHASE_ROOT / "main.sx"
