@@ -668,6 +668,13 @@ class SMTEncoder:
             result.setdefault(name,value)
         return result
 
+    def _has_unconstrained_text_parameter(self):
+        text_parameters=[
+            parameter.name for parameter in self.act.params
+            if str(parameter.type)=="Text"
+        ]
+        return any(name not in self.known_text_inputs for name in text_parameters)
+
     @staticmethod
     def _walk_expr(expr):
         if expr is None:
@@ -1586,6 +1593,12 @@ class SMTEncoder:
                         "verdict":verdict,"counter_example":cx or None,
                     })
                 if verdict=="BREACH":
+                    if self._has_unconstrained_text_parameter():
+                        # Seq(BitVec(8)) includes non-UTF-8 byte strings. Until the
+                        # verifier constrains symbolic inputs to valid UTF-8, a model
+                        # for an unconstrained Text parameter is not a valid witness.
+                        unknown_cases.append(state["case"])
+                        continue
                     counter_examples.append(self._decorate_text_counterexample(
                         self._case_counterexample(cx,state["case"])
                     ))

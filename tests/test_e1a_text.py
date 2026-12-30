@@ -68,6 +68,17 @@ act unsupported_regex [t ~ Text] give Bool
         self.assertEqual(report.verdict,"UNKNOWN",report.explanation)
         self.assertIn("type-check failed before DSA",report.explanation)
 
+    def test_unconstrained_text_counterexample_fails_closed_to_unknown(self):
+        _,report=verify('''realm e1a.unconstrained
+act unconstrained_text [t ~ Text] give Bool
+    pact
+        vow t == "A"
+{
+    give true
+}''')
+        self.assertEqual(report.verdict,"UNKNOWN",report.explanation)
+        self.assertIsNone(report.counter_example)
+
     def test_utf8_byte_length_matches_interpreter_and_z3(self):
         values=["","A","é","🙂","Aé🙂","你好","line\nnext"]
         for value in values:
