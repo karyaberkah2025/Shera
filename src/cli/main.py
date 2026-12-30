@@ -2244,6 +2244,34 @@ def cmd_bench(args):
     print(json.dumps(results,indent=2,ensure_ascii=False))
     return 0
 
+def cmd_fmt(args):
+    path=Path(args.file)
+    source=path.read_text(encoding="utf-8")
+    formatted=format_source(source)
+    if args.check:
+        if source != formatted:
+            print(f"{path}: formatting required",file=sys.stderr)
+            return 1
+        print(f"{path}: formatted")
+        return 0
+    if args.stdout:
+        sys.stdout.write(formatted)
+    else:
+        path.write_text(formatted,encoding="utf-8")
+    return 0
+
+
+def cmd_doc(args):
+    path=Path(args.file)
+    program=parse(path.read_text(encoding="utf-8"))
+    rendered=render_docs(program,args.format)
+    if args.output:
+        Path(args.output).write_text(rendered,encoding="utf-8")
+    else:
+        sys.stdout.write(rendered)
+    return 0
+
+
 def parse_tier(value):
     if value=="auto": return value
     try: tier=int(value)
@@ -2257,6 +2285,8 @@ def make_parser():
     p=argparse.ArgumentParser(prog="shera",description="Shera v0.3 formally verified systems programming language tools")
     subs=p.add_subparsers(dest="command",required=True)
     s=subs.add_parser("parse"); s.add_argument("file"); s.set_defaults(func=cmd_parse)
+    s=subs.add_parser("fmt",help="format Shera source deterministically"); s.add_argument("file"); s.add_argument("--check",action="store_true",help="fail if formatting changes are required"); s.add_argument("--stdout",action="store_true",help="write formatted source to stdout without modifying the file"); s.set_defaults(func=cmd_fmt)
+    s=subs.add_parser("doc",help="extract act/form documentation and contracts"); s.add_argument("file"); s.add_argument("--format",choices=("json","markdown"),default="json"); s.add_argument("--output"); s.set_defaults(func=cmd_doc)
     s=subs.add_parser("check"); s.add_argument("file"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
