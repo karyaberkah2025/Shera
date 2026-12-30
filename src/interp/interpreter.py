@@ -342,7 +342,7 @@ class Interpreter:
                 try:
                     self.exec_block(act.body,env,types)
                 except ReturnSignal as ret:
-                    value=self.validate_runtime_value(ret.value,act.return_type,f"{name} return")
+                    if act.return_type.name == "Text" and not act.foreign:\n                        if not isinstance(ret.value, str):\n                            raise RuntimeGuardError(f"{name} return: expected Text")\n                        try:\n                            ret.value.encode("utf-8", errors="strict")\n                        except UnicodeEncodeError as exc:\n                            raise RuntimeGuardError(f"{name} return: TEXT_INVALID_UTF8: Text must be valid UTF-8") from exc\n                        value = ret.value\n                    else:\n                        value=self.validate_runtime_value(ret.value,act.return_type,f"{name} return")
                 else:
                     raise RuntimeGuardError(f"{name}: missing return")
             postenv=dict(env); posttypes=dict(types)

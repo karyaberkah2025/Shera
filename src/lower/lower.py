@@ -554,6 +554,8 @@ def _text_c_expr(expr, env, expected, state):
 def _lower_native_text_act(act, *, target, source_files_hash):
     if act.foreign:
         raise NativeLoweringError("Text ABI does not admit foreign acts")
+    if act.touch or act.proof_bounds or act.budget_bounds:
+        raise NativeLoweringError("E1-C Text subset does not yet admit effects, proof bounds, or runtime budgets")
     if any(str(param.type) != "Text" for param in act.params):
         raise NativeLoweringError("E1-C currently admits direct Text parameters only; mixed and aggregate ABI shapes remain excluded")
     return_type = str(act.return_type)
@@ -626,6 +628,7 @@ def _lower_native_text_act(act, *, target, source_files_hash):
     else:
         body.append("    *out_value = _shera_result;")
     body.append("    return 0;")
+    arena_decl = ("static _Thread_local uint8_t shera_text_arena[1048576];\nstatic _Thread_local uint32_t shera_text_arena_used = 0u;" if target == "native" else "static uint8_t shera_text_arena[1048576];\nstatic uint32_t shera_text_arena_used = 0u;")
     includes = """
 #include <stdbool.h>
 #include <stdint.h>
@@ -633,8 +636,7 @@ def _lower_native_text_act(act, *, target, source_files_hash):
 #include <limits.h>
 
 typedef struct { const uint8_t *ptr; uint32_t len; } shera_text;
-static uint8_t shera_text_arena[1048576];
-static uint32_t shera_text_arena_used = 0u;
+{arena_decl}
 const uint8_t *shera_text_arena_base(void) { return shera_text_arena; }
 uint32_t shera_text_arena_capacity(void) { return (uint32_t)sizeof(shera_text_arena); }
 static void shera_text_bytes_copy(uint8_t *dst, const uint8_t *src, uint32_t n) { for (uint32_t i = 0u; i < n; ++i) dst[i] = src[i]; }
