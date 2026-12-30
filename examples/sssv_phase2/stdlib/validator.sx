@@ -4,7 +4,7 @@ realm examples.sssv_phase2.stdlib.validator
 act parse_field [key ~ Text, input ~ Text] give Result<Text,Text>
     pact
         ask key.len > 0
-        ask input != "__SHERA_MISSING_RECORD__"
+        ask input.len > 0
         ask input.len <= 500
         vow result == ResultOk[input]
 {
