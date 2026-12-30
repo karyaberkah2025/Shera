@@ -135,6 +135,7 @@ class F3A1NativeLoweringTests(unittest.TestCase):
         )
         self.assertEqual(native_report.verdict, "PROVEN", native_report.explanation)
         self.assertIsNotNone(native_proof)
+        self.assertEqual(native_proof.input_domain, "native-int64-abi")
 
 
     def _compile_native(self, act, directory):
@@ -454,6 +455,13 @@ class F3A1NativeLoweringTests(unittest.TestCase):
         self.assertEqual(report.verdict, "BREACH")
         self.assertIsNone(proof)
         self.assertIn("contract/body intermediate", report.explanation)
+
+        native_report, native_proof = verify_int_range(
+            Program("UnsafeAsk", [], acts=[act]), act, self.SOURCE_HASH,
+            native_abi_inputs=True,
+        )
+        self.assertEqual(native_report.verdict, "BREACH")
+        self.assertIsNone(native_proof)
 
 
     def test_a1_p1_bool_native_compiles_and_matches_interpreter(self):
