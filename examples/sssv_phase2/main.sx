@@ -1,18 +1,8 @@
 realm examples.sssv_phase2.main
+bring std.io
 bring examples.sssv_phase2.stdlib.validator
 
-bond FileReadCap { root ~ Text }
 bond FileWriteCap { root ~ Text }
-
-act read_field [cap ~ FileReadCap, path ~ Text, key ~ Text] give Text
-    pact
-        ask path != ""
-        ask key != ""
-        vow result != ""
-    touch [IO]
-    foreign "fs.read_field"
-{
-}
 
 act write_text [cap ~ FileWriteCap, path ~ Text, content ~ Text] give Bool
     pact
@@ -26,16 +16,15 @@ act write_text [cap ~ FileWriteCap, path ~ Text, content ~ Text] give Bool
 act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] give Bool
     touch [IO]
 {
-    hold raw = read_field[read_cap, input_path, "record"]
-    hold optional_raw = read_field[read_cap, input_path, "note"]
-    hold parsed = flow raw == "__SHERA_MISSING_RECORD__" then ResultErr["missing field"] else parse_field["record", raw]
+    hold file_content = read_text[read_cap, input_path]
+    hold parsed = parse_field[file_content, "record"]
     flow parsed
         | ResultOk[value] -> {
             hold size_witness = field_size[value.len]
-            hold optional = flow optional_raw == "__SHERA_MISSING_RECORD__" then OptionNone else optional_field["note", optional_raw]
+            hold optional = flow file_content.contains("note=") then optional_field[file_content, "note"] else OptionNone
             flow optional
                 | OptionSome[note] -> {
-                    write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value + "\n" + note]
+                    write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value]
                 }
                 | OptionNone -> {
                     write_text[write_cap, "examples/sssv_phase2/validated_output.txt", value]
