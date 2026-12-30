@@ -767,7 +767,12 @@ class Checker:
         if k=="ite":
             c=self.infer(e.children[0],env,allow_result,allow_old); a=self.infer(e.children[1],env,allow_result,allow_old); b=self.infer(e.children[2],env,allow_result,allow_old)
             if c and c!="Bool": self.error("flow condition must be Bool")
-            if a and b and a!=b: self.error(f"flow branches differ: {a} and {b}")
+            if a and b and not (compatible(a,b) or compatible(b,a)):
+                self.error(f"flow branches differ: {a} and {b}")
+            # Generic sum constructors infer the inactive payload as Unknown;
+            # merge compatible branches by preferring the more concrete type.
+            if a and b and compatible(a,b): return b
+            if a and b and compatible(b,a): return a
             return a or b
         if k=="list":
             ts=[self.infer(x,env,allow_result,allow_old) for x in e.children]; t=next((x for x in ts if x),"Unknown")
