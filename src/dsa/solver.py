@@ -1531,19 +1531,35 @@ class SMTEncoder:
             final_types["result"]=str(self.act.return_type)
             final_terms=dict(state["terms"])
             final_terms["result"]=result
-            for vow in self.act.vows:
-                for node in self._walk_expr(vow):
-                    if node.kind=="binary" and node.value in ("/","%"):
-                        division_sites.append((
-                            node.children[1],dict(final_types),dict(final_terms),
-                            list(state["branch_constraints"]),state["case"]
+            def collect_vow_sites(expr, branch_constraints):
+                constraints=list(branch_constraints)
+                if expr.kind=="ite":
+                    condition=self.translate(
+                        expr.children[0],final_types,"Bool",final_terms,state["old"]
+                    )
+                    collect_vow_sites(expr.children[0],constraints)
+                    collect_vow_sites(expr.children[1],constraints+[condition])
+                    collect_vow_sites(
+                        expr.children[2],
+                        constraints+[self.backend.mk_not(self.ctx,condition)],
+                    )
+                    return
+                if expr.kind=="binary" and expr.value in ("/","%"):
+                    division_sites.append((
+                        expr.children[1],dict(final_types),dict(final_terms),
+                        constraints,state["case"]
+                    ))
+                if expr.kind=="call" and len(expr.children)==2:
+                    if self.expr_type(expr.children[0],final_types,"Int").startswith("List<"):
+                        index_sites.append((
+                            expr.children[0],expr.children[1],dict(final_types),
+                            dict(final_terms),constraints,state["case"]
                         ))
-                    if node.kind=="call" and len(node.children)==2:
-                        if self.expr_type(node.children[0],final_types,"Int").startswith("List<"):
-                            index_sites.append((
-                                node.children[0],node.children[1],dict(final_types),
-                                dict(final_terms),list(state["branch_constraints"]),state["case"]
-                            ))
+                for child in expr.children:
+                    collect_vow_sites(child,constraints)
+
+            for vow in self.act.vows:
+                collect_vow_sites(vow,state["branch_constraints"])
 
         # Safety checks use asks that do not themselves contain division,
         # plus the match-path assumptions for the operation being checked.
