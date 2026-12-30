@@ -841,10 +841,10 @@ class Checker:
                     self.error("map callback must be an unshadowed act name")
                     return "Unknown"
                 callback=self.acts[callback_expr.value]
-                if not self._is_total_primitive_callback(callback):
-                    self.error("map callback must be a total pure primitive act")
-                    return "Unknown"
                 callback_type=str(callback.params[0].type)
+                if not self._is_total_primitive_callback(callback):
+                    self.error(f"map callback must be a total pure {callback_type} -> {callback_type} act")
+                    return "Unknown"
                 if item_type=="Unknown" and none_literal:
                     item_type=callback_type
                 if item_type not in ("Int","Text","Bool") or callback_type!=item_type:
