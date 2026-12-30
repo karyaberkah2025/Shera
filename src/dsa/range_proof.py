@@ -11,7 +11,14 @@ INT64_MIN = -(1 << 63)
 INT64_MAX = (1 << 63) - 1
 
 
-def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tier: int = 3):
+def verify_int_range(
+    program: Program,
+    act: ActDecl,
+    source_files_hash: str,
+    tier: int = 3,
+    *,
+    native_abi_inputs: bool = False,
+):
     """Prove mathematical-Int range safety for native code and retained contract guards.
 
     The body fragment is straight-line hold/assign/give with expression-level flow (ite).
@@ -79,10 +86,13 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         # Native mathematical-Int parameters arrive through an int64 ABI.
         # Constrain the proof domain to representable ABI inputs; this is not
         # a source-language Int restriction, only the native entry boundary.
-        assumptions = list(enc.list_domain_constraints) + [
+        assumptions = list(enc.list_domain_constraints)
+        if native_abi_inputs:
+            assumptions.extend(input_abi_bounds)
+        assumptions.extend(
             enc.translate(ask, types, "Bool", terms, old_terms)
             for ask in act.asks
-        ]
+        )
 
         gave = False
         result_value = None
@@ -161,8 +171,11 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
             finally:
                 enc.backend.solver_dec(enc.ctx, solver)
 
+        # Source-level mathematical Int has no implicit ABI bound. Only the
+        # native compilation mode may assume parameters entered through int64.
+        ask_assumptions = input_abi_bounds if native_abi_inputs else list(enc.list_domain_constraints)
         ask_verdict, ask_counterexample, ask_version = prove_group(
-            ask_candidates, input_abi_bounds
+            ask_candidates, ask_assumptions
         )
         body_verdict, body_counterexample, body_version = prove_group(
             body_candidates, assumptions
