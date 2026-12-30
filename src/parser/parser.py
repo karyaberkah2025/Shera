@@ -18,7 +18,7 @@ class Parser:
             elif stripped.startswith("##"): docs.append(stripped[2:].lstrip())
             else: break
             index-=1
-        return "\\n".join(reversed(docs))
+        return "\n".join(reversed(docs))
     def t(self): return self.tokens[self.i]
     def at(self, *k): return self.t().kind in k or self.t().value in k
     def take(self): x=self.t(); self.i+=1; return x
