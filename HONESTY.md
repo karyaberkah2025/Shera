@@ -13,7 +13,7 @@ This is the current implementation boundary. Historical audit entries below rema
 | Capability | Current status | Boundary |
 |---|---|---|
 | Installable CLI / interpreter | Implemented | Python package; runtime pact guards |
-| Shera source test runner (E2-A) | Implementation candidate; acceptance pending | Python CLI executes manifest-selected .sx acts in run/prove/breach/unknown modes; path-confined suite and JSON report. Not CLOSED until exact-commit CI is GREEN. |
+| Shera source test runner (E2-A) | CLOSED — manifest-driven Shera source test suite | Python CLI executes manifest-selected .sx acts in run/prove/breach/unknown modes; 19-case suite, JSON report, path confinement, and negative control accepted on exact commit fcb1c38c; Runner #509 GREEN (53/53). Toolchain remains Python; no self-hosting claim. |
 | Pact verification | Implemented for a bounded fragment | Z3-backed DSA; PROVEN, BREACH, UNKNOWN remain distinct and fail-closed |
 | Text runtime + DSA (E1-A) | CLOSED — bounded direct-Text fragment | Runner #504 GREEN on exact commit; 11 dedicated tests plus full regression suite. Aggregate Text remains deferred to E4; native/WASM Text ABI remains E1-C. |
 | Tier 3 | Implemented for current phase | Highest-effort Z3 tier, 30,000 ms timeout; UNKNOWN rejected. Independent certificate checker is v1.0+ research, not a v0.3 blocker |
@@ -47,7 +47,7 @@ Text nested in forms/shapes and collections is deliberately deferred to E4. Nati
 - Failures 2–3: the DSA semantics identity was intentionally bumped for proof-cache invalidation, but the F3-A1 test fixture still passed a hard-coded previous identity. This caused the native-lowering checks to reject the proof as stale before their intended obligation-identity/lowering-semantics assertions.
 - Correction: restore the backward-compatible PROVEN explanation and make the native test fixture consume the imported current `DSA_SEMANTICS` constant. The RED run remains historical evidence; it is not erased or counted as a pass.
 
-## E2-A Shera source test runner — implementation candidate; acceptance pending
+## E2-A Shera source test runner — CLOSED
 
 The E2-A branch candidate adds shera test [directory]. The source tests are Shera .sx programs; suite.json is declarative metadata that selects a file/act, expected mode, and concrete runtime arguments. The runner itself is implemented in the existing Python CLI/toolchain and does not claim self-hosting.
 
@@ -55,7 +55,7 @@ Modes are deliberately distinct: run executes the act with interpreter ask/vow g
 
 The branch suite migrates five golden fixtures verbatim (max_ok, max_bug, unknown_case, inc_safe, inc_overflow) and the five E1-A scenarios (Text length, equality, contains BREACH, regex UNKNOWN, and UTF-8 parity across ASCII/accent/emoji/CJK/mixed strings). A separate intentionally failing Shera .sx fixture is used only by the Python runner regression test to prove the command returns non-zero; it is not included in the default passing suite. Tests of the parser, checker, CLI, signatures, manifest/path security, and test runner remain Python because they test the toolchain rather than Shera user programs.
 
-**E2-A status remains OPEN / acceptance pending** until the complete pure-Shera suite, runner-internal tests, negative control, existing Python regression suites, and full CI workflow pass on one exact commit. E1-B remains blocked until that gate is CLOSED and merged.
+**E2-A is CLOSED** on exact commit `fcb1c38c715d3a3f8869c530426b9aa50f23805f`; [Runner #509](https://github.com/karyaberkah2025/Shera/actions/runs/52709975327) completed **SUCCESS, 53/53 steps**. Both dedicated E2-A CI steps passed: the 19-case pure-Shera suite and runner-internal/negative-control acceptance. The same run passed the full existing regression suite and backend/trust acceptance. The suite contains five byte-identical copies of existing golden fixtures and all five E1-A source-test scenarios. E1-B is now unblocked as the next gate; it is not implemented in this PR.
 
 ## Task Manager source provenance search — 30 December 2026
 
