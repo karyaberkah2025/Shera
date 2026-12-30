@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from src.ast.nodes import *
 
-DSA_SEMANTICS = "f2-list-option-result-map-1"
+DSA_SEMANTICS = "e1a-text-byte-seq-1"
 
 @dataclass
 class VerificationReport:
@@ -58,6 +58,12 @@ class Z3Ctypes:
         self.solver_dec=bind("Z3_solver_dec_ref",[P,P],None)
         self.mk_int_sort=bind("Z3_mk_int_sort",[P]); self.mk_bool_sort=bind("Z3_mk_bool_sort",[P])
         self.mk_bv_sort=bind("Z3_mk_bv_sort",[P,U])
+        self.mk_seq_sort=bind("Z3_mk_seq_sort",[P,P])
+        self.mk_seq_empty=bind("Z3_mk_seq_empty",[P,P])
+        self.mk_seq_unit=bind("Z3_mk_seq_unit",[P,P])
+        self.mk_seq_concat=bind("Z3_mk_seq_concat",[P,U,ctypes.POINTER(P)])
+        self.mk_seq_length=bind("Z3_mk_seq_length",[P,P])
+        self.mk_seq_contains=bind("Z3_mk_seq_contains",[P,P,P])
         self.mk_array_sort=bind("Z3_mk_array_sort",[P,P,P])
         self.mk_const_array=bind("Z3_mk_const_array",[P,P,P])
         self.mk_select=bind("Z3_mk_select",[P,P,P])
@@ -116,6 +122,10 @@ class Z3Ctypes:
                 if mt:
                     val=mt.group(1).strip()
                     try:
+                        if sort_kind=="Text":
+                            # Sequence models are decoded only from explicit fixed Text asks;
+                            # do not expose Z3's internal sequence syntax as a source value.
+                            continue
                         if sort_kind=="Bool": values[name]=val=="true"
                         else:
                             neg=val.startswith("(- ") and val.endswith(")")
@@ -162,16 +172,20 @@ class SMTEncoder:
         }
         self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
         self.arrays={}; self.list_domain_constraints=[]
+        self.known_text_inputs=self._fixed_text_inputs()
         self._init()
     def _init(self):
         P=self.backend.P; cfg=self.backend.cfg(); ctx=self.backend.ctxf(cfg); self.backend.del_cfg(cfg); self.ctx=ctx
         self.int_sort=self.backend.mk_int_sort(ctx); self.bool_sort=self.backend.mk_bool_sort(ctx)
+        self.text_byte_sort=self.backend.mk_bv_sort(ctx,8)
+        self.text_seq_sort=self.backend.mk_seq_sort(ctx,self.text_byte_sort)
         self.int_array_sort=self.backend.mk_array_sort(ctx,self.int_sort,self.int_sort)
     def sort_for(self,t):
         if t=="Bool": return self.bool_sort,"Bool",None
         m=re.fullmatch(r"Int(8|16|32|64)",t or "")
         if m: n=int(m.group(1)); return self.backend.mk_bv_sort(self.ctx,n),"BV",n
         if t=="Int": return self.int_sort,"Int",None
+        if t=="Text": return self.text_seq_sort,"Text",None
         raise UnsupportedFragment(f"unsupported SMT type {t}")
     def var(self,name,t):
         if name in self.vars: return self.vars[name]
@@ -190,6 +204,24 @@ class SMTEncoder:
         return self.backend.mk_numeral(self.ctx,str(n).encode(),sort)
     def args(self,fn,vals):
         arr=(self.backend.P*len(vals))(*vals); return fn(self.ctx,len(vals),arr)
+    def text_literal(self,value):
+        """Encode a Shera Text literal as a sequence of unsigned UTF-8 bytes."""
+        if not isinstance(value,str):
+            raise UnsupportedFragment("Text literal is not a Python string")
+        try:
+            raw=value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise UnsupportedFragment("Text literal is not valid UTF-8") from exc
+        if not raw:
+            return self.backend.mk_seq_empty(self.ctx,self.text_seq_sort)
+        units=[
+            self.backend.mk_seq_unit(
+                self.ctx,
+                self.backend.mk_numeral(self.ctx,str(byte).encode(),self.text_byte_sort)
+            )
+            for byte in raw
+        ]
+        return units[0] if len(units)==1 else self.args(self.backend.mk_seq_concat,units)
     def unary_minus(self,x,t):
         if t.startswith("Int") and t!="Int": return None
         return self.backend.mk_unary_minus(self.ctx,x)
@@ -212,6 +244,8 @@ class SMTEncoder:
         if e.kind=="result": return env.get("result",fallback)
         if e.kind=="call":
             target=e.children[0]
+            if target.kind=="member" and target.value=="contains" and len(e.children)==2:
+                return "Bool"
             if target.kind=="ident" and target.value=="map" and len(e.children)==3:
                 return "Option<Int>"
             if target.kind=="ident" and target.value in self.variant_owners:
@@ -232,11 +266,13 @@ class SMTEncoder:
             return f"List<{item_types[0]}>"
         if e.kind=="member":
             base=self.expr_type(e.children[0],env,fallback)
-            if e.value=="len" and base.startswith("List<"): return "Int"
+            if e.value=="len" and (base.startswith("List<") or base=="Text"): return "Int"
             return self.forms.get(base,{}).get(e.value,"Unknown")
         if e.kind=="unary": return "Bool" if e.value=="!" else self.expr_type(e.children[0],env,fallback)
         if e.kind=="ite": return self.expr_type(e.children[1],env,fallback)
         if e.kind=="binary":
+            if e.value=="+" and self.expr_type(e.children[0],env,fallback)=="Text" and self.expr_type(e.children[1],env,"Text")=="Text":
+                return "Text"
             if e.value in ("&&","||","implies","==","!=","<","<=",">",">="): return "Bool"
             return self.expr_type(e.children[0],env,fallback)
         return fallback
@@ -399,6 +435,7 @@ class SMTEncoder:
         old_env is the act-entry snapshot and is never updated.
         """
         k=e.kind; b=self.backend; c=self.ctx
+        if k=="text": return self.text_literal(e.value)
         if k=="number": return self.num(e.value,t_hint)
         if k=="bool": return b.mk_true(c) if e.value else b.mk_false(c)
         if k=="ident":
@@ -427,7 +464,10 @@ class SMTEncoder:
                 return symbolic_env["result"]
             return self.symbolic_value("result",str(self.act.return_type),strict=True)
         if k=="member":
-            base=self.translate(e.children[0],env,"Int",symbolic_env,old_env)
+            base_type=self.expr_type(e.children[0],env,t_hint)
+            base=self.translate(e.children[0],env,base_type,symbolic_env,old_env)
+            if base_type=="Text" and e.value=="len":
+                return b.mk_seq_length(c,base)
             if isinstance(base,dict) and "__list__" in base and e.value=="len":
                 return base["__len__"]
             if not isinstance(base,dict) or e.value not in base:
@@ -467,6 +507,17 @@ class SMTEncoder:
             }
         if k=="call":
             target=e.children[0]
+            if target.kind=="member" and target.value=="contains":
+                if len(e.children)!=2:
+                    raise UnsupportedFragment("Text.contains expects exactly one Text argument")
+                receiver=target.children[0]
+                receiver_type=self.expr_type(receiver,env,"Text")
+                needle_type=self.expr_type(e.children[1],env,"Text")
+                if receiver_type!="Text" or needle_type!="Text":
+                    raise UnsupportedFragment("Text.contains is supported only for Text operands")
+                haystack=self.translate(receiver,env,"Text",symbolic_env,old_env)
+                needle=self.translate(e.children[1],env,"Text",symbolic_env,old_env)
+                return b.mk_seq_contains(c,haystack,needle)
             if target.kind=="ident" and target.value=="map":
                 if len(e.children)!=3:
                     raise UnsupportedFragment("map expects an Option<Int> and a named total Int -> Int act")
@@ -567,6 +618,11 @@ class SMTEncoder:
             if op in ("==","!=") and isinstance(a,dict) and "__shape__" in a:
                 equal=self._tagged_value_equal(a,d)
                 return equal if op=="==" else b.mk_not(c,equal)
+            if typ=="Text":
+                if op=="+": return self.args(b.mk_seq_concat,[a,d])
+                if op=="==": return b.mk_eq(c,a,d)
+                if op=="!=": return b.mk_not(c,b.mk_eq(c,a,d))
+                raise UnsupportedFragment(f"Text operator {op} is outside the E1-A byte-sequence fragment")
             is_bv=typ.startswith("Int") and typ!="Int"
             if op=="+": return b.mk_bvadd(c,a,d) if is_bv else self.args(b.mk_add,[a,d])
             if op=="-": return b.mk_bvsub(c,a,d) if is_bv else self.args(b.mk_sub,[a,d])
@@ -583,6 +639,36 @@ class SMTEncoder:
             if is_bv: return {"<":b.mk_bvslt,"<=":b.mk_bvsle,">":b.mk_bvsgt,">=":b.mk_bvsge}[op](c,a,d)
             return {"<":b.mk_lt,"<=":b.mk_le,">":b.mk_gt,">=":b.mk_ge}[op](c,a,d)
         raise UnsupportedFragment(f"expression {k} is outside the v0.1 SMT fragment")
+    def _fixed_text_inputs(self):
+        """Recover only Text values explicitly fixed by a simple equality ask."""
+        text_params={p.name for p in self.act.params if str(p.type)=="Text"}
+        values={}; conflicts=set()
+        for ask in self.act.asks:
+            if ask.kind!="binary" or ask.value!="==" or len(ask.children)!=2:
+                continue
+            left,right=ask.children
+            candidate=None
+            if left.kind=="ident" and right.kind=="text":
+                candidate=(left.value,right.value)
+            elif right.kind=="ident" and left.kind=="text":
+                candidate=(right.value,left.value)
+            if candidate is None or candidate[0] not in text_params:
+                continue
+            name,value=candidate
+            if name in values and values[name]!=value:
+                conflicts.add(name)
+            else:
+                values[name]=value
+        for name in conflicts:
+            values.pop(name,None)
+        return values
+
+    def _decorate_text_counterexample(self,counter_example):
+        result={} if not counter_example else dict(counter_example)
+        for name,value in self.known_text_inputs.items():
+            result.setdefault(name,value)
+        return result
+
     @staticmethod
     def _walk_expr(expr):
         if expr is None:
@@ -1501,7 +1587,9 @@ class SMTEncoder:
                         "verdict":verdict,"counter_example":cx or None,
                     })
                 if verdict=="BREACH":
-                    counter_examples.append(self._case_counterexample(cx,state["case"]))
+                    counter_examples.append(self._decorate_text_counterexample(
+                        self._case_counterexample(cx,state["case"])
+                    ))
                 elif verdict=="UNKNOWN":
                     unknown_cases.append(state["case"])
 
