@@ -14,7 +14,7 @@ This is the current implementation boundary. Historical audit entries below rema
 |---|---|---|
 | Installable CLI / interpreter | Implemented | Python package; runtime pact guards |
 | Pact verification | Implemented for a bounded fragment | Z3-backed DSA; PROVEN, BREACH, UNKNOWN remain distinct and fail-closed |
-| Text runtime + DSA (E1-A) | Implementation candidate; acceptance pending | Branch adds direct-Text UTF-8 byte semantics and Z3 Seq(BitVec(8)); aggregate Text remains deferred to E4; not CLOSED or accepted until the exact-commit Runner suite is GREEN |
+| Text runtime + DSA (E1-A) | CLOSED — bounded direct-Text fragment | Runner #504 GREEN on exact commit; 11 dedicated tests plus full regression suite. Aggregate Text remains deferred to E4; native/WASM Text ABI remains E1-C. |
 | Tier 3 | Implemented for current phase | Highest-effort Z3 tier, 30,000 ms timeout; UNKNOWN rejected. Independent certificate checker is v1.0+ research, not a v0.3 blocker |
 | Trust Ledger / Packages-as-Proofs | Implemented for bounded module flows | Source/spec/compiler/mutation evidence and artifact binding; weak transitive evidence rejected by strict policy |
 | B1 capability checker + runtime filesystem read | CLOSED | Host-minted project-root FileReadCap; repeated read_text and explicit forwarding; traversal/symlink escape and JSON forgery rejected |
@@ -30,9 +30,13 @@ This is the current implementation boundary. Historical audit entries below rema
 | ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification incomplete |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
 
-## E1-A Text runtime and DSA sequence model
+## E1-A Text runtime and DSA sequence model — CLOSED (bounded direct-Text scope)
 
-The E1-A branch candidate changes Text runtime values to validated UTF-8, makes Text.len count UTF-8 bytes, and implements byte-wise equality, concatenation, and Text.contains using Shera bracket-call syntax. Its DSA candidate maps direct Text values to Z3 Seq(BitVec(8)); Text nested in forms/shapes or collections remains deferred to E4. Unsupported Text operations, regex, normalization, and indexing remain outside the candidate proof fragment. tests/test_e1a_text.py is wired as a dedicated CI acceptance step. **E1-A remains OPEN / acceptance pending** until the exact branch commit passes that Runner step and the full CI workflow; it is not yet CLOSED. Native/WASM Text ABI remains E1-C.
+E1-A is accepted on exact commit `2f8a5ce23b20e8f328d3db64b556fd2eabe107db`; [Runner #504](https://github.com/karyaberkah2025/Shera/actions/runs/52705487829) completed **SUCCESS**, with all 51/51 steps green. The dedicated `tests/test_e1a_text.py` step passed all 11 tests, and the same run passed the complete regression suite.
+
+Text runtime values/literals are validated as UTF-8. `Text.len` counts UTF-8 bytes; equality/inequality are byte-wise; concatenation preserves byte sequences; `Text.contains[...]` tests byte-subsequence membership. Direct Text values map to Z3 `Seq(BitVec(8))`; supported DSA operations are byte length, equality/inequality, concatenation, and contains. Unsupported Text operations and solver timeouts remain fail-closed. Because `Seq(BitVec(8))` admits invalid UTF-8 byte strings, a BREACH model involving an unconstrained Text symbol is downgraded to UNKNOWN until valid-UTF-8 constraints are modeled; fixed literal asks can still yield concrete Text counterexamples.
+
+Text nested in forms/shapes and collections is deliberately deferred to E4. Native/WASM Text ABI is deferred to E1-C. E1-A does not claim Unicode normalization, grapheme indexing, regex, or Unicode collation. EBNF and canonical language specification v0.1.2 were not changed.
 
 ### Runner #502 — RED, preserved (30 December 2026)
 

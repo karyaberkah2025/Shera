@@ -2,11 +2,11 @@
 
 ## 0.3.0 — 2026-12-30
 
-- Added an E1-A implementation candidate for valid UTF-8 runtime values, byte-wise length/equality/concatenation/contains, and matching Z3 sequence semantics over 8-bit bytes; acceptance is pending the exact-commit Runner.
-- Added a dedicated E1-A acceptance suite for PROVEN, BREACH with a concrete fixed-input witness, UNKNOWN/fail-closed cases, UTF-8 multi-byte parity, invalid-UTF-8 runtime rejection, and explicit E4 deferral for Text nested in aggregates.
+- Implemented and accepted E1-A for direct valid UTF-8 Text values: byte-wise length/equality/concatenation/contains backed by Z3 `Seq(BitVec(8))`.
+- Added 11 dedicated E1-A acceptance tests covering PROVEN, BREACH with a concrete fixed-input witness, UNKNOWN/fail-closed cases, UTF-8 multi-byte parity, invalid-UTF-8 rejection, and E4 aggregate deferral. All 11 passed on Runner #504.
 - Changed the DSA semantics identity so proof-cache entries from the previous Text-blind verifier cannot be reused.
 - Updated compiler/package identity to 0.3.0; evidence and signed manifests bound to compiler 0.2.0 become stale and must be regenerated before strict reuse. The canonical language specification remains v0.1.2.
-- E1-A is not CLOSED until its full acceptance suite passes on the exact commit and the gate is merged.
+- E1-A acceptance evidence: commit `2f8a5ce23b20e8f328d3db64b556fd2eabe107db`; [Runner #504 — SUCCESS, 51/51 steps](https://github.com/karyaberkah2025/Shera/actions/runs/52705487829). Aggregate Text remains deferred to E4; native/WASM Text ABI remains E1-C.
 
 
 ## 0.2.0 — 2026-12-30
