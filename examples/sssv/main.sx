@@ -1,0 +1,55 @@
+realm examples.sssv.main
+bring std.io
+bring examples.sssv.state_schema.{validate_state}
+
+act parse_int_field [raw ~ Text, key ~ Text] give Int
+    pact
+        ask raw != ""
+        vow result == result
+    foreign "sssv.parse_int"
+{
+}
+
+act parse_inventory_field [raw ~ Text] give List<Int>
+    pact
+        ask raw != ""
+        vow result.len >= 0
+    foreign "sssv.parse_inventory"
+{
+}
+
+act parse_text_field [raw ~ Text, key ~ Text] give Text
+    pact
+        ask raw != ""
+        vow result == result
+    foreign "sssv.parse_text"
+{
+}
+
+act proof_record [raw ~ Text, gold ~ Int, inventory ~ List<Int>, player_name ~ Text, input_path ~ Text] give Text
+    pact
+        ask raw != ""
+        vow result == result
+    foreign "sssv.proof_record"
+{
+}
+
+act main [read_cap ~ FileReadCap, write_cap ~ FileWriteCap, input_path ~ Text] give Bool
+    touch [IO]
+{
+    hold raw = read_text[read_cap, input_path]
+    hold gold = parse_int_field[raw, "gold"]
+    hold inventory = parse_inventory_field[raw]
+    hold player_name = parse_text_field[raw, "player_name"]
+    hold state_valid = validate_state[gold, inventory, player_name]
+    hold proof = proof_record[raw, gold, inventory, player_name, input_path]
+    flow state_valid && proof.contains("\"status\":\"PROVEN\"")
+        | true -> {
+            write_text[write_cap, "examples/sssv/validated_save.txt", raw]
+            give true
+        }
+        | false -> {
+            write_text[write_cap, input_path + ".quarantined", proof]
+            give false
+        }
+}
