@@ -76,6 +76,8 @@ jobs:
           shera verify --tier=2 examples/collections/safe_div.sx
           output="$(shera run --tier=1 examples/collections/safe_div.sx --act safe_div --args '[10,2]')"
           python -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["result"] == {"tag":"ResultOk","values":[5]}, d' "$output"
+          zero_output="$(shera run --tier=1 examples/collections/safe_div.sx --act safe_div --args '[10,0]')"
+          python -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["result"] == {"tag":"ResultErr","values":["division by zero"]}, d' "$zero_output"
       - name: E5 strict bring trust budget acceptance
         run: python -m unittest tests.ledger.test_bring_mutation_gate -v
       - name: F2-D Bounded instantiation and differential interpreter acceptance
