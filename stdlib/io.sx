@@ -1,6 +1,7 @@
 realm std.io
 
 bond FileReadCap { root ~ Text }
+bond FileWriteCap { root ~ Text }
 
 act read_text [cap ~ FileReadCap, path ~ Text] give Text
     pact
@@ -8,5 +9,14 @@ act read_text [cap ~ FileReadCap, path ~ Text] give Text
         vow result != ""
     touch [IO]
     foreign "fs.read_text"
+{
+}
+
+act write_text [cap ~ FileWriteCap, path ~ Text, content ~ Text] give Bool
+    pact
+        ask path != ""
+        vow result == true
+    touch [IO]
+    foreign "fs.write_text"
 {
 }

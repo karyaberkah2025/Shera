@@ -1294,3 +1294,18 @@ The baseline for this blueprint is main commit 8855ff2944cfcb841c0ee4588ab0a2e54
 - Root cause: the CLI's general project-file discovery also treated archived `.sx` snapshots as active project sources. Excluding history only from the hygiene test was insufficient.
 - Corrective action: exclude the `history/` tree from `project_files()` and add a regression asserting historical `.sx` files never enter active project discovery. The archive blob objects remain unchanged.
 - Runner #516 remains RED; no GREEN is inferred from its passing earlier steps.
+
+
+## R1 — Historical Task Manager preservation (30 December 2026)
+
+- Recovered source commit [7b69d3eaa1698aa9541ff6265b1860441229cd6f](https://github.com/karyaberkah2025/Shera/commit/7b69d3eaa1698aa9541ff6265b1860441229cd6f), dated 2026-12-28T16:01:39Z.
+- Preserved all 12 changed file blobs under `history/web_tasks_7b69d3ea/` without rewriting their blob contents. `PROVENANCE.md` records each original blob SHA. The source commit is unsigned.
+- PR #32 merged as `5f99dbff5d1a0da2f0435e85e4ba9d477cee5ec5`. PR Runner #517 [GREEN, 53/53](https://github.com/karyaberkah2025/Shera/actions/runs/52713725697); post-merge Runner #518 [GREEN, 53/53](https://github.com/karyaberkah2025/Shera/actions/runs/52714012229).
+- The archive is excluded from active project discovery and active-source syntax hygiene. It is not wired into the CLI/runtime/CI as a runnable feature. Historical `--web` used a pre-B1 host registry and is not evidence of strict capability compliance.
+- Owner decision: modern Task Manager replaces config validator/file processor as the E3 flagship candidate, gated on E1-B/E1-C.
+
+## E1-B — FileWriteCap implementation candidate
+
+- Added a separate host-minted FileWriteCap and scoped UTF-8 `write_text` broker operation. The intended boundary is a maximum 1 MiB write, no traversal/symlink following, existing directories only, regular-file destination only, and atomic same-directory replacement.
+- Entry bootstrap accepts unique leading FileReadCap/FileWriteCap parameters only on `main`; the capability objects are injected by the host and forwarded explicitly. JSON forgery and non-entry bootstrap are denied.
+- Status at this documentation snapshot: implementation and dedicated acceptance tests are prepared; E1-B is not marked CLOSED until the exact same commit passes the complete CI workflow.

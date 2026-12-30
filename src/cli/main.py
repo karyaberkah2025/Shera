@@ -13,7 +13,7 @@ from src.sgr.emit import act_sgr
 from src.lower.lower import lower_act
 from src.interp.interpreter import run_program, RuntimeGuardError, Interpreter
 from src.runtime.capabilities import HostFunctionRegistry
-from src.runtime.filesystem import FilesystemReadBroker
+from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker, MAX_WRITE_TEXT_BYTES
 from src.mutate.mutate import mutation_report
 from src.modules.loader import load_linked_project, ModuleResolutionError, parse_bring
 from src.ledger.module_trust import (
@@ -21,7 +21,7 @@ from src.ledger.module_trust import (
     read_module_ledger, verify_module_ledger, write_module_ledger,
 )
 
-COMPILER_VERSION="0.3.0"
+COMPILER_VERSION="0.3.1"
 
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9,"test":10}
 
@@ -1744,21 +1744,76 @@ def cmd_run(args):
         if selected is None:
             candidates=[a for a in p.acts if not a.params]
             selected=next((a for a in p.acts if a.name==selected_name), candidates[0] if candidates else None)
-        cap_positions=[i for i,param in enumerate(selected.params if selected else []) if str(param.type)=="FileReadCap"]
+        supported_capabilities=("FileReadCap","FileWriteCap")
+        selected_params=selected.params if selected else []
+        cap_positions=[
+            i for i,param in enumerate(selected_params)
+            if str(param.type) in supported_capabilities
+        ]
         if cap_positions:
-            if "FileReadCap" not in (policy.get("capabilities") or {}):
-                raise RuntimeGuardError("FileReadCap is not registered in the active capability policy")
+            cap_count=len(cap_positions)
+            if cap_positions != list(range(cap_count)):
+                raise RuntimeGuardError("filesystem capability parameters must form a leading prefix")
+            capability_names=[str(selected_params[i].type) for i in cap_positions]
+            if len(set(capability_names)) != len(capability_names):
+                raise RuntimeGuardError("entry act may request each filesystem capability at most once")
             if selected.name != "main":
-                raise RuntimeGuardError("FileReadCap bootstrap is restricted to entry act main; non-entry act JSON invocation denied")
-            if cap_positions != [0]:
-                raise RuntimeGuardError("FileReadCap bootstrap requires the capability parameter to be first")
-            if args.args is not None and len(argv) >= len(selected.params):
-                raise RuntimeGuardError("JSON argument forgery denied for registered FileReadCap parameter")
-            broker=FilesystemReadBroker(Path.cwd())
-            capability=broker.mint()
+                raise RuntimeGuardError("filesystem capability bootstrap is restricted to entry act main; non-entry act JSON invocation denied")
+            registered_capabilities=policy.get("capabilities") or {}
+            if not isinstance(registered_capabilities,dict):
+                raise RuntimeGuardError("active capability policy must define a capability map")
+            capability_policy_entries={}
+            for capability_name in capability_names:
+                entry=registered_capabilities.get(capability_name)
+                operation="read_text" if capability_name=="FileReadCap" else "write_text"
+                scope={"kind":"filesystem-root","source":"host-bootstrap"}
+                if (
+                    not isinstance(entry,dict)
+                    or entry.get("effect")!="IO"
+                    or operation not in (entry.get("operations") or [])
+                    or entry.get("scope")!=scope
+                ):
+                    raise RuntimeGuardError(
+                        f"{capability_name} does not authorize {operation} in the active capability policy"
+                    )
+                if capability_name=="FileWriteCap":
+                    limit=entry.get("max_bytes")
+                    if (
+                        type(limit) is not int
+                        or limit <= 0
+                        or limit > MAX_WRITE_TEXT_BYTES
+                        or entry.get("replace")!="atomic-regular-file-only"
+                    ):
+                        raise RuntimeGuardError(
+                            "FileWriteCap policy must set a positive bounded max_bytes and atomic-regular-file-only replacement"
+                        )
+                capability_policy_entries[capability_name]=entry
+            ordinary_count=len(selected_params)-cap_count
+            if args.args is not None and len(argv)>ordinary_count:
+                raise RuntimeGuardError("JSON argument forgery denied for registered filesystem capability parameter")
             registry=HostFunctionRegistry()
-            registry.register("fs.read_text", lambda values, vm: broker.read_text(values[0], values[1]), ("IO",))
-            argv=[capability, *argv]
+            injected=[]
+            for capability_name in capability_names:
+                if capability_name=="FileReadCap":
+                    broker=FilesystemReadBroker(Path.cwd())
+                    injected.append(broker.mint())
+                    registry.register(
+                        "fs.read_text",
+                        lambda values, vm, broker=broker: broker.read_text(values[0], values[1]),
+                        ("IO",),
+                    )
+                elif capability_name=="FileWriteCap":
+                    broker=FilesystemWriteBroker(
+                        Path.cwd(),
+                        max_bytes=capability_policy_entries[capability_name]["max_bytes"],
+                    )
+                    injected.append(broker.mint())
+                    registry.register(
+                        "fs.write_text",
+                        lambda values, vm, broker=broker: broker.write_text(values[0], values[1], values[2]),
+                        ("IO",),
+                    )
+            argv=[*injected, *argv]
         else:
             registry=HostFunctionRegistry()
         reports,_=verify_with_cache(p,args.tier,checker_policy=policy)
