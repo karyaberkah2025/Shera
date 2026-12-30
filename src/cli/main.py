@@ -21,7 +21,7 @@ from src.ledger.module_trust import (
     read_module_ledger, verify_module_ledger, write_module_ledger,
 )
 
-COMPILER_VERSION="0.2.0"
+COMPILER_VERSION="0.3.0"
 
 EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9}
 
