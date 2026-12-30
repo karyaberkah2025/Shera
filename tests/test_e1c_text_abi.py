@@ -419,6 +419,32 @@ act length [t ~ Text] give Int
                     result = execute(artifact, argv, public_path, act_name=act_name)
                     self.assertEqual(result["result"], expected)
 
+    def test_interpreter_rejects_non_utf8_and_lowerer_fails_closed(self):
+        identity = parse('''realm e1c.invalid_interpreter
+act identity [t ~ Text] give Text
+{ give t }''')
+        with self.assertRaisesRegex(RuntimeGuardError, "TEXT_INVALID_UTF8"):
+            Interpreter(identity).call("identity", [chr(0xD800)])
+
+        mixed = parse('''realm e1c.mixed_abi
+act mixed [t ~ Text, enabled ~ Bool] give Text
+{ give t }''')
+        with self.assertRaisesRegex(Exception, "direct Text parameters only"):
+            lower_native_act(
+                mixed.acts[0], source_files_hash=self.SOURCE_HASH,
+                dsa_semantics=self.DSA, program=mixed,
+            )
+
+        effectful = parse('''realm e1c.effectful_abi
+act identity [t ~ Text] give Text
+{ give t }''')
+        effectful.acts[0].touch = ["filesystem.read"]
+        with self.assertRaisesRegex(Exception, "does not yet admit effects"):
+            lower_native_act(
+                effectful.acts[0], source_files_hash=self.SOURCE_HASH,
+                dsa_semantics=self.DSA, program=effectful,
+            )
+
     def test_native_invalid_utf8_and_arena_overflow_have_categories(self):
         one = '''realm e1c.invalid
 act identity [a ~ Text] give Text

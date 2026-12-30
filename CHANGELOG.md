@@ -78,3 +78,7 @@ This is the package/compiler implementation version. The canonical language cont
 - Added native host ptr+len marshaling and copy-out validation; added WASM linear-memory scratch marshaling, result-range checks, and copy-out.
 - Added interpreter/native/WASM UTF-8 corpus parity tests, sequential-call host-copy lifetime tests, and arena guard tests.
 - Supported lowering remains intentionally narrow; mixed ABI, effects, foreign calls, local bindings/control flow, and aggregate Text remain fail-closed. Runner acceptance is pending.
+
+
+- Added explicit negative coverage for invalid UTF-8 at the interpreter boundary and fail-closed rejection of mixed/effectful direct Text ABI shapes.
+- Clarified that native arenas are thread-local per library image, while WASM arenas are per module instance.

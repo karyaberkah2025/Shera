@@ -83,3 +83,6 @@ This is a bounded E1-C implementation slice, not closure. The Runner must compil
 
 
 The E1-C Text lowering version is tracked separately as e1c-text-ptr-len-arena-v1. The pre-existing scalar/aggregate lowering identity remains f3-a2-dsa-parity-c-v2; this avoids invalidating unrelated scalar proof fixtures while binding Text artifacts to the new ABI identity in their per-act manifest record and the signed text_abi_semantics field.
+
+
+Native C uses a thread-local 1 MiB arena per loaded library image, so concurrent host threads do not share or race over a borrowed Text view. The native host copies the result synchronously on the invoking thread before returning. WASM uses one arena in each module instance. This thread isolation is stricter than a single shared native arena: calls on another native thread do not invalidate the first thread's view, while the next invocation on the same thread resets it.

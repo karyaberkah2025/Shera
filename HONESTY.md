@@ -1345,3 +1345,6 @@ The E1-C branch now contains a direct Text lowering subset and host ABI wiring i
 
 
 The E1-C ABI version is separate from the existing scalar lowering identity: Text artifacts carry e1c-text-ptr-len-arena-v1 in their generated C and per-act signed manifest metadata; scalar artifacts retain f3-a2-dsa-parity-c-v2. This preserves existing scalar proof identities while making Text ABI changes independently versioned.
+
+
+Native arena isolation is implemented as thread-local storage per loaded library image (one 1 MiB arena per calling thread); the host copies returned Text on the same thread before returning. WASM uses per-module-instance linear memory. This prevents concurrent native calls from racing on one arena and gives a borrowed view a lifetime no shorter than the documented same-thread next-call boundary.
