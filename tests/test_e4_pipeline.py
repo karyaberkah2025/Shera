@@ -18,6 +18,8 @@ act max[T ~ Ord] [a ~ T, b ~ T] give T
         give flow a >= b then a else b
     }
 
+seal example_int ~ Int = max[Int][7, 3]
+seal example_text ~ Text = max[Text]["A", "B"]
 """
 
 
