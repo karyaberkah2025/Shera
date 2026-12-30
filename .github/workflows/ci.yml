@@ -75,6 +75,8 @@ jobs:
           python -m unittest tests.test_e6_dx -v
           python -m unittest discover -v
 
+      - name: SSSV Phase 2 production validator acceptance
+        run: python -m unittest tests.sssv_phase2.test_sssv_p2 -v
       - name: E5 verified Option and Result primitive collections
         run: |
           set -euo pipefail
