@@ -27,6 +27,8 @@ jobs:
           clang-18 --version | grep -F "18.1.8"
       - name: Install Shera
         run: python -m pip install -e .
+      - name: E4 bounded generic syntax and trait-checking foundation
+        run: python -m unittest tests.test_e4_generics -v
       - name: B3 freestanding WASM scalar emitter acceptance
         run: python -m unittest tests.test_b3_wasm -v
       - name: B1 capability checker acceptance
