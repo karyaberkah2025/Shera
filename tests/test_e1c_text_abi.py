@@ -8,7 +8,12 @@ from pathlib import Path
 from src.ast.nodes import Expr, Param, Stmt, TypeRef
 from src.parser.parser import parse
 from src.interp.interpreter import Interpreter, RuntimeGuardError
-from src.lower.lower import lower_native_act\n\ntry:\n    import wasmtime\nexcept ImportError:\n    wasmtime = None
+from src.lower.lower import lower_native_act
+
+try:
+    import wasmtime
+except ImportError:
+    wasmtime = None
 
 from src.runtime.text_abi import (
     BorrowedTextView, TextABIError, TextArena, read_wasm_text,

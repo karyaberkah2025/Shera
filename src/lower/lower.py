@@ -702,7 +702,7 @@ static bool shera_text_contains(shera_text a, shera_text b) {
     fn = f"int32_t shera_{_safe_c_identifier(act.name)}({signature}) {{\n" + "\n".join(body) + "\n}\n"
     return (
         f"/* lowering_semantics={LOWERING_SEMANTICS}; target={target}; text_abi=ptr-len-v1; source_files_hash={source_files_hash} */\n"
-        + includes + "\n" + fn
+        + includes.replace("{arena_decl}", arena_decl) + "\n" + fn
     )
 
 
