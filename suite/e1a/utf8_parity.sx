@@ -1,0 +1,41 @@
+realm suite.e1a.utf8_parity
+
+act ascii_byte_len [t ~ Text] give Int
+    pact
+        ask t == "A"
+        vow result == 1
+{
+    give t.len
+}
+
+act accent_byte_len [t ~ Text] give Int
+    pact
+        ask t == "é"
+        vow result == 2
+{
+    give t.len
+}
+
+act emoji_byte_len [t ~ Text] give Int
+    pact
+        ask t == "🙂"
+        vow result == 4
+{
+    give t.len
+}
+
+act cjk_byte_len [t ~ Text] give Int
+    pact
+        ask t == "你好"
+        vow result == 6
+{
+    give t.len
+}
+
+act mixed_byte_len [t ~ Text] give Int
+    pact
+        ask t == "Aé🙂"
+        vow result == 7
+{
+    give t.len
+}

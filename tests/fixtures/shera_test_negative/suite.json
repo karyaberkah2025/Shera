@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "id": "negative-control.guard-failure",
+      "file": "always_fails.sx",
+      "act": "always_fails",
+      "mode": "run",
+      "args": [
+        7
+      ]
+    }
+  ]
+}

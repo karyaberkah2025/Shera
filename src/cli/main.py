@@ -11,7 +11,7 @@ from src.ledger.ledger import Ledger, collect_entries
 from src.ledger.trust import (TrustArtifactError, load_policy, evaluate_policy, seal_pair, verify_pair, verify_trusted_execution, source_files_hash, sha256_payload)
 from src.sgr.emit import act_sgr
 from src.lower.lower import lower_act
-from src.interp.interpreter import run_program, RuntimeGuardError
+from src.interp.interpreter import run_program, RuntimeGuardError, Interpreter
 from src.runtime.capabilities import HostFunctionRegistry
 from src.runtime.filesystem import FilesystemReadBroker
 from src.mutate.mutate import mutation_report
@@ -23,7 +23,7 @@ from src.ledger.module_trust import (
 
 COMPILER_VERSION="0.3.0"
 
-EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9}
+EXIT={"syntax":2,"type":3,"breach":4,"unknown":5,"runtime":6,"mutation":7,"audit":8,"module":9,"test":10}
 
 def load_cli_policy(path: str | Path) -> dict:
     """Load a project policy, falling back to the repository policy for isolated CLI callers.
@@ -53,7 +53,7 @@ def act_dict(a):
             "ask":[repr(e) for e in a.asks],"vow":[repr(e) for e in a.vows],"touch":a.touch,"body":[s.kind for s in a.body]}
 
 def project_files(root=Path(".")):
-    return sorted(p for p in root.rglob("*.sx") if not any(x in p.parts for x in (".git",".shera","build",".venv","venv","tests","bench")))
+    return sorted(p for p in root.rglob("*.sx") if not any(x in p.parts for x in (".git",".shera","build",".venv","venv","tests","bench","suite")))
 
 def load_project(paths=None):
     files=paths if paths is not None else project_files()
@@ -1778,6 +1778,227 @@ def cmd_run(args):
     except (RuntimeGuardError,ValueError,IndexError,KeyError,ZeroDivisionError) as e:
         print(f"runtime guard: {e}",file=sys.stderr); return EXIT["runtime"]
 
+
+def _load_shera_test_manifest(directory):
+    """Load a versioned suite manifest and enforce suite-local .sx source ownership."""
+    root=Path(directory).expanduser().resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError(f"suite path is not a directory: {root}")
+    manifest_path=root/"suite.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise ValueError(f"required suite manifest is missing: {manifest_path}")
+    document=json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(document,dict) or set(document)!={"version","tests"}:
+        raise ValueError("suite.json must contain exactly 'version' and 'tests'")
+    if type(document["version"]) is not int or document["version"]!=1:
+        raise ValueError("suite.json version must be integer 1")
+    tests=document["tests"]
+    if not isinstance(tests,list) or not tests:
+        raise ValueError("suite.json must declare at least one test")
+
+    entries=[]
+    seen_ids=set()
+    referenced_files=set()
+    for index,item in enumerate(tests):
+        label=f"suite test #{index+1}"
+        if not isinstance(item,dict):
+            raise ValueError(f"{label} must be an object")
+        mode=item.get("mode")
+        required={"id","file","act","mode"}
+        allowed=required|({"args"} if mode=="run" else set())|({"expected"} if mode=="run" and "expected" in item else set())
+        if set(item)!=allowed:
+            missing=sorted(required-set(item))
+            extra=sorted(set(item)-allowed)
+            raise ValueError(f"{label} has missing fields {missing} or unsupported fields {extra}")
+        test_id=item["id"]
+        if not isinstance(test_id,str) or not test_id.strip():
+            raise ValueError(f"{label} id must be a non-empty string")
+        if test_id in seen_ids:
+            raise ValueError(f"duplicate suite test id: {test_id}")
+        seen_ids.add(test_id)
+        if mode not in ("run","prove","breach","unknown"):
+            raise ValueError(f"{test_id}: mode must be run, prove, breach, or unknown")
+        file_name=item["file"]
+        if not isinstance(file_name,str) or not file_name.strip():
+            raise ValueError(f"{test_id}: file must be a non-empty relative path")
+        relative=Path(file_name)
+        if (
+            relative.is_absolute()
+            or ".." in relative.parts
+            or "\\" in file_name
+            or relative.suffix!=".sx"
+        ):
+            raise ValueError(f"{test_id}: file must be a suite-local .sx path without '..'")
+        candidate=root/relative
+        if candidate.is_symlink():
+            raise ValueError(f"{test_id}: symlinked suite sources are not permitted")
+        source=candidate.resolve(strict=True)
+        try:
+            source.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(f"{test_id}: source path escapes the suite directory") from exc
+        if not source.is_file():
+            raise ValueError(f"{test_id}: source is not a regular file")
+        if not isinstance(item["act"],str) or not item["act"].strip():
+            raise ValueError(f"{test_id}: act must be a non-empty string")
+        entry={
+            "id":test_id,
+            "file":relative.as_posix(),
+            "source":source,
+            "act":item["act"],
+            "mode":mode,
+        }
+        if mode=="run":
+            if "args" not in item or not isinstance(item["args"],list):
+                raise ValueError(f"{test_id}: run mode requires a JSON array 'args' (use [] for no arguments)")
+            entry["args"]=item["args"]
+            if "expected" in item:
+                entry["expected"]=item["expected"]
+        entries.append(entry)
+        referenced_files.add(relative.as_posix())
+
+    suite_sources=set()
+    for candidate in root.rglob("*.sx"):
+        if candidate.is_symlink():
+            raise ValueError(f"symlinked .sx source is not permitted in a suite: {candidate}")
+        if candidate.is_file():
+            suite_sources.add(candidate.relative_to(root).as_posix())
+    unlisted=sorted(suite_sources-referenced_files)
+    missing=sorted(referenced_files-suite_sources)
+    if unlisted:
+        raise ValueError("suite contains unlisted .sx source(s): "+", ".join(unlisted))
+    if missing:
+        raise ValueError("manifest source coverage is inconsistent: "+", ".join(missing))
+    return root,entries
+
+
+def cmd_test(args):
+    """Execute a manifest-driven test suite whose program cases are written in Shera."""
+    try:
+        root,entries=_load_shera_test_manifest(args.directory)
+    except (OSError,ValueError,TypeError,json.JSONDecodeError) as exc:
+        print(f"suite error: {exc}",file=sys.stderr)
+        return EXIT["syntax"]
+
+    program_cache={}
+    results=[]
+    for entry in entries:
+        result={
+            "id":entry["id"],"file":entry["file"],"act":entry["act"],
+            "mode":entry["mode"],"passed":False,
+        }
+        source=entry["source"]
+        cache_key=str(source)
+        if cache_key not in program_cache:
+            try:
+                program_cache[cache_key]=parse(source.read_text(encoding="utf-8"))
+            except Exception as exc:
+                program_cache[cache_key]=exc
+        cached=program_cache[cache_key]
+        if isinstance(cached,Exception):
+            result["reason"]=f"source parse failed: {cached}"
+            results.append(result)
+            continue
+        program=cached
+        if not any(act.name==entry["act"] for act in program.acts):
+            result["reason"]=f"act {entry['act']!r} was not found in {entry['file']}"
+            results.append(result)
+            continue
+
+        try:
+            mode=entry["mode"]
+            if mode=="run":
+                validation=check(program)
+                if validation.errors:
+                    result["reason"]="type-check failed: "+"; ".join(validation.errors)
+                else:
+                    actual=Interpreter(program).call(entry["act"],entry["args"])
+                    result["actual"]=actual
+                    if "expected" in entry:
+                        result["expected"]=entry["expected"]
+                    if "expected" in entry and actual!=entry["expected"]:
+                        result["reason"]=(
+                            "runtime completed but result differs: expected "
+                            +repr(entry["expected"])+", received "+repr(actual)
+                        )
+                    else:
+                        result["passed"]=True
+                        result["reason"]="runtime pact guards passed"
+            else:
+                reports=verify_program(program,2)
+                report=next(item for item in reports if item.act==entry["act"])
+                report_data=report.to_dict()
+                result["verification"]=report_data
+                result["observed"]=report.verdict
+                if mode=="prove":
+                    result["passed"]=report.verdict=="PROVEN"
+                    if not result["passed"]:
+                        result["reason"]=f"expected PROVEN, received {report.verdict}: {report.explanation}"
+                    else:
+                        result["reason"]="all reported pact obligations are PROVEN"
+                elif mode=="breach":
+                    witness=report.counter_example
+                    result["counter_example"]=witness
+                    result["passed"]=(
+                        report.verdict=="BREACH"
+                        and isinstance(witness,dict)
+                        and bool(witness)
+                    )
+                    if not result["passed"]:
+                        result["reason"]=(
+                            f"expected BREACH with a concrete counterexample, received "
+                            f"{report.verdict}: {report.explanation}"
+                        )
+                    else:
+                        result["reason"]="expected BREACH produced a concrete counterexample"
+                else:
+                    result["passed"]=report.verdict=="UNKNOWN"
+                    if not result["passed"]:
+                        result["reason"]=f"expected UNKNOWN, received {report.verdict}: {report.explanation}"
+                    else:
+                        result["reason"]="unsupported or undecided obligation remained UNKNOWN"
+        except Exception as exc:
+            result["passed"]=False
+            result["reason"]=f"{type(exc).__name__}: {exc}"
+        results.append(result)
+
+    passed=sum(1 for item in results if item["passed"])
+    failed=len(results)-passed
+    report={
+        "schema_version":1,
+        "suite":root.name,
+        "compiler_version":COMPILER_VERSION,
+        "total":len(results),
+        "passed":passed,
+        "failed":failed,
+        "status":"PASS" if failed==0 else "FAIL",
+        "tests":results,
+    }
+    report_path=Path(args.report).expanduser() if args.report else root/".shera-test-report.json"
+    try:
+        report_path.parent.mkdir(parents=True,exist_ok=True)
+        temporary=report_path.with_name(report_path.name+".tmp")
+        temporary.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
+        os.replace(temporary,report_path)
+    except OSError as exc:
+        print(f"test report error: could not write {report_path}: {exc}",file=sys.stderr)
+        return EXIT["test"]
+
+    for item in results:
+        status="PASS" if item["passed"] else "FAIL"
+        detail=item.get("reason","")
+        if item["mode"]=="breach" and item.get("counter_example"):
+            detail += "; counterexample: "+_format_counterexample(item["counter_example"])
+        elif item["mode"]=="run" and item["passed"]:
+            detail += "; result: "+json.dumps(item.get("actual"),ensure_ascii=False,default=repr)
+        elif item["mode"] in ("prove","unknown"):
+            detail += "; observed: "+str(item.get("observed","UNKNOWN"))
+        print(f"[{status}] {item['id']} ({item['mode']}) {item['file']}::{item['act']} — {detail}")
+    print(f"Summary: {passed}/{len(results)} passed; {failed} failed.")
+    print(f"JSON report: {report_path}")
+    return 0 if failed==0 else EXIT["test"]
+
+
 def cmd_mutate(args):
     paths=[args.file] if args.file else project_files()
     try: loaded=load_project(paths)
@@ -1852,7 +2073,7 @@ def parse_tier(value):
     return tier
 
 def make_parser():
-    p=argparse.ArgumentParser(prog="shera",description="Shera v0.2 formally verified systems programming language tools")
+    p=argparse.ArgumentParser(prog="shera",description="Shera v0.3 formally verified systems programming language tools")
     subs=p.add_subparsers(dest="command",required=True)
     s=subs.add_parser("parse"); s.add_argument("file"); s.set_defaults(func=cmd_parse)
     s=subs.add_parser("check"); s.add_argument("file"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_check)
@@ -1862,6 +2083,7 @@ def make_parser():
     s=subs.add_parser("exec-native"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_native)
     s=subs.add_parser("exec-wasm"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public trust key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_wasm)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
+    s=subs.add_parser("test",help="run a manifest-driven suite of Shera .sx tests"); s.add_argument("directory",nargs="?",default="suite"); s.add_argument("--report",help="JSON report destination (default: <suite>/.shera-test-report.json)"); s.set_defaults(func=cmd_test)
     s=subs.add_parser("mutate"); s.add_argument("--suggest",action="store_true",default=True); s.add_argument("--tier",type=int,choices=(1,2,3),default=2); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("file",nargs="?"); s.set_defaults(func=cmd_mutate)
     s=subs.add_parser("audit"); s.add_argument("--policy",choices=("production","development","strict"),default="production"); s.set_defaults(func=cmd_audit)
     s=subs.add_parser("sgr"); s.add_argument("file"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--output",action="store_true"); s.set_defaults(func=cmd_sgr)

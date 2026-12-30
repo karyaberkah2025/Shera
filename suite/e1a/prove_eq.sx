@@ -1,0 +1,10 @@
+realm suite.e1a.equality
+
+act prove_eq [t1 ~ Text, t2 ~ Text] give Bool
+    pact
+        ask t1 == "A"
+        ask t2 == "A"
+        vow t1 == t2
+{
+    give true
+}

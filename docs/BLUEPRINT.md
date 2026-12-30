@@ -54,13 +54,31 @@ A gate opens only after its dependencies are accepted. Work outside the active g
 | Gate | Scope | Exit criteria |
 |---|---|---|
 | E1-A | Text runtime + DSA sequence model | Defined byte semantics; runtime operations; solver encoding with matching semantics; PROVEN/BREACH/UNKNOWN tests; no EBNF change. |
-| E1-B | `write_text` capability | Separate host-minted write capability; broker path confinement; traversal/symlink/forgery denial; safe write/replace semantics; explicit forwarding; read capability unchanged. |
+| E2-A | Pure-Shera test pack and shera test | Versioned suite.json; .sx test programs; run/prove/breach/unknown modes; human + JSON reports; non-zero on any unexpected result; five golden fixtures and all five E1-A scenarios migrated; negative control proves the runner rejects a failing test. Python remains the toolchain/test-harness implementation language. |
+| E1-B | write_text capability | Starts only after E2-A is CLOSED; separate host-minted write capability; broker path confinement; traversal/symlink/forgery denial; safe write/replace semantics; explicit forwarding; read capability unchanged. |
 | E1-C | Text ABI: interpreter/native/WASM | Pointer+length ABI, per-act bounded arena/lifetime; differential parity across all three targets; reject unsupported ABI cases. |
-| E2 | Core DX | `shera test`; deterministic AST-based `shera fmt`; generated-C `#line` diagnostics mapped to `.sx` locations. |
+| E2-B | Remaining core DX | Deterministic AST-based shera fmt; generated-C #line diagnostics mapped to .sx locations. |
 | E3 | Flagship application | A real config validator/file processor using Text and capability I/O, with strict policy and reproducible tests across interpreter/native/WASM; external developer usability test. |
-| E4 | User-defined generics | Bounded monomorphization; Text in aggregates such as `List<Text>` and form/shape payloads; soundness, resource, and code-size limits tested. |
+| E4 | User-defined generics | Bounded monomorphization; Text in aggregates such as List<Text> and form/shape payloads; soundness, resource, and code-size limits tested. |
 | E5 | Registry + Trust Constraint Graph | Minimal package manager/registry; signed, content-addressed attestations; transitive re-verification; deterministic graph constraints and dependency trace. |
 | E6 | Concurrency (deferred) | Data-race freedom demonstrated from ownership/resource rules, negative tests, and runtime evidence. No concurrency implementation before E1–E5 and ownership prerequisites. |
+
+
+### 3.1 Owner-approved sequencing amendment (30 December 2026)
+
+After E1-A was accepted on main, the owner advanced only the test-runner portion of E2 as **E2-A**. This is an explicit dependency reorder: E2-A runs before E1-B. It does not open E1-B in parallel. **E1-B is the next implementation gate after E2-A is CLOSED and merged.** The remaining E2 work (formatter and source-mapped native diagnostics) is E2-B and remains later in the roadmap.
+
+### 3.2 E2-A test-runner contract
+
+- A suite is a directory containing suite.json (schema version 1) and its referenced .sx tests. Every .sx source below the suite directory must be declared in the manifest; source paths must remain inside that directory.
+- Each manifest record names an id, file, act, and one mode: run, prove, breach, or unknown. Run records also carry a concrete JSON args array and may carry expected.
+- Run passes only when the act executes with runtime pact guards intact and an optional expected result matches. Prove requires Tier 2 PROVEN. Breach requires BREACH plus a concrete counterexample. Unknown passes only when the verifier returns UNKNOWN; it never upgrades UNKNOWN to success outside this explicitly declared negative control.
+- The command prints one human-readable line per test and writes a structured JSON report. Any unexpected result returns non-zero (exit 10). Invalid/malformed manifests return syntax exit 2.
+- The tests being exercised are Shera .sx programs. The runner is part of the Python toolchain, and suite.json is declarative routing/expectation metadata; E2-A does not claim a self-hosted compiler or a Python-free toolchain. Python tests remain appropriate for parser, checker, signature, CLI, manifest-validation, and test-runner internals.
+- The default suite migrates five existing golden programs (max_ok, max_bug, unknown_case, inc_safe, inc_overflow) and all five E1-A scenarios (length, equality, contains BREACH, unsupported-regex UNKNOWN, and UTF-8 parity including multi-byte text). A separate deliberately failing .sx fixture must make the command return non-zero; it is invoked only by the runner's negative-control test, not by the default passing suite.
+- E2-A may close only when all suite cases, runner internals, negative control, existing Python regression suites, and the complete CI workflow pass on one exact commit.
+
+Task Manager provenance check: the current repository tree and the searched path history/code-search scope contain no recoverable Task Manager source. No restoration or historical commit is claimed. A bounded rebuild using Text and Option/Result may be considered as an E3 flagship candidate, with a new provenance record, only after E2-A/E1-B/E1-C prerequisites are met.
 
 ## 4. E1-A normative design contract
 
@@ -115,4 +133,4 @@ Shera is not called production-ready until all are demonstrated with reproducibl
 
 ## 7. Version and evidence policy
 
-The current package/compiler implementation version is 0.2.0; the canonical language contract is SHERA-SPEC v0.1.2. This blueprint is a roadmap/architecture document and does not by itself change the language grammar or spec version. Implementation version changes must follow the repository's evidence invalidation rules. Every gate's code, acceptance tests, implementation status, changelog, and same-commit Runner evidence must agree before it is marked CLOSED.
+The current package/compiler implementation version is 0.3.0; the canonical language contract is SHERA-SPEC v0.1.2. This blueprint is a roadmap/architecture document and does not by itself change the language grammar or spec version. Implementation version changes must follow the repository's evidence invalidation rules. Every gate's code, acceptance tests, implementation status, changelog, and same-commit Runner evidence must agree before it is marked CLOSED.

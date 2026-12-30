@@ -1,0 +1,9 @@
+realm suite.e1a.contains_breach
+
+act breach_contains [t ~ Text] give Bool
+    pact
+        ask t == "Hello"
+        vow t.contains["World"]
+{
+    give true
+}

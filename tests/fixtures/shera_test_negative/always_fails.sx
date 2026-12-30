@@ -1,0 +1,8 @@
+realm suite.negative_control
+
+act always_fails [x ~ Int] give Int
+    pact
+        vow result > x
+{
+    give x
+}

@@ -103,7 +103,56 @@ Other useful statuses:
 - `UNKNOWN`: the obligation is outside the supported fragment, undecided, or timed out (exit 5). It is never equivalent to success.
 - `NOT_RUN`: static verification was not requested (for example, Tier 1).
 
-## 6. Build a standalone native executable
+## 6. Testing in Shera
+
+Shera test programs are written in .sx. Their pact is the assertion mechanism: ask constrains the test input, and vow states the required behavior. The test toolchain is currently implemented in Python, but the test cases themselves are Shera programs; E2-A does not claim a self-hosted compiler.
+
+Create a suite directory containing suite.json and its .sx tests. The manifest is declarative: it selects an act and states which outcome the suite expects.
+
+Example suite.json:
+
+~~~json
+{
+  "version": 1,
+  "tests": [
+    {
+      "id": "max-is-proven",
+      "file": "max.sx",
+      "act": "max",
+      "mode": "prove"
+    },
+    {
+      "id": "max-runtime",
+      "file": "max.sx",
+      "act": "max",
+      "mode": "run",
+      "args": [8, 3],
+      "expected": 8
+    }
+  ]
+}
+~~~
+
+Run the suite:
+
+~~~sh
+shera test suite
+~~~
+
+The four modes have distinct meanings:
+
+| Mode | Passing condition |
+|---|---|
+| run | The act executes with runtime ask/vow guards active; if expected is present, the result matches it. args is a concrete JSON array (use [] for no arguments). |
+| prove | Tier 2 DSA returns PROVEN. |
+| breach | Tier 2 DSA returns BREACH and supplies a concrete counterexample. This is a passing negative test, not a command failure. |
+| unknown | Tier 2 DSA returns UNKNOWN. This is reserved for explicit fail-closed boundary tests; UNKNOWN is not treated as proof. |
+
+The command prints a human-readable result for every manifest entry and writes .shera-test-report.json inside the suite directory by default. Use --report path/to/report.json to choose another destination. Any failed test returns exit code **10**; an invalid manifest or unsafe source path returns exit code **2**. A suite must reference every .sx file below its directory, and source paths cannot escape that directory.
+
+The repository's suite/ directory is the first pure-Shera test pack. It migrates five existing golden programs and the five E1-A scenarios, including ASCII and multi-byte UTF-8 parity. The deliberately failing runner control is kept outside the default suite under tests/fixtures/shera_test_negative/; the Python runner regression test invokes it and verifies that shera test exits non-zero. Python tests remain in use for compiler/toolchain internals such as parsing, type checking, signature verification, CLI behavior, and the test runner itself. They are tests of the toolchain, not test programs written in Shera.
+
+## 7. Build a standalone native executable
 
 The executable example `examples/native_exe/verified_algorithm.sx` has a scalar `Int32` parameter and return value, which fit the currently admitted executable ABI.
 
@@ -180,7 +229,7 @@ Standalone executable output currently accepts scalar parameters and a scalar re
 
 The current executable ABI rejects aggregate/shape parameters or returns and foreign acts. It also relies on Linux `/proc/self/fd` for strict descriptor-based execution; cross-platform executable portability is not claimed. Use the shared-object native path for the currently supported foreign C integration.
 
-## 7. Native shared objects and FFI
+## 8. Native shared objects and FFI
 
 Without `--exe`, `shera build-native` builds shared objects by default. Foreign acts require an existing hand-written C implementation under `native/`, supplied with `--link-source`. For example, the repository acceptance workflow builds `examples/shared_object/ffi_demo.sx` with `native/ffi_impl.c`.
 
@@ -192,7 +241,7 @@ shera build-native examples/shared_object/ffi_demo.sx \
 
 A foreign implementation is an explicit trust boundary: its behavior is not proven by Shera's DSA solver. The act's `ask`/`vow` boundary guards and the external-code assumption must remain visible in the generated trust metadata. Foreign acts are not admitted by the current standalone `--exe` ABI.
 
-## 8. Examples and implementation boundaries
+## 9. Examples and implementation boundaries
 
 The repository's examples demonstrate different capabilities and are not all valid inputs to every backend:
 
@@ -213,7 +262,7 @@ Choose the example folder according to the backend:
 
 **Only examples in `native_exe/` are declared compatible with standalone `.exe` output. Examples in the other folders are intended for the interpreter or shared-object backend and are rejected by `--exe` when their ABI is non-scalar or they contain foreign acts.** CI requests Tier 2 verification for every source file and runs interpreter smoke tests for runnable acts. Declaration-only modules are tested through importing programs. A foreign act needs a registered interpreter host binding; without one, its interpreter run correctly ends in a runtime guard failure, while the linked C implementation is tested via `.so`.
 
-## 9. Exit codes and further references
+## 10. Exit codes and further references
 
 | Code | Meaning |
 |---:|---|
@@ -225,6 +274,7 @@ Choose the example folder according to the backend:
 | 6 | Runtime pact guard failure |
 | 8 | Trust/policy rejection |
 | 9 | Module resolution error |
+| 10 | shera test: one or more suite expectations failed |
 
 Before depending on a feature, consult:
 
