@@ -6,6 +6,7 @@ act parse_field [input ~ Text, key ~ Text] give Result<Text,Text>
         ask key.len > 0
         ask input.len > 0
         ask input.len <= 500
+        ask input != "__SHERA_MISSING_RECORD__"
         vow result == ResultOk[input]
 {
     give ResultOk[input]
