@@ -76,7 +76,10 @@ def verify_int_range(program: Program, act: ActDecl, source_files_hash: str, tie
         for index, ask in enumerate(act.asks):
             collect_intermediates(ask, types, terms, ask_candidates, f"ask:{index}")
 
-        assumptions = list(enc.list_domain_constraints) + [
+        # Native mathematical-Int parameters arrive through an int64 ABI.
+        # Constrain the proof domain to representable ABI inputs; this is not
+        # a source-language Int restriction, only the native entry boundary.
+        assumptions = list(enc.list_domain_constraints) + input_abi_bounds + [
             enc.translate(ask, types, "Bool", terms, old_terms)
             for ask in act.asks
         ]
