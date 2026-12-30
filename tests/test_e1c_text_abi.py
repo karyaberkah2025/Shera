@@ -54,7 +54,7 @@ class TextArenaContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.category, "TEXT_ABI_INVALID")
 
     def test_wasm_pointer_range_and_utf8_are_checked(self):
-        memory = b"prefixé🙂suffix"
+        memory = "prefixé🙂suffix".encode("utf-8")
         self.assertEqual(read_wasm_text(memory, 6, len("é🙂".encode("utf-8"))), "é🙂")
         with self.assertRaises(TextABIError) as caught:
             read_wasm_text(memory, len(memory) - 1, 9)

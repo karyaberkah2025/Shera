@@ -10,7 +10,7 @@ from src.cache.proof_cache import ProofCache
 from src.ledger.ledger import Ledger, collect_entries
 from src.ledger.trust import (TrustArtifactError, load_policy, evaluate_policy, seal_pair, verify_pair, verify_trusted_execution, source_files_hash, sha256_payload)
 from src.sgr.emit import act_sgr
-from src.lower.lower import lower_act
+from src.lower.lower import lower_act, TEXT_LOWERING_SEMANTICS
 from src.interp.interpreter import run_program, RuntimeGuardError, Interpreter
 from src.runtime.capabilities import HostFunctionRegistry
 from src.runtime.filesystem import FilesystemReadBroker, FilesystemWriteBroker, MAX_WRITE_TEXT_BYTES
@@ -1077,6 +1077,7 @@ def cmd_build_native(args):
         "source_files_hash": aggregate_hash,
         "dsa_semantics": DSA_SEMANTICS,
         "lowering_semantics": lowering_semantics,
+        "text_abi_semantics": TEXT_LOWERING_SEMANTICS if any(item.get("native_abi", {}).get("text_abi") for item in ledger["acts"]) else None,
         "toolchain": toolchain,
         "flags": flags,
         "link_sources": [path.as_posix() for path in link_sources],
@@ -1241,7 +1242,7 @@ def cmd_build_native(args):
                 "semantic_proof": "PROVEN" if semantic_proof is not None else "NOT_ISSUED",
                 "guard_decision": "removed" if elide_guards else "retained",
                 "guards_removed": bool(elide_guards),
-                "lowering_semantics": lowering_semantics,
+                "lowering_semantics": (f"{lowering_semantics}+text={TEXT_LOWERING_SEMANTICS}" if text_abi else lowering_semantics),
                 "toolchain": toolchain,
                 "flags": flags,
                 "binary": binary_path.name,

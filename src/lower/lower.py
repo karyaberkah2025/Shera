@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 from src.ast.nodes import ActDecl, Expr, Stmt, TypeRef
 
 
-LOWERING_SEMANTICS = "e1c-text-ptr-len-arena-v1"
+LOWERING_SEMANTICS = "f3-a2-dsa-parity-c-v2"
+TEXT_LOWERING_SEMANTICS = "e1c-text-ptr-len-arena-v1"
 SUPPORTED_INT_WIDTHS = (8, 16, 32, 64)
 
 _INT_TYPES = {
@@ -701,7 +702,7 @@ static bool shera_text_contains(shera_text a, shera_text b) {
     signature = ", ".join(param_decls) if param_decls else "void"
     fn = f"int32_t shera_{_safe_c_identifier(act.name)}({signature}) {{\n" + "\n".join(body) + "\n}\n"
     return (
-        f"/* lowering_semantics={LOWERING_SEMANTICS}; target={target}; text_abi=ptr-len-v1; source_files_hash={source_files_hash} */\n"
+        f"/* lowering_semantics={TEXT_LOWERING_SEMANTICS}; target={target}; text_abi=ptr-len-v1; source_files_hash={source_files_hash} */\n"
         + includes.replace("{arena_decl}", arena_decl) + "\n" + fn
     )
 
