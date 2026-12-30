@@ -68,12 +68,12 @@ def _stmt(s, indent):
 def format_program(program):
     lines=["realm "+program.realm]
     lines += ["bring "+x for x in program.brings]
-    for form in program.forms: lines += ["", "form "+form.name+" "+_block_fields(form.fields)]
+    for form in program.forms:\n        if getattr(form,"doc_string",""):\n            lines += [""] + ["/// "+line for line in form.doc_string.splitlines()]\n        lines += ["", "form "+form.name+" "+_block_fields(form.fields)]
     for bond in program.bonds: lines += ["", "bond "+bond.name+" "+_block_fields(bond.fields)]
     for shape in program.shapes:
         lines += ["", "shape "+shape.name+" {"]
         for i,(name,fields) in enumerate(shape.variants):
-            suffix=" "+_block_fields(fields) if fields else ""
+            suffix=" ["+", ".join(x.name+" ~ "+str(x.type) for x in fields)+"]" if fields else ""
             lines.append("  "+name+suffix+("," if i<len(shape.variants)-1 else ""))
         lines.append("}")
     for seal in program.seals: lines += ["", f"seal {seal.name} ~ {seal.type} = {_expr(seal.value)}"]
