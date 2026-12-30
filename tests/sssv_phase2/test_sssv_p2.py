@@ -5,13 +5,16 @@ import io
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from examples.sssv_phase2.host import SSSVPhase2Host
 from src.cli.main import main as shera_main
+from src.dsa.solver import verify_program
 from src.ledger.module_trust import module_ledger_path
+from src.modules.loader import load_linked_project
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -64,6 +67,70 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
         evidence = ledger["module"]
         self.assertGreaterEqual(evidence["mutation"]["score"], 0.8)
+
+        # Temporary remote-debug instrumentation: expose the complete DSA report
+        # for every validator act whose persisted ledger verdict is not PROVEN.
+        failed_obligations = [
+            item for item in evidence["obligations"]
+            if item.get("verdict") != "PROVEN"
+        ]
+        if failed_obligations:
+            failed_acts = {item.get("act") for item in failed_obligations}
+            emitted_acts = set()
+            try:
+                linked = load_linked_project(
+                    self.root / f"{PHASE_ROOT}/main.sx",
+                    project_root=self.root,
+                )
+                reports = verify_program(linked.program, 2)
+                for report in reports:
+                    if report.act not in failed_acts:
+                        continue
+                    debug_report = {
+                        "act_name": report.act,
+                        "verdict": report.verdict,
+                        "solver": report.solver,
+                        "explanation": report.explanation,
+                        "counter_example": report.counter_example,
+                        "counter_examples": report.counter_examples,
+                        "obligation": report.obligation,
+                        "suggestion": report.suggestion,
+                        "realm": report.realm,
+                        "tier": report.tier,
+                        "proof_mode": report.proof_mode,
+                        "proof_scope": report.proof_scope,
+                        "proof_obligations": report.proof_obligations,
+                        "timeout_ms": report.timeout_ms,
+                        "elapsed_ms": report.elapsed_ms,
+                    }
+                    print(
+                        "DEBUG UNKNOWN: " + json.dumps(
+                            debug_report, ensure_ascii=False, default=str, sort_keys=True
+                        ),
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    emitted_acts.add(report.act)
+            except Exception as exc:
+                print(
+                    "DEBUG UNKNOWN REPORT EXTRACTION FAILED: "
+                    + f"{type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+
+            # The persisted ledger is a fallback if the live report cannot be
+            # reconstructed; it still preserves the exact act and explanation.
+            for item in failed_obligations:
+                if item.get("act") not in emitted_acts:
+                    print(
+                        "DEBUG UNKNOWN LEDGER: " + json.dumps(
+                            item, ensure_ascii=False, default=str, sort_keys=True
+                        ),
+                        file=sys.stderr,
+                        flush=True,
+                    )
+
         self.assertEqual(
             {item["verdict"] for item in evidence["obligations"]},
             {"PROVEN"},
