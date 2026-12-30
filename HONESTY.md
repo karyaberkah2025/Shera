@@ -24,12 +24,16 @@ This is the current implementation boundary. Historical audit entries below rema
 | WASM B3 | CLOSED for admitted scope | Freestanding scalar wasm32 plus one capability-gated host operation; no WASI, aggregate ABI, or general host API |
 | Bounded Option/Result map | Implemented in interpreter/DSA fragment | F2-C bounded scope; not general higher-order functions or native aggregate lowering |
 | Complete standard library | Not implemented | Current std.io.read_text is bounded broker-backed capability, not general I/O |
-| Generic user-defined types / complete ownership and borrowing | Not implemented | Generic arity checks exist; user-defined generics and full resource-lifetime model remain incomplete |
+| User-defined generics (E4) | IN PROGRESS — OPEN | Parser/AST support for one `T ~ Eq/Ord` declaration parameter is being introduced. Generic call instantiation, eight-specialization enforcement, per-specialization DSA, and concrete C/WASM monomorphization are not yet accepted; do not claim runtime/backend support. |
 | Production concurrency | Not implemented | No production-grade task/thread/async runtime |
 | Package manager and public registry | Not implemented | bring is source-module linking, not package installation |
 | Broad platform portability | Not implemented | Strict native executable relies on Linux /proc/self/fd; WASM is freestanding wasm32 |
 | ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification incomplete |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
+
+## E4 bounded generics — OPEN
+
+The binding design is recorded in `docs/E4-BOUNDED-GENERICS.md`. The first parser/AST slice recognizes one generic type parameter bounded by `Eq` or `Ord`; this is not yet a complete generic implementation. Generic call resolution, bounded instantiation accounting, concrete symbol mangling in C/WASM, and independent DSA verification for every specialization remain incomplete. E4 cannot be marked CLOSED until all required positive/negative acceptance tests and the full E1–E3 regression suite pass on one exact Runner commit.
 
 ## E1-A Text runtime and DSA sequence model — CLOSED (bounded direct-Text scope)
 

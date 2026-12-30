@@ -88,12 +88,19 @@ class Parser:
     def parse_seal(self):
         self.expect("SEAL"); n=self.name(); self.expect("~"); typ=self.parse_type(); self.expect("="); val=self.expr(); return SealDecl(n,typ,val)
     def parse_act(self):
-        tok=self.expect("ACT"); name=self.name(); self.expect("["); params=[]
+        tok=self.expect("ACT"); name=self.name(); generic_params=[]
+        # A single bounded trait parameter is recognized only when the first
+        # bracket contains the reserved trait name Eq or Ord. Ordinary act
+        # parameter lists retain their existing grammar.
+        if self.at("[") and self.tokens[self.i+1].kind=="IDENT" and self.tokens[self.i+2].kind=="~" and self.tokens[self.i+3].kind=="IDENT" and self.tokens[self.i+3].value in ("Eq","Ord") and self.tokens[self.i+4].kind=="]":
+            self.expect("["); generic_name=self.name(); self.expect("~"); trait=self.name(); self.expect("]")
+            generic_params.append(GenericParam(generic_name,trait))
+        self.expect("["); params=[]
         if not self.at("]"):
             while True:
                 pn=self.name(); self.expect("~"); pt=self.parse_type(); params.append(Param(pn,pt))
                 if not self.accept(","): break
-        self.expect("]"); self.expect("GIVE"); ret=self.parse_type(); act=ActDecl(name,params,ret,line=tok.line)
+        self.expect("]"); self.expect("GIVE"); ret=self.parse_type(); act=ActDecl(name,params,ret,line=tok.line,generic_params=generic_params)
         self.skip_lines()
         while self.at("PACT","TOUCH","PROOF","BUDGET","FOREIGN"):
             if self.accept("PACT"):
