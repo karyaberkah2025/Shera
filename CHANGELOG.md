@@ -7,6 +7,9 @@
 - Changed the DSA semantics identity so proof-cache entries from the previous Text-blind verifier cannot be reused.
 - Updated compiler/package identity to 0.3.0; evidence and signed manifests bound to compiler 0.2.0 become stale and must be regenerated before strict reuse. The canonical language specification remains v0.1.2.
 - E1-A acceptance evidence: commit `2f8a5ce23b20e8f328d3db64b556fd2eabe107db`; [Runner #504 — SUCCESS, 51/51 steps](https://github.com/karyaberkah2025/Shera/actions/runs/52705487829). Aggregate Text remains deferred to E4; native/WASM Text ABI remains E1-C.
+- Owner-approved sequence change: split E2 into E2-A (Shera source test runner) and E2-B (formatter plus source-mapped native diagnostics). E2-A is advanced ahead of E1-B; E1-B remains next after E2-A closes.
+- Added an E2-A implementation candidate: manifest-driven shera test, four expected modes, suite-local source validation, JSON report, five golden fixture copies, and the five E1-A source-test scenarios. Acceptance is pending the exact-commit Runner.
+- Searched repository paths and Git history for a Task Manager source. No source or originating commit was found in the checked scope; no restoration is claimed. A limited Text + Option/Result rebuild is recorded only as a possible E3 candidate after E2-A/E1-B/E1-C.
 
 
 ## 0.2.0 — 2026-12-30

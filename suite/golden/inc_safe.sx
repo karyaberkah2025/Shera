@@ -1,0 +1,9 @@
+realm golden.inc
+
+act inc [x ~ Int8] give Int8
+    pact
+        ask x < 127
+        vow result > x
+{
+    give x + 1
+}

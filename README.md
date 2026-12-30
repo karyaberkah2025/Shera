@@ -12,10 +12,11 @@ The current v0.3 core-implementation roadmap and non-goals are specified in the 
 
 ### Developer workflow and shipped capabilities
 
-The current developer workflow is: install the CLI, write a `.sx` source file, run it with interpreter pact guards, verify supported obligations, build a native artifact, test it, and retain its trust metadata.
+The current developer workflow is: install the CLI, write a `.sx` source file, run it with interpreter pact guards, verify supported obligations, test `.sx` programs with `shera test` (E2-A acceptance pending), build a native artifact, and retain its trust metadata.
 
 - **Interpreter:** `shera run` executes Shera acts with runtime `ask`/`vow` guards; B1-G2 provides broker-backed `std.io.read_text` only when a host-minted project-root `FileReadCap` is supplied to entry `main`.
 - **Text + DSA (E1-A):** direct Text values use valid UTF-8 and byte-wise `len`, equality, concatenation, and `contains`; the supported direct-Text obligations are accepted by the Z3 sequence verifier. Text aggregates remain E4 work, and native/WASM Text ABI remains E1-C.
+- **Shera source tests (E2-A candidate):** `shera test suite` executes manifest-selected `.sx` acts in run/prove/breach/unknown modes and writes a JSON report. The test runner is Python; the program tests are Shera. E2-A acceptance is pending.
 - **Native artifacts:** `shera build-native` emits signed-manifest shared objects (`.so`) by default; `shera build-native --exe` emits standalone executables (`.exe`) for the currently admitted scalar ABI.
 - **Auto-Tier:** `shera verify --tier=auto` and `shera build --tier=auto` apply the bounded Tier 2 → Tier 3 escalation policy. Unsupported semantics remain `UNKNOWN`; escalation does not manufacture support.
 - **Trust Ledger:** native manifests and ledger records bind source, compiler/toolchain, lowering semantics, verification verdicts, and artifact digests. Signed native artifacts use an external Ed25519 key.

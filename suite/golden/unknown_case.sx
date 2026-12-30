@@ -1,0 +1,9 @@
+realm golden.unknown
+
+act first [items ~ List<Int>] give Int
+    pact
+        ask items.len >= 0
+        vow result >= 0
+{
+    give items[0]
+}

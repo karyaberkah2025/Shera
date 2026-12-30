@@ -1,0 +1,8 @@
+realm suite.e1a.length
+
+act prove_len [t ~ Text] give Bool
+    pact
+        vow t.len >= 0
+{
+    give true
+}

@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "id": "golden.max_ok",
+      "file": "golden/max_ok.sx",
+      "act": "max",
+      "mode": "prove"
+    },
+    {
+      "id": "golden.max_bug",
+      "file": "golden/max_bug.sx",
+      "act": "max",
+      "mode": "breach"
+    },
+    {
+      "id": "golden.unknown_case",
+      "file": "golden/unknown_case.sx",
+      "act": "first",
+      "mode": "unknown"
+    },
+    {
+      "id": "golden.inc_safe",
+      "file": "golden/inc_safe.sx",
+      "act": "inc",
+      "mode": "prove"
+    },
+    {
+      "id": "golden.inc_overflow",
+      "file": "golden/inc_overflow.sx",
+      "act": "inc",
+      "mode": "breach"
+    },
+    {
+      "id": "e1a.prove_len",
+      "file": "e1a/prove_len.sx",
+      "act": "prove_len",
+      "mode": "prove"
+    },
+    {
+      "id": "e1a.prove_eq",
+      "file": "e1a/prove_eq.sx",
+      "act": "prove_eq",
+      "mode": "prove"
+    },
+    {
+      "id": "e1a.breach_contains",
+      "file": "e1a/breach_contains.sx",
+      "act": "breach_contains",
+      "mode": "breach"
+    },
+    {
+      "id": "e1a.unknown_regex",
+      "file": "e1a/unknown_regex.sx",
+      "act": "unsupported_regex",
+      "mode": "unknown"
+    },
+    {
+      "id": "e1a.utf8.ascii.prove",
+      "file": "e1a/utf8_parity.sx",
+      "act": "ascii_byte_len",
+      "mode": "prove"
+    },
+    {
+      "id": "e1a.utf8.ascii.run",
+      "file": "e1a/utf8_parity.sx",
+      "act": "ascii_byte_len",
+      "mode": "run",
+      "args": [
+        "A"
+      ],
+      "expected": 1
+    },
+    {
+      "id": "e1a.utf8.accent.prove",
+      "file": "e1a/utf8_parity.sx",
+      "act": "accent_byte_len",
+      "mode": "prove"
+    },
+    {
+      "id": "e1a.utf8.accent.run",
+      "file": "e1a/utf8_parity.sx",
+      "act": "accent_byte_len",
+      "mode": "run",
+      "args": [
+        "é"
+      ],
+      "expected": 2
+    },
+    {
+      "id": "e1a.utf8.emoji.prove",
+      "file": "e1a/utf8_parity.sx",
+      "act": "emoji_byte_len",
+      "mode": "prove"
+    },
+    {
+      "id": "e1a.utf8.emoji.run",
+      "file": "e1a/utf8_parity.sx",
+      "act": "emoji_byte_len",
+      "mode": "run",
+      "args": [
+        "🙂"
+      ],
+      "expected": 4
+    },
+    {
+      "id": "e1a.utf8.cjk.prove",
+      "file": "e1a/utf8_parity.sx",
+      "act": "cjk_byte_len",
+      "mode": "prove"
+    },
+    {
+      "id": "e1a.utf8.cjk.run",
+      "file": "e1a/utf8_parity.sx",
+      "act": "cjk_byte_len",
+      "mode": "run",
+      "args": [
+        "你好"
+      ],
+      "expected": 6
+    },
+    {
+      "id": "e1a.utf8.mixed.prove",
+      "file": "e1a/utf8_parity.sx",
+      "act": "mixed_byte_len",
+      "mode": "prove"
+    },
+    {
+      "id": "e1a.utf8.mixed.run",
+      "file": "e1a/utf8_parity.sx",
+      "act": "mixed_byte_len",
+      "mode": "run",
+      "args": [
+        "Aé🙂"
+      ],
+      "expected": 7
+    }
+  ]
+}

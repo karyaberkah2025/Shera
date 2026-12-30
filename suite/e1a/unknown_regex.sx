@@ -1,0 +1,8 @@
+realm suite.e1a.unknown_regex
+
+act unsupported_regex [t ~ Text] give Bool
+    pact
+        vow t.matches["H.*"]
+{
+    give true
+}
