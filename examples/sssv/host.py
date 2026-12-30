@@ -95,9 +95,14 @@ class SSSVHost:
         return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
     def _expected_hashes(self, program) -> dict[str, str]:
+        seals = {
+            seal.name: seal.value.value
+            for seal in program.seals
+            if getattr(seal.value, "kind", None) == "text"
+        }
         return {
-            "examples/sssv/valid_save.txt": str(program.seals["VALID_SAVE_SHA256"]),
-            "examples/sssv/invalid_save.txt": str(program.seals["INVALID_SAVE_SHA256"]),
+            "examples/sssv/valid_save.txt": str(seals["VALID_SAVE_SHA256"]),
+            "examples/sssv/invalid_save.txt": str(seals["INVALID_SAVE_SHA256"]),
         }
 
     @staticmethod
