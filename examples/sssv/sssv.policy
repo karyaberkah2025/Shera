@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "name": "sssv-bounded-prototype",
+  "mutation_threshold": 0.8,
+  "critical_realms": ["security"],
+  "reject_unknown": false,
+  "reject_assumed_in_critical": true,
+  "require_foreign_boundary_guards": false,
+  "require_bring_mutation_gate": false,
+  "capabilities": {
+    "FileReadCap": {
+      "effect": "IO",
+      "operations": ["read_text"],
+      "foreign_binding": "fs.read_text",
+      "scope": {"kind": "filesystem-root", "source": "host-bootstrap"}
+    },
+    "FileWriteCap": {
+      "effect": "IO",
+      "operations": ["write_text"],
+      "foreign_binding": "fs.write_text",
+      "scope": {"kind": "filesystem-root", "source": "host-bootstrap"},
+      "max_bytes": 1048576,
+      "replace": "atomic-regular-file-only"
+    }
+  }
+}

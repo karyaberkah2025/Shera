@@ -1,0 +1,17 @@
+realm examples.sssv.state_schema
+
+form SaveState {
+    gold ~ Int,
+    inventory ~ List<Int>,
+    player_name ~ Text
+}
+
+seal VALID_SAVE_SHA256 ~ Text = "c09095498db5d9358af5f3b72d20e29e50c7c67f0edbdfe0c51a017d56f4d3b8"
+seal INVALID_SAVE_SHA256 ~ Text = "4eb05bda1cec63f1ff0d6b15125623caf46521195f1c702a699c530dc1428ae0"
+
+act validate_state [gold ~ Int, inventory ~ List<Int>, player_name ~ Text] give Bool
+    pact
+        vow result == (gold >= 0 && inventory.len <= 32 && player_name.len > 0 && player_name.len <= 64)
+{
+    give gold >= 0 && inventory.len <= 32 && player_name.len > 0 && player_name.len <= 64
+}
