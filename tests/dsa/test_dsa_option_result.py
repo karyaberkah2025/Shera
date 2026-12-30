@@ -64,14 +64,17 @@ act match_result [value ~ Result<Int,Int>] give Int
         report = self.verify(source)
         self.assertEqual(report.verdict, "PROVEN", report.explanation)
 
-    def test_result_with_text_payload_fails_closed_in_dsa(self):
-        source = """realm tests.f2.result.text_unknown
-act inspect [value ~ Result<Int,Text>] give Int {
-    give 0
+    def test_result_with_text_payload_is_proven_for_identity(self):
+        source = """realm tests.e5.result.text
+act inspect [value ~ Result<Int,Text>] give Result<Int,Text>
+    pact
+        vow result == value
+{
+    give value
 }
 """
         report = self.verify(source)
-        self.assertEqual(report.verdict, "UNKNOWN", report.explanation)
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
 
     def test_option_text_unwrap_or_is_proven(self):
         source = """realm tests.e5.option.text
