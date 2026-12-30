@@ -19,3 +19,12 @@ act optional_field [key ~ Text, input ~ Text] give Option<Text>
 {
     give flow input.contains[key + "="] then OptionSome[input] else OptionNone
 }
+
+/// Returns the character count used by the bounded record contract.
+act field_size [input ~ Text] give Int
+    pact
+        ask input.len <= 500
+        vow result == input.len
+{
+    give input.len + 0
+}
