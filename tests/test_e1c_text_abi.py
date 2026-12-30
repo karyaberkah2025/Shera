@@ -220,6 +220,9 @@ act concat [a ~ Text, b ~ Text] give Text
         if not clang:
             self.skipTest("clang is unavailable")
         sources = {
+            "identity": '''realm e1c.wasm.identity
+act identity [t ~ Text] give Text
+{ give t }''',
             "length": '''realm e1c.wasm.length
 act length [t ~ Text] give Int64
 { give t.len }''',
@@ -371,13 +374,13 @@ act concat [a ~ Text, b ~ Text] give Text
         source = '''realm e1c.authenticated_hosts
 act concat [a ~ Text, b ~ Text] give Text
 { give a + b }'''
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source_path = root / "concat.sx"
+        with tempfile.TemporaryDirectory(dir=Path.cwd() / "tests") as project_directory, tempfile.TemporaryDirectory() as key_directory:
+            source_path = Path(project_directory) / "concat.sx"
             source_path.write_text(source, encoding="utf-8")
+            key_root = Path(key_directory)
             private_key = Ed25519PrivateKey.generate()
-            private_path = root / "signing.pem"
-            public_path = root / "trust.pem"
+            private_path = key_root / "signing.pem"
+            public_path = key_root / "trust.pem"
             private_path.write_bytes(private_key.private_bytes(
                 serialization.Encoding.PEM,
                 serialization.PrivateFormat.PKCS8,
@@ -392,7 +395,7 @@ act concat [a ~ Text, b ~ Text] give Text
                 ("native", self.cc, _execute_native_fd),
                 ("wasm32", clang, execute_authenticated_wasm_fd),
             ):
-                output = root / f"build-{target}"
+                output = key_root / f"build-{target}"
                 built = subprocess.run(
                     [shera, "build-native", str(source_path),
                      "--target", target, "--cc", compiler,
