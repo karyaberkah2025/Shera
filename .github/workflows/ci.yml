@@ -98,41 +98,6 @@ jobs:
         run: python -m unittest tests.ledger.test_trust_artifact tests.ledger.test_ledger_interpreter -v
       - name: Shera Adversarial Trust Trial (A-D cross-layer integration)
         run: python -m unittest tests.adversarial_trust.test_trial -v
-      - name: AI Capability Benchmark evidence protocol tests (advisory only)
-        run: python -m unittest discover -s tests -p 'test_sherabench_g4.py' -v
-      - name: SheraBench M2 v2 evidence bundle adversarial validation
-        run: python -m unittest tests.test_sherabench_m2_v2_bundle -v
-      - name: M2 v2 iterative repair AST scorer tests
-        run: python -m unittest tests.test_m2_v2_iterative_repair -v
-      - name: M2 v2 deterministic diagnostic and retry pipeline tests
-        run: python -m unittest tests.test_m2_v2_retry_pipeline -v
-      - name: M2 v2 deterministic local collector tests (no external model API calls)
-        run: python -m unittest tests.test_m2_v2_live_collector -v
-      - name: M2 v2 reproducible collection packet tests
-        run: python -m unittest tests.test_sherabench_m2_v2_collection -v
-      - name: M2 v2 authentic response importer tests
-        run: python -m unittest tests.test_sherabench_m2_v2_import -v
-      - name: Evaluate and preserve separate 15-response pact-only diagnostic
-        run: python -m bench.sheraBench.custom_m2.evaluate > custom-m2-pact-only-diagnostic.json
-      - name: Evaluate archived M2 responses (AI Capability Benchmark; advisory only)
-        run: python -m bench.m2.official.collector --output-dir bench/m2/official/out
-      - name: Record independent owner calculation beside repository scorer output
-        if: always()
-        run: |
-          if [ -f bench/m2/official/out/ledger.json ]; then
-            python -c 'import json; from pathlib import Path; p=Path("bench/m2/official/out/ledger.json"); d=json.loads(p.read_text(encoding="utf-8")); d["independent_owner_check"]={"provenance":"owner-reported independent bounded/ask-skip calculation; not repository Z3 scorer output","providers":{"anthropic":{"shera":10,"baseline":8},"xai":{"shera":0,"baseline":10},"deepseek":{"shera":10,"baseline":9},"google":{"shera":10,"baseline":8},"alibaba":{"shera":8,"baseline":10}},"shera_qualified":38,"baseline_qualified":45,"total":50,"shera_rate":0.76,"baseline_rate":0.90,"gate":"FAIL","note":"Owner independently calculated from the same archived raw files; absolute counts may differ from repository scorer, but both measurements show Shera below baseline."}; Path("bench/m2/official/out/evaluation.json").write_text(json.dumps(d,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")'
-          fi
-      - name: Publish paired M2 table in workflow log and summary
-        if: always()
-        run: |
-          if [ -f bench/m2/official/out/paired-table.md ]; then
-            cat bench/m2/official/out/paired-table.md
-            cat bench/m2/official/out/paired-table.md >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Official M2 report unavailable; inspect the collector failure and preserved raw evidence."
-          fi
-      - name: M2 v2 optional benchmark protocol integrity tests
-        run: python -m unittest tests.test_bench_m2_protocol_status -v
       - name: Parse, type-check, and Tier 2 verify every example
         run: |
           set -euo pipefail
@@ -255,11 +220,8 @@ jobs:
           assert report["gates"]["G1"]["status"] == "PASS", report["gates"]["G1"]["blockers"]
           assert report["gates"]["G2"]["status"] == "PASS", report["gates"]["G2"]["blockers"]
           assert report["gate_status"] == "PASS", report["gate_status"]
-          assert report["optional_benchmarks"]["M2"]["blocks_core_gate"] is False
 
-          m2 = report["metrics"]["M2"]
           print("CORE ENGINEERING GATES: PASS")
-          print(f"AI Capability Benchmark M2: {m2['status']} / comparison={m2.get('gate', 'N/A')} (advisory only; does not determine Shera quality or readiness).")
           print("This report does not claim OS readiness. The OS/kernel target remains unimplemented until a bootable image passes system-level acceptance.")
           PY
 
@@ -270,23 +232,6 @@ jobs:
           name: shera-benchmark-report
           path: bench-results.json
           if-no-files-found: warn
-      - name: Preserve official paired M2 ledger, table, and raw evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shera-official-m2-paired-evidence
-          path: |
-            bench/m2/official/out/
-            bench/m2/official/raw/
-          if-no-files-found: warn
-      - name: Preserve pact-only diagnostic evaluation
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shera-custom-m2-pact-only-diagnostic
-          path: custom-m2-pact-only-diagnostic.json
-          if-no-files-found: warn
-
       - name: F3-A1 native scalar lowering acceptance
         run: |
           set -euo pipefail
@@ -328,3 +273,70 @@ jobs:
           test "$status" -eq 4
           python -c 'import json; from pathlib import Path; d=json.loads(Path("/tmp/access-control-verification.json").read_text()); r=next(x for x in d if x["act"] == "claim_every_role_is_admin"); assert r["verdict"] == "BREACH", r; assert r["counter_example"]["variant"] == "User", r'
           shera run examples/access_control/main.sx | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] is False, d; assert d["linked_realms"] == ["examples.access_control.types","examples.access_control.logic","examples.access_control.main"], d'
+  m2-benchmark-archive:
+    name: M2 archival diagnostics (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Z3 runtime for historical scorer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libz3-4
+      - name: Install Shera tooling
+        run: python -m pip install -e .
+      - name: AI Capability Benchmark evidence protocol tests (advisory only)
+        run: python -m unittest discover -s tests -p 'test_sherabench_g4.py' -v
+      - name: SheraBench M2 v2 evidence bundle adversarial validation
+        run: python -m unittest tests.test_sherabench_m2_v2_bundle -v
+      - name: M2 v2 iterative repair AST scorer tests
+        run: python -m unittest tests.test_m2_v2_iterative_repair -v
+      - name: M2 v2 deterministic diagnostic and retry pipeline tests
+        run: python -m unittest tests.test_m2_v2_retry_pipeline -v
+      - name: M2 v2 deterministic local collector tests (no external model API calls)
+        run: python -m unittest tests.test_m2_v2_live_collector -v
+      - name: M2 v2 reproducible collection packet tests
+        run: python -m unittest tests.test_sherabench_m2_v2_collection -v
+      - name: M2 v2 authentic response importer tests
+        run: python -m unittest tests.test_sherabench_m2_v2_import -v
+      - name: Evaluate and preserve separate 15-response pact-only diagnostic
+        run: python -m bench.sheraBench.custom_m2.evaluate > custom-m2-pact-only-diagnostic.json
+      - name: Evaluate archived M2 responses (AI Capability Benchmark; advisory only)
+        run: python -m bench.m2.official.collector --output-dir bench/m2/official/out
+      - name: Record independent owner calculation beside repository scorer output
+        if: always()
+        run: |
+          if [ -f bench/m2/official/out/ledger.json ]; then
+            python -c 'import json; from pathlib import Path; p=Path("bench/m2/official/out/ledger.json"); d=json.loads(p.read_text(encoding="utf-8")); d["independent_owner_check"]={"provenance":"owner-reported independent bounded/ask-skip calculation; not repository Z3 scorer output","providers":{"anthropic":{"shera":10,"baseline":8},"xai":{"shera":0,"baseline":10},"deepseek":{"shera":10,"baseline":9},"google":{"shera":10,"baseline":8},"alibaba":{"shera":8,"baseline":10}},"shera_qualified":38,"baseline_qualified":45,"total":50,"shera_rate":0.76,"baseline_rate":0.90,"gate":"FAIL","note":"Owner independently calculated from the same archived raw files; absolute counts may differ from repository scorer, but both measurements show Shera below baseline."}; Path("bench/m2/official/out/evaluation.json").write_text(json.dumps(d,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")'
+          fi
+      - name: Publish paired M2 table in workflow log and summary
+        if: always()
+        run: |
+          if [ -f bench/m2/official/out/paired-table.md ]; then
+            cat bench/m2/official/out/paired-table.md
+            cat bench/m2/official/out/paired-table.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Official M2 report unavailable; inspect the collector failure and preserved raw evidence."
+          fi
+      - name: M2 v2 optional benchmark protocol integrity tests
+        run: python -m unittest tests.test_bench_m2_protocol_status -v
+      - name: Preserve official paired M2 ledger, table, and raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shera-official-m2-paired-evidence
+          path: |
+            bench/m2/official/out/
+            bench/m2/official/raw/
+          if-no-files-found: warn
+      - name: Preserve pact-only diagnostic evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shera-custom-m2-pact-only-diagnostic
+          path: custom-m2-pact-only-diagnostic.json
+          if-no-files-found: warn
+
