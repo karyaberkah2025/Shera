@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from src.ast.nodes import ActDecl, Expr, Stmt, TypeRef
 
 
-LOWERING_SEMANTICS = "f3-a2-dsa-parity-c-v2"
+LOWERING_SEMANTICS = "f3-a2-dsa-parity-c-v3"
 TEXT_LOWERING_SEMANTICS = "e1c-text-ptr-len-arena-v1"
 SUPPORTED_INT_WIDTHS = (8, 16, 32, 64)
 
@@ -964,11 +964,11 @@ def lower_native_act(
     body: list[str] = []
     for param in act.params:
         body.append(f"    {c_type(param.type, range_proof, source_files_hash=source_files_hash, dsa_semantics=dsa_semantics)} _old_{_safe_c_identifier(param.name)} = {_safe_c_identifier(param.name)};")
-    if not elide_guards:
-        for ask in act.asks:
-            if _infer_expr_type(ask, env, "Bool") != "Bool":
-                raise NativeLoweringError("ask contract must be Bool")
-            body.append(f"    if (!({_emit_expr(ask, env, 'Bool')})) shera_native_panic();")
+    # ASK is the trust boundary against untrusted host input; never elided.
+    for ask in act.asks:
+        if _infer_expr_type(ask, env, "Bool") != "Bool":
+            raise NativeLoweringError("ask contract must be Bool")
+        body.append(f"    if (!({_emit_expr(ask, env, 'Bool')})) shera_native_panic();")
     gave_result = False
     for stmt in act.body:
         if gave_result:
@@ -1008,6 +1008,7 @@ def lower_native_act(
             value = _emit_expr(stmt.expr, env, return_type)
             body.append(f"    {c_return_type} shera_result = {value};")
             env["result"] = return_type
+            # VOW checks may be elided when DSA PROVEN.
             if not elide_guards:
                 for vow in act.vows:
                     if _infer_expr_type(vow, env, "Bool") != "Bool":
