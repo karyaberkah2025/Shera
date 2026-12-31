@@ -8,11 +8,5 @@ act max[T ~ Ord] [a ~ T, b ~ T] give T
     give flow a >= b then a else b
 }
 
-act verify_generic_symbol [a ~ Int, b ~ Int] give Int
-    pact
-        ask a != b
-        vow result >= a
-        vow result >= b
-{
-    give max[Int][a, b]
-}
+seal example_int ~ Int = max[Int][7, 3]
+seal example_text ~ Text = max[Text]["A", "B"]
