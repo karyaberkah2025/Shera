@@ -71,6 +71,8 @@ def build_proof_leaves(
         native_act = native_by_key.get(key)
         if native_act is None:
             raise NativeAuthenticationError(f"audit act is not bound to a native act: {key}")
+        if native_act.get("verdict") != audit_act.get("verdict"):
+            raise NativeAuthenticationError(f"native/audit DSA verdict mismatch for {key}")
         seen_acts.add(key)
         act_obligations = [
             item for item in obligations
@@ -174,6 +176,16 @@ def verify_proof_manifest(payload: dict[str, Any]) -> None:
         raise NativeAuthenticationError("audit_chain source hash does not match native Shera source hash")
     if audit_chain.get("dsa_semantics") != payload.get("dsa_semantics"):
         raise NativeAuthenticationError("audit_chain DSA semantics do not match native manifest")
+    expected_module_summary = []
+    for item in payload["module_ledgers"]:
+        realm = _module_realm(item)
+        expected_module_summary.append({
+            "realm": realm,
+            "module_artifact_sha256": item["ledger"]["module_artifact_sha256"],
+            "import_chains": item["import_chains"],
+        })
+    if audit_chain.get("module_ledgers") != expected_module_summary:
+        raise NativeAuthenticationError("audit_chain transitive module summary does not match embedded module ledgers")
     expected_leaves = build_proof_leaves(
         audit_chain, payload["module_ledgers"], payload["acts"]
     )
