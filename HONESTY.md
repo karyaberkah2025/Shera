@@ -6,9 +6,9 @@ Shera is a **Formally Verified Systems Programming Language**: a real systems pr
 
 A complete standard library, production-grade concurrency, package/registry ecosystem, and broad platform/runtime support remain roadmap work (v0.3+ or later). Standalone native executable output is now implemented and accepted for scalar CLI parameters and scalar returns: `build-native --exe` emits a real `main()`, signs the executable digest in the Ed25519 manifest, and strict execution launches the authenticated open descriptor through `/proc/self/fd`. The wrapper retains pact guards and maps guard failure to interpreter runtime exit code 6. Aggregate CLI ABI, foreign acts, and cross-platform portability are not claimed. Unsupported constructs remain explicit rejections, never placeholders.
 
-## Current capability matrix — 30 December 2026
+## Current capability matrix — 31 December 2026
 
-This is the current implementation boundary. Historical audit entries below remain project history and are not current status.
+This is the current implementation boundary. Historical audit entries below remain project history and are not current status. In particular, historical statements that M2/G4 made the overall release BLOCKED are superseded: M2 is an optional AI-model experiment, never a Shera language acceptance gate, quality verdict, or release blocker. Missing, incomplete, or low-scoring M2 evidence must never be reported as a Shera language deficiency.
 
 | Capability | Current status | Boundary |
 |---|---|---|
@@ -24,16 +24,25 @@ This is the current implementation boundary. Historical audit entries below rema
 | WASM B3 | CLOSED for admitted scope | Freestanding scalar wasm32 plus one capability-gated host operation; no WASI, aggregate ABI, or general host API |
 | Bounded Option/Result map | Implemented in interpreter/DSA fragment | F2-C bounded scope; not general higher-order functions or native aggregate lowering |
 | Complete standard library | Not implemented | Current std.io.read_text is bounded broker-backed capability, not general I/O |
-| User-defined generics (E4) | IN PROGRESS — OPEN | Parser/AST support for one `T ~ Eq/Ord` declaration parameter is being introduced. Generic call instantiation, eight-specialization enforcement, per-specialization DSA, and concrete C/WASM monomorphization are not yet accepted; do not claim runtime/backend support. |
+| User-defined generics (E4) | IN PROGRESS — OPEN; native monomorphization evidence integrated | PR #44 is merged. The dedicated native acceptance verifies concrete generated C and shared-object symbols for bounded generic specializations; [post-merge Runner #666](https://github.com/karyaberkah2025/Shera/actions/runs/52939010344) completed SUCCESS. WASM generic binding and the remaining full E4 acceptance criteria remain OPEN; this is not E4 closure. |
 | Production concurrency | Not implemented | No production-grade task/thread/async runtime |
 | Package manager and public registry | Not implemented | bring is source-module linking, not package installation |
 | Broad platform portability | Not implemented | Strict native executable relies on Linux /proc/self/fd; WASM is freestanding wasm32 |
 | ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification incomplete |
+| SSSV Phase 3 Core | ACCEPTED — bounded 100% PROVEN integer/boolean core | PR #45 is merged. Core DSA obligations are PROVEN with zero UNKNOWN mutations and mutation score ≥0.8; dedicated host validator harness passed 8 tests. [Post-merge Runner #668](https://github.com/karyaberkah2025/Shera/actions/runs/52940010859) completed SUCCESS. This is core acceptance, not proof of complete production deployment readiness. |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
 
-## E4 bounded generics — OPEN
+## E4 bounded generics — OPEN; native monomorphization integrated
 
-The binding design is recorded in `docs/E4-BOUNDED-GENERICS.md`. The first parser/AST slice recognizes one generic type parameter bounded by `Eq` or `Ord`; this is not yet a complete generic implementation. Generic call resolution, bounded instantiation accounting, concrete symbol mangling in C/WASM, and independent DSA verification for every specialization remain incomplete. E4 cannot be marked CLOSED until all required positive/negative acceptance tests and the full E1–E3 regression suite pass on one exact Runner commit.
+The binding design is recorded in `docs/E4-BOUNDED-GENERICS.md`. PR #44 integrated native bounded-generic monomorphization acceptance: the CI fixture checks the concrete generated C symbols and native shared-object symbols for `Int` and `Text` specializations. The updated PR head passed Runner #665, and the merged main commit passed [Runner #666](https://github.com/karyaberkah2025/Shera/actions/runs/52939010344). **Native symbol generation for bounded generics is verified within this tested scope.** WASM generic binding, plus the remaining full E4 acceptance criteria, remain OPEN. E4 is not CLOSED.
+
+## SSSV Phase 2 boundary and Phase 3 Core acceptance — 31 December 2026
+
+SSSV Phase 2 remains a **Bounded Prototype with Documented Limits**. Its host-side structural parser and simplified Text/Result paths can leave residual DSA mutants as `UNKNOWN`; that limitation remains explicit and is not reclassified as a Phase 3 result.
+
+SSSV Phase 3 Core is integrated and accepted for its bounded integer/boolean transaction-validation scope. The core acceptance verifies that the entrypoint and imported strict-ledger obligations are `PROVEN`, with zero UNKNOWN mutations and mutation score at least 0.8. The dedicated transaction-validator host harness passes all 8 positive/negative boundary cases. PR #45 merged as `b66dedb668f1da1d2c6eab4ddaff4714ce6992d0`; the exact post-merge main workflow [Runner #668](https://github.com/karyaberkah2025/Shera/actions/runs/52940010859) completed SUCCESS.
+
+This status means **SSSV Phase 3 Core acceptance is GREEN / 100% PROVEN for the admitted core obligations**. It does not claim that the complete SSSV application, external storage integration, deployment hardening, operational monitoring, or all production threat scenarios have been accepted. Phase 2's documented limitation remains historically and technically distinct from Phase 3's accepted core.
 
 ## E1-A Text runtime and DSA sequence model — CLOSED (bounded direct-Text scope)
 
