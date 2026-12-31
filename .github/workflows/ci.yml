@@ -47,6 +47,8 @@ jobs:
           shera build-native examples/generics/max.sx --output .shera/e4-max-native
           grep -R -F 'shera_max_Int' .shera/e4-max-native --include='*.gen.c'
           grep -R -F 'shera_max_Text' .shera/e4-max-native --include='*.gen.c'
+      - name: E4 WASM generic binding acceptance
+        run: python -m unittest tests.test_e4_wasm_binding -v
       - name: B3 freestanding WASM scalar emitter acceptance
         run: python -m unittest tests.test_b3_wasm -v
       - name: B1 capability checker acceptance
