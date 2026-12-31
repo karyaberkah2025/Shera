@@ -1,4 +1,4 @@
-# SSSV Phase 4-C — End-to-End Error Taxonomy & Quarantine
+# SSSV Phase 4-C / 4-D — E2E Error Taxonomy, Quarantine & Breach Hunter
 
 **Status: ACCEPTED within the tested scope.** The exact code/test commit was validated by GitHub Actions Runner #703 (run ID 53003310616, conclusion SUCCESS). This is not a claim that all SSSV production requirements are complete.
 
@@ -20,9 +20,9 @@ The CLI exit taxonomy is authoritative: `EXIT["runtime"] = 6` and `EXIT["audit"]
 
 The Phase 4-D host-integer corpus is an explicit host-adapter test harness, not a claim that the Shera CLI itself ingests arbitrary text as SSSV state. It enforces ASCII decimal syntax before dispatch and preserves Phase 3's accepted ASCII-whitespace normalization control. Broader production host-parser integration remains outside this campaign's accepted scope.
 
-| Boundary / failure | Expected behavior | Phase 4-C evidence |
+| Boundary / failure | Expected behavior | Phase 4-C / 4-D evidence |
 |---|---|---|
-| Malformed host integer syntax | The host-boundary harness rejects non-ASCII decimal forms with ValueError before dispatch; no state commit. The Phase 3 compatibility control " 417\\n" remains accepted after ASCII whitespace stripping. | test_host_rejects_malformed_int_before_shera_dispatch; test_a_host_integer_boundary_deterministic_corpus |
+| Malformed host integer syntax | The host-boundary harness rejects non-ASCII decimal forms with ValueError before dispatch; no state commit. The Phase 3 compatibility control " 417\n" remains accepted after ASCII whitespace stripping. | test_host_rejects_malformed_int_before_shera_dispatch; test_a_host_integer_boundary_deterministic_corpus |
 | ASK domain breach (balance=-1 or balance=1000, with permitted=true) | Interpreter raises RuntimeGuardError; native executable exits 6 with runtime-guard diagnostic; WASM traps; rejected state remains uncommitted | test_int_guard_breach_is_quarantined_by_interpreter_native_and_wasm; test_b_int_domain_boundary_interpreter_native_and_wasm |
 | FileReadCap traversal or symlink escape | Broker raises PermissionError with the existing "FileReadCap scope escape rejected" signal; no bytes outside root are read | test_broker_rejects_parent_traversal; test_broker_rejects_symlink_escape; test_c_file_read_cap_traversal_symlink_and_forgery_corpus |
 | FileReadCap JSON-shaped forgery | RuntimeGuardError with the existing "FileReadCap must be host-minted" signal; CLI runtime denial uses EXIT["runtime"]=6 | test_runtime_rejects_json_shaped_capability; test_cli_rejects_json_forgery_for_main_capability; test_cli_rejects_json_forgery_for_non_entry_act; test_c_file_read_cap_traversal_symlink_and_forgery_corpus |
@@ -86,8 +86,7 @@ Concurrency and garbage-collection/lifetime stress remain OPEN. Broader producti
 Phase 4-C closes only the tested error-taxonomy and quarantine scope. The following remain OPEN and must not be represented as accepted by this phase:
 
 - Phase 4-D concurrency and garbage-collection/lifetime stress.
-- Host parser fuzzing and broader malformed-input corpus coverage.
-- Phase 4-D accepted corpus does not close concurrency/GC/lifetime stress or broader production host-parser integration.
+- Broader production host-parser integration and fuzzing outside the explicit host-adapter corpus tested in Phase 4-D.
 - Any additional production-readiness claim outside the exact cases and boundaries tested above.
 
 The Phase 4-C result is therefore **accepted within tested scope**, not a blanket production-ready certification of SSSV.
