@@ -45,18 +45,6 @@ jobs:
           shera build-native examples/generics/max.sx --output .shera/e4-max-native
           grep -R -F 'shera_max_Int' .shera/e4-max-native --include='*.gen.c'
           grep -R -F 'shera_max_Text' .shera/e4-max-native --include='*.gen.c'
-      - name: E4 generic max CLI verify interpreter and native acceptance
-        run: |
-          set -euo pipefail
-          shera check examples/generics/max.sx
-          shera verify --tier=2 examples/generics/max.sx
-          shera run --tier=1 examples/generics/max.sx --act max_Int --args '[7,3]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == 7, d'
-          shera run --tier=1 examples/generics/max.sx --act max_Int --args '[2,9]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == 9, d'
-          shera run --tier=1 examples/generics/max.sx --act max_Text --args '["A","B"]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == "B", d'
-          shera run --tier=1 examples/generics/max.sx --act max_Text --args '["Z","B"]' | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] == "Z", d'
-          shera build-native examples/generics/max.sx --output .shera/e4-max-native
-          grep -R -F 'shera_max_Int' .shera/e4-max-native --include='*.gen.c'
-          grep -R -F 'shera_max_Text' .shera/e4-max-native --include='*.gen.c'
       - name: B3 freestanding WASM scalar emitter acceptance
         run: python -m unittest tests.test_b3_wasm -v
       - name: B1 capability checker acceptance
@@ -89,8 +77,6 @@ jobs:
 
       - name: SSSV Phase 2 bounded prototype acceptance (documented limits)
         run: python -m unittest tests.sssv_phase2.test_sssv_p2 -v
-      - name: SSSV Phase 3 100% PROVEN integer/boolean core acceptance
-        run: python -m unittest tests.sssv_phase3.test_sssv_p3 -v
       - name: SSSV Phase 3 100% PROVEN integer/boolean core acceptance
         run: python -m unittest tests.sssv_phase3.test_sssv_p3 -v
       - name: E5 verified Option and Result primitive collections
@@ -287,6 +273,7 @@ jobs:
           test "$status" -eq 4
           python -c 'import json; from pathlib import Path; d=json.loads(Path("/tmp/access-control-verification.json").read_text()); r=next(x for x in d if x["act"] == "claim_every_role_is_admin"); assert r["verdict"] == "BREACH", r; assert r["counter_example"]["variant"] == "User", r'
           shera run examples/access_control/main.sx | python -c 'import json,sys; d=json.load(sys.stdin); assert d["result"] is False, d; assert d["linked_realms"] == ["examples.access_control.types","examples.access_control.logic","examples.access_control.main"], d'
+  # Optional AI-model experiment only. This independent job never gates language acceptance.
   m2-benchmark-archive:
     name: M2 archival diagnostics (non-blocking)
     runs-on: ubuntu-latest
