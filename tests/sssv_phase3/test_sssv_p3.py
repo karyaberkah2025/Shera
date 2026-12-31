@@ -21,7 +21,7 @@ def parse_host_integer(raw: str) -> int:
     """Normalize an ASCII decimal host value before dispatching it to Shera."""
     if not isinstance(raw, str):
         raise ValueError("host integer input must be text")
-    normalized = raw.strip(" \\t\\r\\n")
+    normalized = raw.strip(" \t\r\n")
     if not re.fullmatch(r"[+-]?[0-9]+", normalized):
         raise ValueError("host integer must be ASCII decimal")
     value = int(normalized, 10)
