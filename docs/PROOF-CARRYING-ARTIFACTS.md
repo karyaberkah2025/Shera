@@ -138,7 +138,7 @@ Certificate verification authenticates the statement first, checks the trust-key
 
 ## P3.1 acceptance evidence
 
-P3.1 implementation and verification are complete within the stated membership/authenticity scope. GitHub Actions Runner #749 (run ID `53019403799`, final code commit `3cb8624e85bb0903177795fd9ec35ab25dfa899c`) completed with API conclusion **SUCCESS**. The dedicated P3.1 step reported `Ran 16 tests in 0.067s` and `OK`; the full regression suite reported `Ran 595 tests in 37.281s` and `OK`, then repeated with `Ran 595 tests in 35.536s` and `OK`.
+P3.1 implementation and verification are complete within the stated membership/authenticity scope. Final documentation-and-code commit `872fd453e8111d3a528b938047a3aca36f3ccab3` passed GitHub Actions Runner #750 (run ID `53019975398`, API conclusion **SUCCESS**). The dedicated P3.1 step reported `Ran 15 tests in 0.535s` and `OK`; the full regression suite reported `Ran 595 tests in 33.639s` and `OK`, then repeated with `Ran 595 tests in 31.994s` and `OK`.
 
 ## Remaining OPEN items
 

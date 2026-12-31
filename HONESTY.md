@@ -1483,7 +1483,7 @@ The claim is limited to Merkle membership and root authenticity. It is not a mat
 
 ### P3.1 acceptance evidence
 
-Final code commit \`3cb8624e85bb0903177795fd9ec35ab25dfa899c\` passed GitHub Actions Runner #749 (run ID \`53019403799\`, API conclusion **SUCCESS**). The dedicated P3.1 step reported 16 tests, 0.067s, \`OK\`. The full regression discovery reported \`Ran 595 tests in 37.281s\`, \`OK\`, and a second full discovery in the same Runner reported \`Ran 595 tests in 35.536s\`, \`OK\`. The P3 step and all existing CI validation steps in that workflow also passed.
+Final documentation-and-code commit \`872fd453e8111d3a528b938047a3aca36f3ccab3\` passed GitHub Actions Runner #750 (run ID \`53019975398\`, API conclusion **SUCCESS**). The dedicated P3.1 step reported \`Ran 15 tests in 0.535s\` and \`OK\`. Full regression discovery reported \`Ran 595 tests in 33.639s\` and \`OK\`, then repeated with \`Ran 595 tests in 31.994s\` and \`OK\`. The P3 step and all existing CI validation steps in that workflow also passed.
 
 ### P3.1 RED history — preserved
 
