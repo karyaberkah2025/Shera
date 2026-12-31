@@ -30,10 +30,7 @@ The Phase 4-D host-integer corpus calls `parse_host_integer`, the same explicit 
 | Text ABI rejection | WASM status 1/2/3/4 maps to TEXT_ARENA_EXHAUSTED/TEXT_INVALID_UTF8/TEXT_ABI_INVALID/PACT_GUARD_BREACH respectively | test_f_text_abi_category_corpus; TextArenaContractTests; TextLoweringParityTests |
 | Tampered signed WASM bytes | Authentication raises NativeAuthenticationError; execution rejects before module instantiation | test_tampered_signed_wasm_is_rejected_before_instantiation; test_e_signed_wasm_byte_mutation_authentication_before_instantiation |
 | Weak transitive bring under strict policy | Audit failure exit 8; no output artifact/directory is emitted | test_strict_weak_bring_build_returns_audit_exit_and_emits_no_artifact |
-| ASK domain breach (balance=-1 or balance=1000, with permitted=true) | Interpreter raises RuntimeGuardError; native executable exits 6 with runtime-guard diagnostic; WASM traps; rejected state remains uncommitted | test_int_guard_breach_is_quarantined_by_interpreter_native_and_wasm |
-| Tampered signed WASM bytes | Authentication raises NativeAuthenticationError; execution rejects before module instantiation | test_tampered_signed_wasm_is_rejected_before_instantiation |
 | Replay of a consumed WASM capability handle | Broker returns DENIED with invalid_or_consumed_capability_handle; event is recorded in the ledger | Covered by the Phase 4-C capability replay case and existing B3 broker acceptance |
-| Weak transitive bring under strict policy | Audit failure exit 8; no output artifact/directory is emitted | test_strict_weak_bring_build_returns_audit_exit_and_emits_no_artifact |
 
 ## Security correction: ASK is never elided
 
@@ -68,7 +65,7 @@ Regression coverage includes a scalar PROVEN act with both an ASK and a VOW: gen
 - WASM capability: one consumed-handle replay plus 100 forged/bool handles; exact existing DENIED reasons were recorded in `runtime_events`.
 - Signed WASM: 100 deterministic byte mutations; every case raised `NativeAuthenticationError` before `wasmtime.Module` instantiation.
 - Text ABI: 23 invalid UTF-8 payloads, 20 arena-exhaustion cases, 20 pointer-range cases, and a real WASM ASK breach returning status 4 (`PACT_GUARD_BREACH`). Status categories 1–4 were checked against the established mapping.
-- Campaign test pack: six unittest methods; observed execution was 0.900 seconds inside the unified acceptance run. The unified acceptance pack reported `Ran 574 tests in 23.858s — OK`; the dedicated Phase 4-D CI step also completed successfully.
+- Campaign test pack: six unittest methods; observed execution was 0.900 seconds inside the unified acceptance run. The unified acceptance pack reported `Ran 574 tests in 32.159s — OK`; the dedicated Phase 4-D CI step also completed successfully.
 
 ### Phase 4-D RED history — preserved
 
@@ -76,7 +73,7 @@ Regression coverage includes a scalar PROVEN act with both an ASK and a VOW: gen
 - Runner #707 (commit `3a590d8e98ba5ca0d120af97f6a21376521826b5`) was RED only on the same ledger assertion; the traversal corpus correction had removed the path-resolution errors.
 - Runner #714 (commit `69712ea232db37e7c4e51211e7554143ff377037`) was RED: the newly shared host parser used a double-escaped whitespace strip set, so the accepted ASCII-whitespace control raised ValueError in both Phase 3 and Phase 4-D. The helper was corrected to use the intended Python whitespace escapes; no assertion was weakened.
 - Corrections were test-only and evidence-driven: keep traversal targets resolvable outside the root; classify the initial `RETURNED` event separately and require every subsequent rejected attempt to be `DENIED`. A deterministic handle corpus excludes broker-minted handles to avoid random collision flakiness.
-- Runner #708/#709 validated the intermediate corrections; Runner #710 validated the Text ABI status-4 campaign; Runner #715 validated the final shared Phase 3/4-D host parser integration. No product runtime, DSA, lowering, mutation gate, or trust-budget changes were required.
+- Runner #708/#709 validated the intermediate corrections; Runner #710 validated the Text ABI status-4 campaign; Runner #715 validated the shared Phase 3/4-D parser; final integrated commit `3a7224e606fc1c3a0520cd504c9063c9b57b3cd8` passed Runner #718 (run ID `53008621730`, conclusion `SUCCESS`), including Phase 4-C sharing the same parser helper. No product runtime, DSA, lowering, mutation gate, or trust-budget changes were required.
 
 ### Residual OPEN work
 
