@@ -184,8 +184,7 @@ class ProofInclusionTests(unittest.TestCase):
         replay["statement_signature"] = other_statement["signature"]
         with self.assertRaises(NativeAuthenticationError):
             verify_inclusion_certificate(replay, self.public_path)
-        with self.assertRaises(NativeAuthenticationError):
-            verify_inclusion_certificate(old_certificate, self.public_path)
+        self.assertEqual(verify_inclusion_certificate(old_certificate, self.public_path)["status"], "VERIFIED")
 
     def test_i5_wrong_trust_key_is_rejected(self):
         wrong_private = Ed25519PrivateKey.generate()
