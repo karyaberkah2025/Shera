@@ -20,6 +20,7 @@ from src.interp.interpreter import Interpreter, RuntimeGuardError
 from src.ledger.native_auth import NativeAuthenticationError, verify_native_manifest
 from src.lower.lower import lower_native_act
 from src.parser.parser import parse
+from tests.sssv_phase3.test_sssv_p3 import parse_host_integer
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "examples/sssv_phase3/main.sx"
@@ -31,11 +32,8 @@ def cli_prefix():
 
 
 def host_normalize_int(raw: str, invoke_shera):
-    """Model the Phase 3 host boundary: normalize and bound before dispatch."""
-    value = int(raw.strip())
-    if not -(1 << 63) <= value < (1 << 63):
-        raise ValueError("host Int is outside signed Int64")
-    return invoke_shera(value)
+    """Use the shared Phase 3 host adapter normalization before dispatch."""
+    return invoke_shera(parse_host_integer(raw))
 
 
 class SSSVPhase4CE2EQuarantineTests(unittest.TestCase):
