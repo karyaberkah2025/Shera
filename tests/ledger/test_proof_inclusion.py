@@ -175,6 +175,7 @@ class ProofInclusionTests(unittest.TestCase):
         }
         changed["audit_chain"]["source_files_hash"] = "f" * 64
         changed["shera_source_files_hash"] = "f" * 64
+        changed["source_files_hash"] = "e" * 64
         changed.update(proof_manifest_fields(
             changed["audit_chain"], changed["module_ledgers"], changed["acts"]
         ))
