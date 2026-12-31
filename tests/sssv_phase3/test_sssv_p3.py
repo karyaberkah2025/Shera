@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import os
 import shutil
 import tempfile
@@ -14,6 +15,19 @@ from src.ledger.module_trust import module_ledger_path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PHASE_ROOT = "examples/sssv_phase3"
+
+
+def parse_host_integer(raw: str) -> int:
+    """Normalize an ASCII decimal host value before dispatching it to Shera."""
+    if not isinstance(raw, str):
+        raise ValueError("host integer input must be text")
+    normalized = raw.strip(" \\t\\r\\n")
+    if not re.fullmatch(r"[+-]?[0-9]+", normalized):
+        raise ValueError("host integer must be ASCII decimal")
+    value = int(normalized, 10)
+    if not -(1 << 63) <= value < (1 << 63):
+        raise ValueError("host Int is outside signed Int64")
+    return value
 
 
 class SSSVPhase3AcceptanceTests(unittest.TestCase):
@@ -99,7 +113,7 @@ class SSSVPhase3AcceptanceTests(unittest.TestCase):
         input_file = self.root / f"{PHASE_ROOT}/balance.txt"
         input_file.write_text("417\n", encoding="utf-8")
         raw = input_file.read_text(encoding="utf-8")
-        normalized = int(raw.strip())
+        normalized = parse_host_integer(raw)
         self.assertEqual(normalized, 417)
 
         status, stdout, stderr = self.invoke([
@@ -122,7 +136,7 @@ class SSSVPhase3AcceptanceTests(unittest.TestCase):
         input_file = self.root / f"{PHASE_ROOT}/invalid_balance.txt"
         input_file.write_text("not-an-integer\n", encoding="utf-8")
         with self.assertRaises(ValueError):
-            int(input_file.read_text(encoding="utf-8").strip())
+            parse_host_integer(input_file.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
