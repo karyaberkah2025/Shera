@@ -9,7 +9,7 @@ from src.runtime.text_abi import read_wasm_text
 
 
 class WasmCapabilityBroker:
-    """Host-minted opaque handles for the single admitted scalar operation."""
+    """Host-minted, single-use opaque handles for the admitted scalar operation."""
 
     def __init__(self):
         self._resources: dict[int, str] = {}
@@ -24,10 +24,17 @@ class WasmCapabilityBroker:
                 return handle
 
     def invoke(self, handle: int, left: int, right: int, wasmtime):
-        if isinstance(handle, bool) or handle not in self._resources:
+        if isinstance(handle, bool) or not isinstance(handle, int):
             self.events.append({"operation": "shera_host_add", "status": "DENIED", "reason": "invalid_or_missing_capability_handle"})
             raise wasmtime.Trap("Shera host capability denied")
-        if self._resources[handle] != "shera_host_add":
+
+        # Consume authority before validating the request: failed attempts cannot
+        # be retried, and a successful token cannot be replayed.
+        operation = self._resources.pop(handle, None)
+        if operation is None:
+            self.events.append({"operation": "shera_host_add", "status": "DENIED", "reason": "invalid_or_consumed_capability_handle"})
+            raise wasmtime.Trap("Shera host capability denied")
+        if operation != "shera_host_add":
             self.events.append({"operation": "shera_host_add", "status": "DENIED", "reason": "capability_operation_mismatch"})
             raise wasmtime.Trap("Shera host capability operation mismatch")
         if any(isinstance(value, bool) or not isinstance(value, int) or not -(1 << 31) <= value < (1 << 31) for value in (left, right)):
