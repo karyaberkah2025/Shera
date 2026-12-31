@@ -71,8 +71,8 @@ class F3BDifferentialZeroCostTests(unittest.TestCase):
             if "shera_native_panic();" in line
         ]
         self.assertEqual(len(guard_lines), 1, body)
-        self.assertIn("value >= 0", guard_lines[0])
-        self.assertIn("value <= 1000", guard_lines[0])
+        self.assertRegex(guard_lines[0], r"\(value\)\s*>=\s*\(0\)")
+        self.assertRegex(guard_lines[0], r"\(value\)\s*<=\s*\(1000\)")
         self.assertNotIn("shera_result", guard_lines[0])
 
     def test_shera_run_and_native_binary_return_identical_values(self):
