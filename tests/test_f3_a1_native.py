@@ -10,8 +10,10 @@ from unittest.mock import patch
 
 from src.ast.nodes import ActDecl, Expr, Param, Program, Stmt, TypeRef
 from src.interp.interpreter import Interpreter
+from src.dsa.native_proof import verify_native_semantics
 from src.dsa.range_proof import verify_int_range
 from src.dsa.solver import DSA_SEMANTICS as CURRENT_DSA_SEMANTICS
+from src.parser.parser import parse
 from src.lower.lower import (
     LOWERING_SEMANTICS,
     NativeLoweringError,
@@ -23,6 +25,40 @@ from src.lower.lower import (
 class F3A1NativeLoweringTests(unittest.TestCase):
     SOURCE_HASH = "test-source-sha256"
     DSA_SEMANTICS = CURRENT_DSA_SEMANTICS
+
+    def test_proven_elision_always_retains_ask_trust_boundary(self):
+        source = """realm tests.f3a1.ask_boundary
+act guarded [value ~ Int8] give Int8
+    pact
+        ask value >= 0
+        vow result >= 0
+{
+    give value
+}
+"""
+        program = parse(source)
+        act = next(item for item in program.acts if item.name == "guarded")
+        report, proof = verify_native_semantics(
+            program, act, self.SOURCE_HASH, tier=2
+        )
+        self.assertEqual(report.verdict, "PROVEN", report.explanation)
+        generated = lower_native_act(
+            act,
+            source_files_hash=self.SOURCE_HASH,
+            dsa_semantics=self.DSA_SEMANTICS,
+            semantic_proof=proof,
+            elide_guards=True,
+            program=program,
+        )
+        start = generated.index("int8_t shera_guarded(")
+        body = generated[start:generated.index("\n}", start) + 2]
+        guard_lines = [
+            line for line in body.splitlines()
+            if "shera_native_panic();" in line
+        ]
+        self.assertEqual(len(guard_lines), 1, body)
+        self.assertRegex(guard_lines[0], r"\(value\)\s*>=\s*\(0\)")
+        self.assertNotIn("shera_result", guard_lines[0])
 
     def test_a1_p1_int8_straight_line_lowers_to_native_c(self):
         act = ActDecl(

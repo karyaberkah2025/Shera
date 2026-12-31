@@ -1404,3 +1404,25 @@ The initial Shera Secure State Validator prototype is limited to a three-field U
 ## SSSV Phase 2 — documented prototype limitation
 
 SSSV Phase 2 Prototype Limitation: Even with host-side structural parsing and radical simplification, the current DSA fragment leaves residual UNKNOWN mutants in specific Text/Result patterns. This is a documented boundary of the current verifier. The prototype is merged as a 'Bounded Prototype with Documented Limits'.
+
+
+## SSSV Phase 4-C — ASK trust boundary and E2E quarantine (2026-12-31)
+
+Security finding: CLI PROVEN builds previously elided ASK domain guards (latent fail-closed defect surfaced by Phase 4-C); ASK is now never elided; VOW-only elision remains.
+
+The defect existed in both scalar lowering (src/lower/lower.py) and parity/aggregate lowering (src/lower/parity.py): ASK emission was conditional on not elide_guards. This allowed a PROVEN CLI build to remove the runtime precondition that constrained untrusted host input. DSA evidence about the act body/vows does not authorize removing this input trust boundary. Both emitters now always emit ASK checks; elide_guards controls VOW checks only.
+
+Because generated-code behavior is proof-bound, LOWERING_SEMANTICS was advanced from f3-a2-dsa-parity-c-v2 to f3-a2-dsa-parity-c-v3. require_native_semantic_proof and require_int_range_proof bind validation to the lowering identity; stale evidence for the prior emission semantics must not be reused. The CLI elide_guards decision rule itself was not changed. The Phase 4-C v2 DSA certificate correction, clang initialization, and signed-WASM tamper test were preserved.
+
+### Phase 4-C Runner history — RED results preserved
+
+- Runner #699, commit 44ff7a9b88d20de34d69acdc45344f3e3fa264a1, remains RED. The two Trap not raised failures were caused by ASK guard elision in CLI-built WASM output. This is the security defect Phase 4-C surfaced, not a harness failure.
+- Runner #700 remains RED. Test defects: missing verify_native_semantics import and an overly literal C-expression assertion. No production assertion was weakened.
+- Runner #701 remains RED. The scalar regression counted generic panic helpers outside the generated act body. The assertion was scoped to the act body while retaining the requirement for exactly the ASK guard and no VOW guard.
+- Runner #702 remains RED. The test used a literal escaped-newline delimiter instead of the generated C function terminator. The delimiter was corrected.
+
+### Phase 4-C acceptance evidence
+
+Runner #703 tested commit 93187345d1774bd4013c271d5bed9fb45ddd7310 and completed with conclusion SUCCESS (GitHub Actions run ID 53003310616). The unified acceptance pack reported Ran 568 tests in 32.180s and OK. The dedicated Phase 4-C tests passed, including the unchanged interpreter/native/WASM ASK-breach assertions for balance=-1 and balance=1000; the new scalar PROVEN regression passed and confirmed that ASK remains emitted while VOW may be elided.
+
+SSSV Phase 4-C is accepted within the tested scope only. Phase 4-D concurrency/GC/lifetime stress, host parser fuzzing, and the Breach Hunter campaign remain OPEN. No broader SSSV production-readiness claim is made by this acceptance.

@@ -52,7 +52,7 @@ class F3BDifferentialZeroCostTests(unittest.TestCase):
         self.assertEqual(self.entry["guard_decision"], "removed")
         self.assertTrue(self.entry["guards_removed"])
         self.assertFalse(self.entry["guards_retained"])
-        self.assertEqual(self.entry["lowering_semantics"], "f3-a2-dsa-parity-c-v2")
+        self.assertEqual(self.entry["lowering_semantics"], "f3-a2-dsa-parity-c-v3")
         self.assertEqual(len(self.entry["binary_sha256"]), 64)
         import hashlib
         self.assertEqual(
@@ -61,13 +61,19 @@ class F3BDifferentialZeroCostTests(unittest.TestCase):
         )
         self.assertTrue((OUTPUT / self.entry["binary"].replace(".so", ".gen.c")).is_file())
 
-    def test_generated_native_act_contains_no_ask_or_vow_runtime_guard(self):
+    def test_generated_native_act_retains_ask_and_elides_proven_vow_guards(self):
         c_path = OUTPUT / self.entry["binary"].replace(".so", ".gen.c")
         source = c_path.read_text(encoding="utf-8")
         start = source.index("int32_t shera_checksum(")
         body = source[start:source.index("\n}", start) + 2]
-        self.assertNotIn("if (", body)
-        self.assertNotIn("shera_native_panic", body)
+        guard_lines = [
+            line for line in body.splitlines()
+            if "shera_native_panic();" in line
+        ]
+        self.assertEqual(len(guard_lines), 1, body)
+        self.assertRegex(guard_lines[0], r"\(value\)\s*>=\s*\(0\)")
+        self.assertRegex(guard_lines[0], r"\(value\)\s*<=\s*\(1000\)")
+        self.assertNotIn("shera_result", guard_lines[0])
 
     def test_shera_run_and_native_binary_return_identical_values(self):
         for value in (0, 1, 7, 31, 127, 255, 500, 999, 1000):
