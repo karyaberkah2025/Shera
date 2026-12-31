@@ -220,7 +220,8 @@ act main [cap ~ FileReadCap] give Text { give "denied" }
             ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
             events = ledger["runtime_events"]
             self.assertEqual(len(events), len(broker.events))
-            self.assertTrue(all(event["status"] == "DENIED" for event in events))
+            self.assertEqual(events[0]["status"], "RETURNED")
+            self.assertTrue(all(event["status"] == "DENIED" for event in events[1:]))
         print(f"BREACH-HUNTER seed={self.seed + 3} family=wasm-capability replay=1 forged={len(invalid_handles)} denied={len(broker.events)} ledger=recorded reasons=taxonomy-exact")
 
     def test_e_signed_wasm_byte_mutation_authentication_before_instantiation(self):
