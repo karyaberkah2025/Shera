@@ -59,21 +59,28 @@ class E4WasmGenericBindingAcceptance(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "wasm"
-            with patch("src.dsa.range_proof.verify_int_range", wraps=verify_int_range) as issuer:
+            issued = []
+
+            def issue_and_capture(*args, **kwargs):
+                result = verify_int_range(*args, **kwargs)
+                issued.append((args, kwargs, result))
+                return result
+
+            with patch("src.dsa.range_proof.verify_int_range", side_effect=issue_and_capture) as issuer:
                 with redirect_stdout(io.StringIO()):
                     status = self._build_wasm(output)
             self.assertEqual(status, 0)
             int_calls = [
-                call for call in issuer.call_args_list
-                if call.args[1].name == "max_Int"
+                item for item in issued
+                if item[0][1].name == "max_Int"
             ]
             self.assertEqual(len(int_calls), 1)
-            self.assertTrue(int_calls[0].kwargs["native_abi_inputs"])
+            self.assertTrue(int_calls[0][1]["native_abi_inputs"])
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
             records = {item["act"]: item for item in manifest["acts"]}
             self.assertEqual(records["max_Int"]["range_verdict"], "PROVEN")
             self.assertEqual(records["max_Int"]["range_input_domain"], "native-int64-abi")
-            range_report, range_certificate = issuer.return_value
+            range_report, range_certificate = int_calls[0][2]
             self.assertEqual(range_report.verdict, "PROVEN")
             self.assertIsNotNone(range_certificate)
             from src.lower.lower import LOWERING_SEMANTICS
