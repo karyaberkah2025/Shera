@@ -50,11 +50,13 @@ act guarded [value ~ Int8] give Int8
             elide_guards=True,
             program=program,
         )
+        start = generated.index("int8_t shera_guarded(")
+        body = generated[start:generated.index("\\n}", start) + 2]
         guard_lines = [
-            line for line in generated.splitlines()
+            line for line in body.splitlines()
             if "shera_native_panic();" in line
         ]
-        self.assertEqual(len(guard_lines), 1, generated)
+        self.assertEqual(len(guard_lines), 1, body)
         self.assertRegex(guard_lines[0], r"\(value\)\s*>=\s*\(0\)")
         self.assertNotIn("shera_result", guard_lines[0])
 
