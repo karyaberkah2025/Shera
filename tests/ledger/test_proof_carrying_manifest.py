@@ -142,6 +142,11 @@ class ProofCarryingManifestTests(unittest.TestCase):
             },
             "import_chains": ["app -> transitive.synthetic"],
         }]
+        changed["audit_chain"]["module_ledgers"] = [{
+            "realm": "transitive.synthetic",
+            "module_artifact_sha256": "a" * 64,
+            "import_chains": ["app -> transitive.synthetic"],
+        }]
         # Sign the altered envelope to exercise the Merkle evidence check itself,
         # not merely the outer Ed25519 tamper detector.
         resigned = self._signed(changed)
