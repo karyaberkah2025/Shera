@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import random
-import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +22,7 @@ from src.parser.parser import parse
 from src.runtime.filesystem import FilesystemReadBroker
 from src.runtime.text_abi import TextABIError, TextArena, read_wasm_text
 from tests.sssv_phase3.test_sssv_p4c_e2e_quarantine import SOURCE
+from tests.sssv_phase3.test_sssv_p3 import parse_host_integer
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,15 +32,8 @@ INT64_MAX = (1 << 63) - 1
 
 
 def normalize_host_int(raw: str, invoke_shera):
-    """ASCII decimal normalization used at the SSSV host boundary."""
-    value_text = raw.strip(" \t\r\n")
-    if not re.fullmatch(r"[+-]?[0-9]+", value_text):
-        raise ValueError("host integer must be ASCII decimal")
-    value = int(value_text, 10)
-    if not INT64_MIN <= value <= INT64_MAX:
-        raise ValueError("host Int is outside signed Int64")
-    return invoke_shera(value)
-
+    """Exercise the same host parser used by the Phase 3 acceptance harness."""
+    return invoke_shera(parse_host_integer(raw))
 
 class _WasmtimeTrap:
     class Trap(Exception):
