@@ -44,6 +44,12 @@ SSSV Phase 3 Core is integrated and accepted for its bounded integer/boolean tra
 
 This status means **SSSV Phase 3 Core acceptance is GREEN / 100% PROVEN for the admitted core obligations**. It does not claim that the complete SSSV application, external storage integration, deployment hardening, operational monitoring, or all production threat scenarios have been accepted. Phase 2's documented limitation remains historically and technically distinct from Phase 3's accepted core.
 
+## SSSV Phase 4-A — Native bounded Result ABI
+
+native bounded Result<Int,Int> ABI verified with DSA payload range certificate; WASM Result lowering remains OPEN.
+
+P2-A v2 extends the existing DSA range-proof issuer to prove every payload in both canonical Result variants fits signed Int64 under successful asks. Native lowering requires that certificate and emits the deterministic `int32_t tag; int64_t value` ABI; the standalone executable wrapper preserves interpreter-compatible tagged JSON and the existing guard-failure exit code 6. The original SSSV Phase 3 fixture passed interpreter/native success and boundary parity, exact guard-breach exit-code checks, and fail-closed rejection of an unbounded Result payload. [Implementation commit `8c42a9ed7f2f3f7e325e8a37495401636d1d318f`](https://github.com/karyaberkah2025/Shera/commit/8c42a9ed7f2f3f7e325e8a37495401636d1d318f) and [Runner #681](https://github.com/karyaberkah2025/Shera/actions/runs/52977392707) completed SUCCESS. WASM Result lowering remains OPEN; Option/map remain excluded. E4 remains OPEN.
+
 ## E1-A Text runtime and DSA sequence model — CLOSED (bounded direct-Text scope)
 
 E1-A is accepted on exact commit `2f8a5ce23b20e8f328d3db64b556fd2eabe107db`; [Runner #504](https://github.com/karyaberkah2025/Shera/actions/runs/52705487829) completed **SUCCESS**, with all 51/51 steps green. The dedicated `tests/test_e1a_text.py` step passed all 11 tests, and the same run passed the complete regression suite.

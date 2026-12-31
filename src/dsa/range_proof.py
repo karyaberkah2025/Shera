@@ -129,6 +129,27 @@ def verify_int_range(
                 result_value = enc.translate(stmt.expr, types, typ, terms, old_terms)
                 if typ == "Int":
                     body_candidates.append(("return", result_value))
+                elif typ == "Result<Int,Int>":
+                    if not isinstance(result_value, dict) or result_value.get("__shape__") != typ:
+                        raise UnsupportedFragment("Result<Int,Int> return has no complete symbolic tagged payload")
+                    variants = enc.shapes.get(typ, {})
+                    payloads = result_value.get("__payloads__", {})
+                    if list(variants) != ["ResultOk", "ResultErr"]:
+                        raise UnsupportedFragment("Result<Int,Int> canonical variant order is unavailable")
+                    for variant_name, fields in variants.items():
+                        for field_name, field_type in fields.items():
+                            if field_type != "Int":
+                                raise UnsupportedFragment(
+                                    f"Result payload {variant_name}.{field_name} is not mathematical Int"
+                                )
+                            payload = payloads.get(variant_name, {}).get(field_name)
+                            if payload is None:
+                                raise UnsupportedFragment(
+                                    f"Result payload {variant_name}.{field_name} is not symbolically available"
+                                )
+                            body_candidates.append(
+                                (f"return-payload:{variant_name}.{field_name}", payload)
+                            )
                 gave = True
             else:
                 raise UnsupportedFragment(
@@ -197,10 +218,26 @@ def verify_int_range(
         )
         report = VerificationReport(
             verdict, act.name, program.realm, tier,
-            obligation=("all native int64-ABI inputs, locals, body/contract arithmetic intermediates and result fit signed int64" if native_abi_inputs else "all mathematical Int inputs, locals, body/contract arithmetic intermediates and result fit signed int64"),
+            obligation=(
+                "all native int64-ABI inputs, locals, body/contract arithmetic intermediates and every Result<Int,Int> variant payload fit signed int64"
+                if native_abi_inputs and str(act.return_type) == "Result<Int,Int>" else
+                "all native int64-ABI inputs, locals, body/contract arithmetic intermediates and result fit signed int64"
+                if native_abi_inputs else
+                "all mathematical Int inputs, locals, body/contract arithmetic intermediates and every Result<Int,Int> variant payload fit signed int64"
+                if str(act.return_type) == "Result<Int,Int>" else
+                "all mathematical Int inputs, locals, body/contract arithmetic intermediates and result fit signed int64"
+            ),
             counter_example=counterexample or None,
             explanation=(
-                ("DSA proved every native int64-ABI input, body value and retained ask/vow arithmetic intermediate is within signed int64" if native_abi_inputs else "DSA proved every mathematical Int input, body value and retained ask/vow arithmetic intermediate is within signed int64")
+                (
+                    "DSA proved every native int64-ABI input, body value, retained ask/vow arithmetic intermediate, and payload of every Result<Int,Int> variant is within signed int64"
+                    if native_abi_inputs and str(act.return_type) == "Result<Int,Int>" else
+                    "DSA proved every native int64-ABI input, body value and retained ask/vow arithmetic intermediate is within signed int64"
+                    if native_abi_inputs else
+                    "DSA proved every mathematical Int input, body value, retained ask/vow arithmetic intermediate, and payload of every Result<Int,Int> variant is within signed int64"
+                    if str(act.return_type) == "Result<Int,Int>" else
+                    "DSA proved every mathematical Int input, body value and retained ask/vow arithmetic intermediate is within signed int64"
+                )
                 if verdict == "PROVEN" else
                 "DSA found a value or contract/body intermediate outside signed int64"
                 if verdict == "BREACH" else
