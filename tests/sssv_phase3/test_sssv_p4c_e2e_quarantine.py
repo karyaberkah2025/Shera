@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -16,7 +17,7 @@ except ImportError:
 
 from src.ast.nodes import ActDecl, Expr, Param, TypeRef
 from src.interp.interpreter import Interpreter, RuntimeGuardError
-from src.ledger.native_auth import NativeAuthenticationError
+from src.ledger.native_auth import NativeAuthenticationError, verify_native_manifest
 from src.lower.lower import lower_native_act
 from src.parser.parser import parse
 
@@ -41,8 +42,10 @@ class SSSVPhase4CE2EQuarantineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.clang = shutil.which("clang-18") or shutil.which("clang")
-        if not cls.clang or wasmtime is None:
-            raise unittest.SkipTest("Phase 4-C requires clang and the pinned wasmtime runtime")
+        if not cls.clang:
+            raise unittest.SkipTest("clang not available")
+        if wasmtime is None:
+            raise unittest.SkipTest("Phase 4-C requires the pinned wasmtime runtime")
 
     def _build(self, output: Path, *, target="native", exe=False, signing_key=None):
         command = [
@@ -158,10 +161,20 @@ class SSSVPhase4CE2EQuarantineTests(unittest.TestCase):
             ))
             output = root / "signed-wasm"
             self._build(output, target="wasm32", signing_key=private_key)
-            wasm_path = next(output.glob("*.wasm"))
+            manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            entry = next(item for item in manifest["artifacts"] if item["kind"] == "wasm-module")
+            wasm_path = output / entry["binary"]
+            digest = hashlib.sha256(wasm_path.read_bytes()).hexdigest()
+            verify_native_manifest(manifest, public_key, wasm_path.name, digest)
+
             damaged = bytearray(wasm_path.read_bytes())
             damaged[-1] ^= 0x01
             wasm_path.write_bytes(damaged)
+            with self.assertRaises(NativeAuthenticationError):
+                verify_native_manifest(
+                    manifest, public_key, wasm_path.name,
+                    hashlib.sha256(wasm_path.read_bytes()).hexdigest(),
+                )
             with patch("wasmtime.Module") as module_constructor:
                 with self.assertRaises(NativeAuthenticationError):
                     execute_authenticated_wasm_fd(wasm_path, [417, True], public_key, act_name="main")
@@ -220,7 +233,9 @@ class SSSVPhase4CE2EQuarantineTests(unittest.TestCase):
 
     def test_strict_weak_bring_build_returns_audit_exit_and_emits_no_artifact(self):
         from tests.test_b3_wasm import B3WasmScalarAcceptance
-        B3WasmScalarAcceptance().test_wasm_strict_build_rejects_real_weak_transitive_bring_module_before_output()
+        helper = B3WasmScalarAcceptance()
+        helper.clang = self.clang
+        helper.test_wasm_strict_build_rejects_real_weak_transitive_bring_module_before_output()
 
 
 if __name__ == "__main__":
