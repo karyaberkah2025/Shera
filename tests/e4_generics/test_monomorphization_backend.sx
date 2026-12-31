@@ -1,0 +1,18 @@
+realm tests.e4_generics.backend
+
+act max[T ~ Ord] [a ~ T, b ~ T] give T
+    pact
+        vow result >= a
+        vow result >= b
+{
+    give flow a >= b then a else b
+}
+
+act verify_generic_symbol [a ~ Int, b ~ Int] give Int
+    pact
+        ask a != b
+        vow result >= a
+        vow result >= b
+{
+    give max[Int][a, b]
+}
