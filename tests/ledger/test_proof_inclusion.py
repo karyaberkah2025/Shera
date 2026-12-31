@@ -214,6 +214,10 @@ class ProofInclusionTests(unittest.TestCase):
         certificate["path"][0]["sibling"] = "0" * 64
         with self.assertRaises(NativeAuthenticationError):
             verify_inclusion_certificate(certificate, self.public_path)
+        empty_path = copy.deepcopy(certificate)
+        empty_path["path"] = []
+        with self.assertRaisesRegex(NativeAuthenticationError, "does not reach signed root"):
+            verify_inclusion_certificate(empty_path, self.public_path)
 
     def test_i4_certificate_replay_and_statement_swap_are_rejected(self):
         old_certificate = build_inclusion_certificate(self.manifest, self.act_key)
@@ -433,7 +437,9 @@ class ProofInclusionTests(unittest.TestCase):
         for field, value in (
             ("leaf_hash", "A" * 64),
             ("leaf_hash", "0" * 63),
+            ("leaf_payload", []),
             ("path", {}),
+            ("path", [{"sibling": "a" * 64, "side": "up"}]),
             ("key", ""),
             ("certificate_version", True),
         ):
