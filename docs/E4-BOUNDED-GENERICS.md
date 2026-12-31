@@ -1,6 +1,6 @@
 # E4 — Bounded Generics with Proof-Carrying Traits
 
-**Status: implementation in progress. E4 is OPEN.** This document is the binding scope for the first implementation slice; it does not claim that generic calls, monomorphization, native/WASM emission, or per-instantiation DSA acceptance are complete.
+**Status: implementation in progress. E4 is OPEN.** The repository now has a dedicated native backend fixture that exercises a concrete generic call and checks the emitted native symbol in CI. This is additional evidence for native monomorphization only; it does not close the full E4 gate.
 
 ## 1. Minimal syntax
 
@@ -45,7 +45,7 @@ The E4 acceptance gate must run on one exact commit and cover:
 2. Equality on a type variable without `Eq` is rejected by the checker.
 3. A custom form used as a generic argument is rejected.
 4. A ninth distinct instantiation is rejected with the exact limit diagnostic.
-5. The generated C/WASM symbols are concrete and mangled; no runtime generic dispatch is emitted.
+5. The generated C and native shared-object symbols are concrete and mangled; no runtime generic dispatch is emitted. WASM specialization remains a separate required proof and is not claimed by the native fixture.
 6. All E1–E3 regression tests remain green on the same Runner run.
 
 Until all six conditions pass on one Runner commit, E4 remains OPEN.
