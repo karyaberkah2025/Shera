@@ -1361,3 +1361,14 @@ The initial Shera Secure State Validator prototype is limited to a three-field U
 ## SSSV Phase 2 — documented prototype limitation
 
 SSSV Phase 2 Prototype Limitation: Even with host-side structural parsing and radical simplification, the current DSA fragment leaves residual UNKNOWN mutants in specific Text/Result patterns. This is a documented boundary of the current verifier. The prototype is merged as a 'Bounded Prototype with Documented Limits'.
+
+## 2026-12-31 — M2 CI isolation, E4 native evidence, and SSSV validator syntax failure
+
+- PR #42 isolates the archived M2 protocol/scoring steps into the independent `m2-benchmark-archive` job. It is not a dependency of `validate`. On Runner #646, the M2 archival job completed SUCCESS while the blocking `validate` job remained RED for the SSSV source failure described below.
+- Runner #643 initially rejected the first E4 backend fixture because its wrapper act called a second act. DSA returned `UNKNOWN` with the exact explanation `act calls are outside the straight-line DSA fragment`. The fixture was narrowed to direct generic Int/Text instantiations, not by weakening the verifier.
+- Runner #645 passed the revised E4 native backend step: generic source check, Tier 2 verification, native build, generated C symbol check for `shera_max_Int`, and native shared-object symbol lookup via `nm -D`. This is native backend evidence only; E4 remains OPEN because its complete binding acceptance scope is not closed.
+- Runner #646 passed the existing SSSV Phase 3 pure Integer/Boolean core acceptance after its mutation requirement was raised to 1.0. That is evidence for the existing core only, not for the new transaction-validator proposal.
+- The new `examples/sssv_phase3/validator.sx` proposal is NOT ACCEPTED. The lexer reports `unexpected character ':' at 44:20`, at the struct-field initializer syntax `new_balance: new_bal`. The same lexical error causes the host harness cases to fail while loading the source.
+- Runner #646's separate raw diagnostic job recorded: `parse=2 verify=9 mutation=2 host=1`. No DSA PROVEN result or mutation score is claimed for this validator; parsing fails before DSA or mutation can evaluate it. The exact user-provided contract was not rewritten to force GREEN.
+- The full Runner #646 `validate` job is RED at the unified acceptance pack: 553 tests ran, with one parser error for the new source and five host-harness failures cascading from that same lexer error. Later acceptance steps were skipped. The M2 archive job was SUCCESS.
+- This failure remains open pending an owner/architect decision on how the proposed struct-field construction should be expressed in Shera's actual grammar. The current parser's colon token is not part of the accepted syntax. No claim is made that the new bond-based validator works.
