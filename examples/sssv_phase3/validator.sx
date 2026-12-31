@@ -1,4 +1,4 @@
-realm sssv.core.validator
+realm examples.sssv_phase3.validator
 
 bring core.int
 bring core.bool
