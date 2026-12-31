@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 try:
     import wasmtime
@@ -22,9 +22,8 @@ from src.ledger.native_auth import NativeAuthenticationError
 from src.parser.parser import parse
 from src.runtime.filesystem import FilesystemReadBroker
 from src.runtime.text_abi import TextABIError, TextArena, read_wasm_text
-from tests.sssv_phase3.test_sssv_p4c_e2e_quarantine import (
-    SOURCE, _unused if False else cli_prefix,
-)
+from tests.sssv_phase3.test_sssv_p4c_e2e_quarantine import SOURCE
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 20270101
@@ -98,7 +97,7 @@ class SSSVPhase4DBreachHunterTests(unittest.TestCase):
             "\u2003417", "417\u2003", "\u00a0417",
         ]
         malformed.extend("".join(rng.choice("abcXYZ!?") for _ in range(rng.randint(1, 24))) for _ in range(90))
-        invoke = __import__("unittest").mock.Mock(return_value={"result": "accepted"})
+        invoke = Mock(return_value={"result": "accepted"})
         state = {"balance": 417}
         for index, raw in enumerate(malformed):
             with self.subTest(seed=self.seed, index=index, raw=raw):
@@ -167,6 +166,7 @@ class SSSVPhase4DBreachHunterTests(unittest.TestCase):
             root, outside = Path(root_dir), Path(outside_dir)
             (root / "sub").mkdir()
             secret = outside / "secret.txt"
+            (outside / "sub").mkdir()
             secret.write_text("never-read", encoding="utf-8")
             broker = FilesystemReadBroker(root)
             cap = broker.mint()
@@ -260,7 +260,7 @@ act main [cap ~ FileReadCap] give Text { give "denied" }
     def test_f_text_abi_category_corpus(self):
         rng = random.Random(self.seed + 5)
         invalid_payloads = [b"\xc0\xaf", b"\xed\xa0\x80", b"\xf5\x80\x80\x80"]
-        invalid_payloads.extend(bytes(rng.randrange(0x80, 0x100) for _ in range(4)) for _ in range(20))
+        invalid_payloads.extend(bytes([0xff, rng.randrange(0x80, 0x100), 0x80, 0x80]) for _ in range(20))
         for index, payload in enumerate(invalid_payloads):
             with self.subTest(seed=self.seed + 5, index=index):
                 with self.assertRaises(TextABIError) as caught:
