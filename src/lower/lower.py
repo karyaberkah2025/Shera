@@ -845,7 +845,6 @@ def lower_native_act(
             raise NativeLoweringError(
                 "wasm32 Result<Int,Int> requires a DSA PROVEN payload range certificate"
             )
-        from src.lower.lower import require_int_range_proof
         require_int_range_proof(
             range_proof,
             source_files_hash=source_files_hash,
