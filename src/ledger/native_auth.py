@@ -111,7 +111,7 @@ def build_proof_leaves(
         if key in module_keys:
             raise NativeAuthenticationError(f"duplicate module ledger identity: {key}")
         module_keys.add(key)
-        leaves.append({"key": key, "hash": _sha256_canonical(module_record)})
+        leaves.append({"key": key, "hash": _sha256_canonical(module_record["ledger"])})
 
     leaves.sort(key=lambda item: item["key"])
     if len({item["key"] for item in leaves}) != len(leaves):
