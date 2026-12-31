@@ -54,20 +54,42 @@ class SSSVPhase3AcceptanceTests(unittest.TestCase):
         status, stdout, stderr = self.build("development")
         self.assertEqual(status, 0, stderr + stdout)
 
-        # Check every module in the Phase 3 import graph, including the entrypoint.
-        for module in (
-            "examples.sssv_phase3.main",
-            "examples.sssv_phase3.strict_ledger",
-        ):
-            with self.subTest(module=module):
-                ledger_path = module_ledger_path(self.root, module)
-                evidence = json.loads(ledger_path.read_text(encoding="utf-8"))["module"]
-                self.assertEqual(evidence["mutation"]["unknown"], 0, evidence)
-                self.assertGreaterEqual(evidence["mutation"]["score"], 0.8, evidence)
-                self.assertTrue(evidence["acts"], evidence)
-                self.assertTrue(evidence["obligations"], evidence)
-                for obligation in evidence["obligations"]:
-                    self.assertEqual(obligation["verdict"], "PROVEN", obligation)
+        # The entrypoint is recorded in the project audit_chain; only brought
+        # modules receive separate .shera/modules sidecars.
+        project_ledger = json.loads(
+            (self.root / ".shera/ledger.json").read_text(encoding="utf-8")
+        )
+        audit_chain = project_ledger["audit_chain"]
+        entrypoint_realm = "examples.sssv_phase3.main"
+        entrypoint_acts = [
+            item for item in audit_chain["acts"]
+            if item["realm"] == entrypoint_realm
+        ]
+        self.assertTrue(entrypoint_acts, audit_chain)
+        for act in entrypoint_acts:
+            self.assertEqual(act["verdict"], "PROVEN", act)
+            self.assertEqual(act["mutation_unknown"], 0, act)
+            self.assertGreaterEqual(act["mutation_score"], 0.8, act)
+        entrypoint_obligations = [
+            item for item in audit_chain["obligations"]
+            if item["realm"] == entrypoint_realm
+        ]
+        self.assertTrue(entrypoint_obligations, audit_chain)
+        for obligation in entrypoint_obligations:
+            self.assertEqual(obligation["verdict"], "PROVEN", obligation)
+
+        imported_ledger_path = module_ledger_path(
+            self.root, "examples.sssv_phase3.strict_ledger"
+        )
+        imported_evidence = json.loads(
+            imported_ledger_path.read_text(encoding="utf-8")
+        )["module"]
+        self.assertEqual(imported_evidence["mutation"]["unknown"], 0, imported_evidence)
+        self.assertGreaterEqual(imported_evidence["mutation"]["score"], 0.8, imported_evidence)
+        self.assertTrue(imported_evidence["acts"], imported_evidence)
+        self.assertTrue(imported_evidence["obligations"], imported_evidence)
+        for obligation in imported_evidence["obligations"]:
+            self.assertEqual(obligation["verdict"], "PROVEN", obligation)
 
         status, stdout, stderr = self.build("strict")
         self.assertEqual(status, 0, stderr + stdout)
