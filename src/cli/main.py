@@ -902,7 +902,7 @@ def _foreign_boundary_record(act):
 
 
 def _native_exe_wrapper(act):
-    """Emit a scalar argv/main wrapper; native pact failures map to interpreter runtime exit 6."""
+    """Emit scalar argv parsing and scalar/Result JSON output; pact failures map to exit 6."""
     from src.lower.lower import NativeLoweringError
 
     scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
