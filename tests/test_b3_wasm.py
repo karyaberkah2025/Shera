@@ -490,7 +490,7 @@ act twice [x ~ Int8] give Int8
             self.assertEqual(broker.events[-1]["reason"], "invalid_or_consumed_capability_handle")
             self.assertEqual(broker.calls, 1)
 
-    def test_wasm_host_capability_is_consumed_on_invalid_payload(self):
+    def test_wasm_host_capability_is_consumed_on_runtime_overflow(self):
         from src.runtime.wasm_host import WasmCapabilityBroker
         with tempfile.TemporaryDirectory() as directory:
             wasm_path = self._compile_host_add(self._host_add_act(), directory)
@@ -508,8 +508,8 @@ act twice [x ~ Int8] give Int8
 
             handle = broker.mint()
             with self.assertRaises(wasmtime.Trap):
-                function(store, handle, 1 << 31, 1)
-            self.assertEqual(broker.events[-1]["reason"], "scalar_abi_range_violation")
+                function(store, handle, (1 << 31) - 1, 1)
+            self.assertEqual(broker.events[-1]["reason"], "Int32_result_overflow")
 
             with self.assertRaises(wasmtime.Trap):
                 function(store, handle, 1, 1)
