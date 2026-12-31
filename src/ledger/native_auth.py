@@ -296,8 +296,7 @@ def _verify_statement_envelope(
         type(statement["schema_version"]) is not int
         or statement["schema_version"] != 2
         or not _is_lower_sha256(statement["proof_root"])
-        or not isinstance(statement["source_files_hash"], str)
-        or not statement["source_files_hash"]
+        or not _is_lower_sha256(statement["source_files_hash"])
         or not isinstance(statement["dsa_semantics"], str)
         or not statement["dsa_semantics"]
         or not isinstance(statement["lowering_semantics"], str)
