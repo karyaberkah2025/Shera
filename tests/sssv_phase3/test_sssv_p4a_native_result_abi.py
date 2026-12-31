@@ -16,7 +16,6 @@ from src.interp.interpreter import Interpreter, RuntimeGuardError
 from src.lower.lower import NativeLoweringError, lower_native_act
 from src.parser.parser import parse
 from src.dsa.solver import DSA_SEMANTICS
-from src.lower.lower import LOWERING_SEMANTICS
 
 
 ROOT = Path(__file__).resolve().parents[2]
