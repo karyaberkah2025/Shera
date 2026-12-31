@@ -100,9 +100,44 @@ Any missing field, malformed evidence, identity mismatch, leaf mismatch, root mi
 - The existing sidecar ledger is embedded in the signed manifest. P3 adds an explicit Merkle commitment; it does not claim that the prior Ed25519 manifest referenced sidecars only by filename.
 - SSSV DSA, lowering, emitters, brokers, and fixtures are unchanged.
 
-## Explicit OPEN items
+## Per-act inclusion certificates and offline verification
 
-**Per-act inclusion certificates are OPEN and are not implemented.** A verifier currently recomputes the complete proof-leaf set and Merkle root. No claim is made that a single act can yet be independently verified against the root without processing all embedded proof evidence.
+P3.1 adds a signed root statement and standalone Merkle inclusion certificates without changing schema version 2 or any required P3 manifest field. The producer creates `proof_root_statement` before the primary manifest signature. Its `statement` contains exactly `schema_version`, `proof_root`, `source_files_hash`, `dsa_semantics`, and `lowering_semantics`; its Ed25519 signature uses the same signing key and the existing canonical JSON encoding. Ed25519 signatures are deterministic, so identical build inputs and signing key produce an identical statement envelope.
+
+A schema-v2 manifest created before P3.1 may omit `proof_root_statement` and remains valid through the existing loader. If the field is present, however, the loader must validate its shape, trust-key identity, signature, Merkle root, and build-identity fields. A malformed or invalid present statement is rejected; it is never silently ignored.
+
+A standalone certificate has this exact structure:
+
+```json
+{
+  "certificate_version": 1,
+  "key": "realm.act",
+  "leaf_hash": "<lowercase sha256>",
+  "path": [{"sibling": "<lowercase sha256>", "side": "left"}],
+  "statement": {
+    "schema_version": 2,
+    "proof_root": "<lowercase sha256>",
+    "source_files_hash": "<build source hash>",
+    "dsa_semantics": "<semantics id>",
+    "lowering_semantics": "<semantics id>"
+  },
+  "statement_signature": {
+    "algorithm": "Ed25519",
+    "key_id": "<sha256 raw public key>",
+    "value": "<base64 signature>"
+  }
+}
+```
+
+The `key` is either the canonical act identity `realm.act` or a transitive module identity `module:realm`. Path steps are ordered from the leaf toward the root. `side=left` means the sibling is concatenated before the running hash; `side=right` means it is concatenated after it. At odd-width levels, the final node is duplicated and the certificate records that duplicate as its sibling. A single-leaf tree has an empty path and its leaf hash is the root. An empty tree has no certificate.
+
+`shera verify-artifact PATH --trust-key KEY` reads and hashes the artifact through a no-follow, close-on-exec regular-file descriptor, authenticates the adjacent manifest, checks its full P3 proof set and binary digest, and emits a JSON verdict. It never loads or executes the artifact. `--act NAME` selects a proof key; an unqualified act name that matches multiple realms is rejected and requires `realm.act`. `--emit-proof FILE` writes a standalone certificate and requires a signed root statement. `shera verify-proof FILE --trust-key KEY` verifies a certificate using only that certificate and the trust key, with no manifest, artifact, or audit chain.
+
+Certificate verification authenticates the statement first, checks the trust-key `key_id`, validates every field and lowercase 64-character digest, folds the path with SHA-256(left bytes || right bytes), and requires the result to equal the signed root. This proves membership and root authenticity only. It does not re-run Z3 or independently re-prove the DSA semantics; mathematical PCC re-verification remains a separate P4 scope.
+
+## Remaining OPEN items
+
+Concurrency/GC/lifetime stress and broader platform portability remain outside this P3.1 scope. Schema-v2 native/WASM artifacts are authenticated by this manifest contract; no broader production-readiness claim is implied.
 
 Concurrency/GC/lifetime stress and broader platform portability remain outside this P3 scope. Schema-v2 native/WASM artifacts are authenticated by this manifest contract; no broader production-readiness claim is implied.
 

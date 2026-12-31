@@ -242,6 +242,197 @@ def sign_native_manifest(manifest: dict[str, Any], private_key_path: str | Path)
     return payload
 
 
+
+def _is_lower_sha256(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
+def build_proof_root_statement(
+    payload: dict[str, Any], private_key_path: str | Path
+) -> dict[str, Any]:
+    """Create a separately signed statement binding the Merkle root to build identity."""
+    key = _load_private_key(private_key_path)
+    statement = {
+        "schema_version": payload.get("schema_version"),
+        "proof_root": payload.get("proof_root"),
+        "source_files_hash": payload.get("source_files_hash"),
+        "dsa_semantics": payload.get("dsa_semantics"),
+        "lowering_semantics": payload.get("lowering_semantics"),
+    }
+    if (
+        statement["schema_version"] != 2
+        or not _is_lower_sha256(statement["proof_root"])
+        or not isinstance(statement["source_files_hash"], str)
+        or not statement["source_files_hash"]
+        or not isinstance(statement["dsa_semantics"], str)
+        or not statement["dsa_semantics"]
+        or not isinstance(statement["lowering_semantics"], str)
+        or not statement["lowering_semantics"]
+    ):
+        raise NativeAuthenticationError("cannot sign malformed proof-root statement")
+    signature = key.sign(canonical_native_json(statement))
+    return {
+        "statement": statement,
+        "signature": {
+            "algorithm": "Ed25519",
+            "key_id": hashlib.sha256(_raw_public_key(key.public_key())).hexdigest(),
+            "value": base64.b64encode(signature).decode("ascii"),
+        },
+    }
+
+
+def _verify_statement_envelope(
+    statement: Any, signature_envelope: Any, public_key_path: str | Path
+):
+    if not isinstance(statement, dict) or set(statement) != {
+        "schema_version", "proof_root", "source_files_hash",
+        "dsa_semantics", "lowering_semantics",
+    }:
+        raise NativeAuthenticationError("proof-root statement is malformed")
+    if (
+        type(statement["schema_version"]) is not int
+        or statement["schema_version"] != 2
+        or not _is_lower_sha256(statement["proof_root"])
+        or not isinstance(statement["source_files_hash"], str)
+        or not statement["source_files_hash"]
+        or not isinstance(statement["dsa_semantics"], str)
+        or not statement["dsa_semantics"]
+        or not isinstance(statement["lowering_semantics"], str)
+        or not statement["lowering_semantics"]
+    ):
+        raise NativeAuthenticationError("proof-root statement fields are malformed")
+    if not isinstance(signature_envelope, dict) or set(signature_envelope) != {
+        "algorithm", "key_id", "value"
+    }:
+        raise NativeAuthenticationError("proof-root statement signature is malformed")
+    key = _load_public_key(public_key_path)
+    expected_key_id = hashlib.sha256(_raw_public_key(key)).hexdigest()
+    if (
+        signature_envelope.get("algorithm") != "Ed25519"
+        or signature_envelope.get("key_id") != expected_key_id
+        or not isinstance(signature_envelope.get("value"), str)
+    ):
+        raise NativeAuthenticationError("proof-root statement uses an untrusted signing key")
+    try:
+        raw_signature = base64.b64decode(signature_envelope["value"], validate=True)
+        key.verify(raw_signature, canonical_native_json(statement))
+    except Exception as exc:
+        raise NativeAuthenticationError("proof-root statement signature is invalid") from exc
+    return statement
+
+
+def verify_proof_root_statement(payload: dict[str, Any], public_key_path: str | Path) -> None:
+    envelope = payload.get("proof_root_statement")
+    if not isinstance(envelope, dict) or set(envelope) != {"statement", "signature"}:
+        raise NativeAuthenticationError("proof_root_statement is malformed")
+    statement = _verify_statement_envelope(
+        envelope["statement"], envelope["signature"], public_key_path
+    )
+    expected = {
+        "schema_version": payload.get("schema_version"),
+        "proof_root": payload.get("proof_root"),
+        "source_files_hash": payload.get("source_files_hash"),
+        "dsa_semantics": payload.get("dsa_semantics"),
+        "lowering_semantics": payload.get("lowering_semantics"),
+    }
+    if statement != expected:
+        raise NativeAuthenticationError("proof-root statement does not match native manifest identity")
+
+
+def _proof_path(proof_leaves: list[dict[str, str]], target_index: int) -> list[dict[str, str]]:
+    level = [bytes.fromhex(item["hash"]) for item in proof_leaves]
+    index = target_index
+    path = []
+    while len(level) > 1:
+        if len(level) % 2:
+            level.append(level[-1])
+        sibling_index = index - 1 if index % 2 else index + 1
+        sibling_side = "left" if index % 2 else "right"
+        path.append({"sibling": level[sibling_index].hex(), "side": sibling_side})
+        level = [
+            hashlib.sha256(level[offset] + level[offset + 1]).digest()
+            for offset in range(0, len(level), 2)
+        ]
+        index //= 2
+    return path
+
+
+def build_inclusion_certificate(
+    payload: dict[str, Any], key: str
+) -> dict[str, Any]:
+    statement_envelope = payload.get("proof_root_statement")
+    if not isinstance(statement_envelope, dict):
+        raise NativeAuthenticationError("manifest has no signed proof-root statement")
+    leaves = payload.get("proof_leaves")
+    if not isinstance(leaves, list) or not leaves:
+        raise NativeAuthenticationError("empty proof tree has no inclusion certificates")
+    matches = [index for index, item in enumerate(leaves) if isinstance(item, dict) and item.get("key") == key]
+    if len(matches) != 1:
+        raise NativeAuthenticationError(f"proof key is missing or duplicated: {key}")
+    index = matches[0]
+    leaf = leaves[index]
+    if set(leaf) != {"key", "hash"} or not _is_lower_sha256(leaf["hash"]):
+        raise NativeAuthenticationError("manifest proof leaf is malformed")
+    return {
+        "certificate_version": 1,
+        "key": key,
+        "leaf_hash": leaf["hash"],
+        "path": _proof_path(leaves, index),
+        "statement": statement_envelope["statement"],
+        "statement_signature": statement_envelope["signature"],
+    }
+
+
+def verify_inclusion_certificate(
+    certificate: Any, public_key_path: str | Path
+) -> dict[str, Any]:
+    required = {
+        "certificate_version", "key", "leaf_hash", "path",
+        "statement", "statement_signature",
+    }
+    if not isinstance(certificate, dict) or set(certificate) != required:
+        raise NativeAuthenticationError("inclusion certificate has an invalid shape")
+    if type(certificate["certificate_version"]) is not int or certificate["certificate_version"] != 1:
+        raise NativeAuthenticationError("unsupported inclusion certificate version")
+    if not isinstance(certificate["key"], str) or not certificate["key"]:
+        raise NativeAuthenticationError("inclusion certificate key is malformed")
+    if not _is_lower_sha256(certificate["leaf_hash"]):
+        raise NativeAuthenticationError("inclusion certificate leaf_hash must be lowercase SHA-256")
+    statement = _verify_statement_envelope(
+        certificate["statement"], certificate["statement_signature"], public_key_path
+    )
+    path = certificate["path"]
+    if not isinstance(path, list):
+        raise NativeAuthenticationError("inclusion certificate path must be a list")
+    current = bytes.fromhex(certificate["leaf_hash"])
+    for step in path:
+        if not isinstance(step, dict) or set(step) != {"sibling", "side"}:
+            raise NativeAuthenticationError("inclusion certificate path step is malformed")
+        if not _is_lower_sha256(step["sibling"]):
+            raise NativeAuthenticationError("inclusion certificate sibling must be lowercase SHA-256")
+        if step["side"] not in ("left", "right"):
+            raise NativeAuthenticationError("inclusion certificate path side is invalid")
+        sibling = bytes.fromhex(step["sibling"])
+        current = (
+            hashlib.sha256(sibling + current).digest()
+            if step["side"] == "left"
+            else hashlib.sha256(current + sibling).digest()
+        )
+    if current.hex() != statement["proof_root"]:
+        raise NativeAuthenticationError("inclusion certificate Merkle path does not reach signed root")
+    return {
+        "status": "VERIFIED",
+        "key": certificate["key"],
+        "leaf_hash": certificate["leaf_hash"],
+        "proof_root": statement["proof_root"],
+        "source_files_hash": statement["source_files_hash"],
+    }
+
+
 def verify_native_manifest(
     manifest: dict[str, Any],
     public_key_path: str | Path,
@@ -277,6 +468,8 @@ def verify_native_manifest(
     if missing:
         raise NativeAuthenticationError("native manifest is incomplete: " + ", ".join(missing))
     verify_proof_manifest(payload)
+    if "proof_root_statement" in payload:
+        verify_proof_root_statement(payload, public_key_path)
 
     artifacts = payload.get("artifacts")
     if not isinstance(artifacts, list):
