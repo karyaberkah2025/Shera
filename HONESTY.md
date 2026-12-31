@@ -30,6 +30,7 @@ This is the current implementation boundary. Historical audit entries below rema
 | Broad platform portability | Not implemented | Strict native executable relies on Linux /proc/self/fd; WASM is freestanding wasm32 |
 | ABDR end-to-end automatic repair | Not implemented | Detection/explanation and mutation suggestions exist; automatic patch + regression + re-verification incomplete |
 | SSSV Phase 3 Core | ACCEPTED — bounded 100% PROVEN integer/boolean core | PR #45 is merged. Core DSA obligations are PROVEN with zero UNKNOWN mutations and mutation score ≥0.8; dedicated host validator harness passed 8 tests. [Post-merge Runner #668](https://github.com/karyaberkah2025/Shera/actions/runs/52940010859) completed SUCCESS. This is core acceptance, not proof of complete production deployment readiness. |
+| SSSV Phase 4-B bounded WASM Result ABI | ACCEPTED — DSA-certified bounded Result<Int,Int> | WASM32 `shera_main` export empirically confirmed sret ABI `(i32, i64, i32) -> ()`; 16-byte struct layout is statically asserted. Five interpreter parity vectors, two Wasmtime guard traps, and fail-closed unbounded Result test passed. E4 WASM generic binding remains OPEN; Option/map/List and other aggregate types remain excluded. [Runner #687](https://github.com/karyaberkah2025/Shera/actions/runs/52984450348) completed SUCCESS. |
 | Bootable OS/kernel | Not implemented | Long-term design goal only |
 
 ## E4 bounded generics — OPEN; native monomorphization integrated
@@ -49,6 +50,18 @@ This status means **SSSV Phase 3 Core acceptance is GREEN / 100% PROVEN for the 
 native bounded Result<Int,Int> ABI verified with DSA payload range certificate; WASM Result lowering remains OPEN.
 
 P2-A v2 extends the existing DSA range-proof issuer to prove every payload in both canonical Result variants fits signed Int64 under successful asks. Native lowering requires that certificate and emits the deterministic `int32_t tag; int64_t value` ABI; the standalone executable wrapper preserves interpreter-compatible tagged JSON and the existing guard-failure exit code 6. The original SSSV Phase 3 fixture passed interpreter/native success and boundary parity, exact guard-breach exit-code checks, and fail-closed rejection of an unbounded Result payload. [Implementation commit `8c42a9ed7f2f3f7e325e8a37495401636d1d318f`](https://github.com/karyaberkah2025/Shera/commit/8c42a9ed7f2f3f7e325e8a37495401636d1d318f) and [Runner #681](https://github.com/karyaberkah2025/Shera/actions/runs/52977392707) completed SUCCESS. WASM Result lowering remains OPEN; Option/map remain excluded. E4 remains OPEN.
+
+## SSSV Phase 4-B — WASM bounded Result ABI
+
+WASM bounded Result<Int,Int> ABI verified with DSA payload range certificate. WASM execution correctly traps on guard breach via C abort() translation.
+
+The P2-B implementation threads the target through the parity emitter and keeps its C preamble target-specific: native emission retains the libc/setjmp panic path, while freestanding wasm32 uses only the freestanding headers and `__builtin_trap()`. The WASM export was inspected through Wasmtime and empirically reported `params=['i32', 'i64', 'i32'], results=[]`, confirming the wasm32 C ABI's hidden sret pointer. The host acceptance test allocates 16 bytes in exported linear memory, passes the scratch pointer as the first argument, and reads the tag at offset 0 and Int64 payload at offset 8. Compile-time assertions enforce a 16-byte struct and payload offset 8.
+
+Acceptance covers five interpreter/WASM parity vectors: `(417,true)`, `(417,false)`, `(0,true)`, `(999,true)`, and `(999,false)`; ask-guard breaches at `(-1,true)` and `(1000,true)` trap in Wasmtime; and unbounded Result lowering without a DSA range certificate remains rejected. The full validate workflow ran 555 regression tests successfully, and the dedicated P2-B test ran all 3 tests successfully.
+
+P2-A native implementation: commit [`d9437b01658cac3397864bc0641fa2de99ed111d`](https://github.com/karyaberkah2025/Shera/commit/d9437b01658cac3397864bc0641fa2de99ed111d), [Runner #682](https://github.com/karyaberkah2025/Shera/actions/runs/52977806987) SUCCESS. P2-B WASM implementation: commit [`4207455eca7198a1329c60d022469e13945710f7`](https://github.com/karyaberkah2025/Shera/commit/4207455eca7198a1329c60d022469e13945710f7), [Runner #687](https://github.com/karyaberkah2025/Shera/actions/runs/52984450348) SUCCESS.
+
+This acceptance is limited to the DSA-certified bounded `Result<Int,Int>` ABI. E4 bounded generics WASM binding remains OPEN. Option, map, List, and all other aggregate types remain excluded from wasm32 lowering. E4 remains OPEN.
 
 ## E1-A Text runtime and DSA sequence model — CLOSED (bounded direct-Text scope)
 
