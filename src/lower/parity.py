@@ -12,6 +12,13 @@ from src.lower.lower import (
 
 _SCALAR = {"Bool", "Int8", "Int16", "Int32", "Int64", "Int"}
 _INTN = {"Int8", "Int16", "Int32", "Int64"}
+_RESULT_INT = "Result<Int,Int>"
+
+
+@dataclass(frozen=True)
+class _BuiltinField:
+    name: str
+    type: str
 
 
 def _shape_index(program: Program):
@@ -31,6 +38,8 @@ def _ctype(typ: str, shapes: dict[str, Any], source_hash: str, dsa_semantics: st
     if typ in _SCALAR:
         return c_type(typ, range_proof, source_files_hash=source_hash,
                       dsa_semantics=dsa_semantics)
+    if typ == _RESULT_INT:
+        return "shera_result_int_int"
     if typ == "List<Int>":
         return "shera_list_int"
     if typ in shapes:
@@ -106,8 +115,10 @@ def _infer(expr: Expr, env: dict[str, str], shapes: dict[str, Any],
                 raise NativeLoweringError(f"{expr.value} requires Bool operands")
             return "Bool"
         if expr.value in ("==", "!=", "<", "<=", ">", ">="):
-            if left != right or left not in _SCALAR:
-                raise NativeLoweringError("native comparisons require matching scalar operands")
+            if left != right or (left not in _SCALAR and left != _RESULT_INT):
+                raise NativeLoweringError("native comparisons require matching scalar operands or Result<Int,Int> equality")
+            if left == _RESULT_INT and expr.value not in ("==", "!="):
+                raise NativeLoweringError("Result<Int,Int> supports equality comparisons only")
             return "Bool"
         if expr.value in ("+", "-", "*", "/", "%") and left == right and left in _INTN | {"Int"}:
             return left
@@ -138,6 +149,11 @@ def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any]
         if target.kind == "ident" and target.value in owners:
             owner = owners[target.value]
             tag, fields = shapes[owner][target.value]
+            if owner == _RESULT_INT:
+                if len(expr.children) != 2 or len(fields) != 1:
+                    raise NativeLoweringError(f"variant {target.value} requires one Int payload")
+                payload = _emit(expr.children[1], env, "Int", shapes, owners)
+                return f"((shera_result_int_int){{.tag={tag}, .value=({payload})}})"
             c_owner = f"shera_shape_{_safe_c_identifier(owner)}"
             payloads = []
             for child, field in zip(expr.children[1:], fields):
@@ -185,6 +201,9 @@ def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any]
             operand_type = _infer(expr.children[0], env, shapes, owners)
             left = _emit(expr.children[0], env, operand_type, shapes, owners)
             right = _emit(expr.children[1], env, operand_type, shapes, owners)
+            if operand_type == _RESULT_INT:
+                equal = f"shera_result_int_int_equal(({left}), ({right}))"
+                return equal if op == "==" else f"(!{equal})"
             return f"(({left}) {op} ({right}))"
         left = _emit(expr.children[0], env, expected, shapes, owners)
         right = _emit(expr.children[1], env, expected, shapes, owners)
@@ -333,7 +352,7 @@ def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
             code.append(f"    {_ctype(return_type, shapes, source_hash or '', dsa_semantics, range_proof)} shera_result = {_emit(stmt.expr, env, return_type, shapes, owners)};")
             env["result"] = return_type
             if not elide_guards:
-                if return_type not in _SCALAR and vows:
+                if return_type not in _SCALAR and return_type != _RESULT_INT and vows:
                     raise NativeLoweringError("aggregate return vows are outside the F3-A2 native fragment")
                 for vow in vows:
                     if _infer(vow, env, shapes, owners, "Bool") != "Bool":
@@ -364,6 +383,13 @@ def lower_native_parity_act(
     from src.lower.lower import require_native_semantic_proof
 
     shapes, owners = _shape_index(program)
+    if str(act.return_type) == _RESULT_INT:
+        shapes[_RESULT_INT] = {
+            "ResultOk": (0, [_BuiltinField("value", "Int")]),
+            "ResultErr": (1, [_BuiltinField("error", "Int")]),
+        }
+        owners["ResultOk"] = _RESULT_INT
+        owners["ResultErr"] = _RESULT_INT
     if act.foreign:
         raise NativeLoweringError("F3-A2 native parity does not lower foreign acts")
     if any(stmt.kind == "loop" for stmt in act.body):
@@ -371,18 +397,28 @@ def lower_native_parity_act(
             "loop lowering excluded: DSA proves INVARIANT/BOUNDED control flow, but the current Int64 range proof does not yet cover loop-carried values and intermediates"
         )
     if any(
-        str(param.type) in ("Option<Int>", "Result<Int,Int>")
-        or str(param.type).startswith("Option<") or str(param.type).startswith("Result<")
+        str(param.type).startswith(("Option<", "Result<"))
         for param in act.params
-    ) or str(act.return_type).startswith(("Option<", "Result<")):
+    ) or str(act.return_type).startswith("Option<") or (
+        str(act.return_type).startswith("Result<") and str(act.return_type) != _RESULT_INT
+    ):
         raise NativeLoweringError(
-            "Option/Result/map lowering excluded: current concrete DSA instances use mathematical Int payloads, while native ABI is signed Int64 and no aggregate-payload range certificate is issued"
+            "Option/Result/map lowering excluded: only a DSA-certified Result<Int,Int> return is admitted"
         )
     if elide_guards or semantic_proof is not None:
         require_native_semantic_proof(
             semantic_proof, act, source_files_hash=source_files_hash,
             dsa_semantics=dsa_semantics,
         )
+    if str(act.return_type) == _RESULT_INT:
+        if range_proof is None:
+            raise NativeLoweringError(
+                "Result<Int,Int> native lowering requires a DSA PROVEN payload range certificate"
+            )
+        if range_proof.input_domain != "native-int64-abi":
+            raise NativeLoweringError(
+                "Result<Int,Int> native lowering requires a native-int64-abi payload range certificate"
+            )
     if range_proof is not None:
         require_int_range_proof(
             range_proof, source_files_hash=source_files_hash,
@@ -448,8 +484,10 @@ def lower_native_parity_act(
         params.append(f"{_ctype(typ, shapes, source_files_hash, dsa_semantics, range_proof)} {_safe_c_identifier(param.name)}")
         env[param.name] = typ
     return_type = str(act.return_type)
-    if return_type.startswith(("Option<", "Result<")):
-        raise NativeLoweringError("Option/Result/map lowering excluded: concrete DSA Int payloads lack a signed-Int64 aggregate range certificate")
+    if return_type.startswith("Option<") or (
+        return_type.startswith("Result<") and return_type != _RESULT_INT
+    ):
+        raise NativeLoweringError("Option/Result/map lowering excluded: only a DSA-certified Result<Int,Int> return is admitted")
     if return_type not in _SCALAR | {"List<Int>"} | set(shapes):
         raise NativeLoweringError(f"unsupported native return type: {return_type}")
     if return_type in shapes:
@@ -458,6 +496,8 @@ def lower_native_parity_act(
         raise NativeLoweringError("List-valued act returns are outside the DSA F2-B proof fragment")
     if return_type == "Int" and range_proof is None:
         raise NativeLoweringError("Int return requires a DSA PROVEN range proof")
+    if return_type == _RESULT_INT and range_proof is None:
+        raise NativeLoweringError("Result<Int,Int> return requires a DSA PROVEN payload range proof")
     for shape in program.shapes:
         for _, fields in shape.variants:
             for field in fields:
@@ -513,7 +553,7 @@ def lower_native_parity_act(
     if not elide_guards and act.vows:
         # F3-A2 deliberately rejects aggregate results in vows until the aggregate
         # equality lowering is independently implemented.
-        if return_type not in _SCALAR:
+        if return_type not in _SCALAR and return_type != _RESULT_INT:
             raise NativeLoweringError("aggregate return vows are outside the F3-A2 native fragment")
     includes = """#include <stdbool.h>
 #include <stdint.h>
@@ -526,6 +566,10 @@ static int shera_native_guard_env_active = 0;
 static void shera_native_panic(void) {
     if (shera_native_guard_env_active) longjmp(shera_native_guard_env, 1);
     abort();
+}
+typedef struct { int32_t tag; int64_t value; } shera_result_int_int;
+static bool shera_result_int_int_equal(shera_result_int_int a, shera_result_int_int b) {
+    return a.tag == b.tag && a.value == b.value;
 }
 typedef struct { const int64_t *data; size_t len; } shera_list_int;
 static int64_t shera_list_at(shera_list_int xs, int64_t i) {
