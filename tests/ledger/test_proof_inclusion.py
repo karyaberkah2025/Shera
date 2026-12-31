@@ -18,7 +18,9 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from src.cli.main import cmd_verify_artifact
+from src.cli.main import cmd_verify_artifact, cmd_verify_proof
+import wasmtime
+
 from src.ledger.native_auth import (
     NativeAuthenticationError,
     build_inclusion_certificate,
@@ -265,7 +267,7 @@ class ProofInclusionTests(unittest.TestCase):
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout), patch("ctypes.CDLL", side_effect=AssertionError("CDLL called")), patch(
             "subprocess.run", side_effect=AssertionError("subprocess.run called")
-        ):
+        ), patch.object(wasmtime, "Module", side_effect=AssertionError("wasmtime.Module called")):
             status = cmd_verify_artifact(args)
         self.assertEqual(status, 0)
         self.assertTrue(proof_file.is_file())
@@ -309,6 +311,46 @@ class ProofInclusionTests(unittest.TestCase):
             self.manifest["proof_root_statement"],
             second_manifest["proof_root_statement"],
         )
+
+    def test_verify_proof_cli_and_legacy_v2_statement_compatibility(self):
+        certificate_path = self.root / "cli-proof.json"
+        certificate_path.write_text(
+            json.dumps(build_inclusion_certificate(self.manifest, self.act_key)),
+            encoding="utf-8",
+        )
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            status = cmd_verify_proof(SimpleNamespace(
+                file=str(certificate_path), trust_key=str(self.public_path)
+            ))
+        self.assertEqual(status, 0)
+        self.assertEqual(json.loads(stdout.getvalue())["status"], "VERIFIED")
+
+        legacy = {
+            key: copy.deepcopy(value)
+            for key, value in self.manifest.items()
+            if key not in ("signature", "proof_root_statement")
+        }
+        legacy_signed = self._signed(legacy)
+        from src.ledger.native_auth import verify_native_manifest
+        payload = verify_native_manifest(
+            legacy_signed, self.public_path, self.artifact.name, self.digest
+        )
+        self.assertNotIn("proof_root_statement", payload)
+
+    def test_present_invalid_root_statement_fails_closed(self):
+        changed = {
+            key: copy.deepcopy(value)
+            for key, value in self.manifest.items()
+            if key != "signature"
+        }
+        changed["proof_root_statement"]["statement"]["proof_root"] = "0" * 64
+        resigned = self._signed(changed)
+        from src.ledger.native_auth import verify_native_manifest
+        with self.assertRaisesRegex(NativeAuthenticationError, "proof-root statement"):
+            verify_native_manifest(
+                resigned, self.public_path, self.artifact.name, self.digest
+            )
 
     def test_malformed_certificate_fields_fail_closed(self):
         certificate = build_inclusion_certificate(self.manifest, self.act_key)
