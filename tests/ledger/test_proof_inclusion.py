@@ -176,8 +176,20 @@ class ProofInclusionTests(unittest.TestCase):
             verify_inclusion_certificate(verdict_tamper, self.public_path)
 
     def test_i3_tampered_path_step_is_rejected(self):
-        certificate = build_inclusion_certificate(self.manifest, self.act_key)
-        self.assertTrue(certificate["path"])
+        leaves = [
+            {"key": "realm.alpha", "hash": hashlib.sha256(b"alpha").hexdigest()},
+            {"key": "realm.beta", "hash": hashlib.sha256(b"beta").hexdigest()},
+        ]
+        root = merkle_root(leaves)
+        envelope = build_proof_root_statement({
+            "schema_version": 2, "proof_root": root,
+            "source_files_hash": "c" * 64,
+            "dsa_semantics": "dsa-test-v1",
+            "lowering_semantics": "lower-test-v1",
+        }, self.private_path)
+        payload = {"proof_leaves": leaves, "proof_root_statement": envelope}
+        certificate = build_inclusion_certificate(payload, "realm.alpha")
+        self.assertEqual(len(certificate["path"]), 1)
         certificate["path"][0]["sibling"] = "0" * 64
         with self.assertRaises(NativeAuthenticationError):
             verify_inclusion_certificate(certificate, self.public_path)
