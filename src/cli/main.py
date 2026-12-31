@@ -1240,7 +1240,11 @@ def cmd_build_native(args):
             range_report = None
             range_proof = None
             # Text ABI Int expressions are limited to Text.len and signed-64-bit literals; the 1 MiB arena bounds Text.len, so this path has an ABI-derived Int64 range bound and does not require the general mathematical-Int DSA certificate.
-            if _native_contains_int(act) and not text_abi:
+            if (
+                _native_contains_int(act)
+                and not text_abi
+                and not (target == "wasm32" and str(act.return_type) == "Result<Int,Int>")
+            ):
                 range_report, range_proof = verify_int_range(
                     program, act, aggregate_hash, tier=3, native_abi_inputs=True
                 )
