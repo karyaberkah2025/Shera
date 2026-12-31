@@ -560,13 +560,12 @@ def lower_native_parity_act(
 #include <stdint.h>
 #include <stddef.h>
 #include <limits.h>
-#include <stdlib.h>
 #include <setjmp.h>
 static jmp_buf shera_native_guard_env;
 static int shera_native_guard_env_active = 0;
 static void shera_native_panic(void) {
     if (shera_native_guard_env_active) longjmp(shera_native_guard_env, 1);
-    abort();
+    __builtin_trap();
 }
 typedef struct { int32_t tag; int64_t value; } shera_result_int_int;
 static bool shera_result_int_int_equal(shera_result_int_int a, shera_result_int_int b) {
