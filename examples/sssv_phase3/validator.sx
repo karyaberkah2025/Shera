@@ -3,12 +3,12 @@ realm sssv.core.validator
 bring core.int
 bring core.bool
 
-form bond ValidatedState {
+bond ValidatedState {
     new_balance ~ Int,
     is_approved ~ Bool
 }
 
-act validate_transaction [current_balance ~ Int, amount ~ Int, is_debit ~ Bool] give bond ValidatedState
+act validate_transaction [current_balance ~ Int, amount ~ Int, is_debit ~ Bool] give ValidatedState
     pact
         ask current_balance >= 0
         ask amount >= 0
@@ -40,8 +40,8 @@ act validate_transaction [current_balance ~ Int, amount ~ Int, is_debit ~ Bool] 
         }
     }
 
-    give bond ValidatedState {
-        new_balance ~ new_bal,
-        is_approved ~ approved
+    give ValidatedState {
+        new_balance = new_bal,
+        is_approved = approved
     }
 }
