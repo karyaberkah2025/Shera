@@ -381,8 +381,11 @@ def _proof_leaf_payload_for_key(payload: dict[str, Any], key: str) -> dict[str, 
     native_acts = payload.get("acts")
     if not isinstance(audit_chain, dict) or not isinstance(native_acts, list):
         raise NativeAuthenticationError("manifest lacks act evidence for inclusion certificate")
+    audit_acts = audit_chain.get("acts")
+    if not isinstance(audit_acts, list):
+        raise NativeAuthenticationError("audit-chain acts are malformed")
     audit_matches = [
-        item for item in audit_chain.get("acts", [])
+        item for item in audit_acts
         if isinstance(item, dict) and item.get("realm") == realm and item.get("act") == act
     ]
     native_matches = [
@@ -458,6 +461,9 @@ def verify_inclusion_certificate(
         raise NativeAuthenticationError("inclusion certificate key is malformed")
     if not _is_lower_sha256(certificate["leaf_hash"]):
         raise NativeAuthenticationError("inclusion certificate leaf_hash must be lowercase SHA-256")
+    statement = _verify_statement_envelope(
+        certificate["statement"], certificate["statement_signature"], public_key_path
+    )
     leaf_payload = certificate["leaf_payload"]
     if not isinstance(leaf_payload, dict):
         raise NativeAuthenticationError("inclusion certificate leaf_payload must be an object")
@@ -482,9 +488,6 @@ def verify_inclusion_certificate(
         raise NativeAuthenticationError("inclusion certificate leaf payload is not canonical JSON") from exc
     if committed_leaf_hash != certificate["leaf_hash"]:
         raise NativeAuthenticationError("inclusion certificate leaf payload hash mismatch")
-    statement = _verify_statement_envelope(
-        certificate["statement"], certificate["statement_signature"], public_key_path
-    )
     path = certificate["path"]
     if not isinstance(path, list):
         raise NativeAuthenticationError("inclusion certificate path must be a list")
