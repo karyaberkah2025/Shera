@@ -81,6 +81,8 @@ jobs:
         run: python -m unittest tests.sssv_phase2.test_sssv_p2 -v
       - name: SSSV Phase 3 100% PROVEN integer/boolean core acceptance
         run: python -m unittest tests.sssv_phase3.test_sssv_p3 -v
+      - name: SSSV Phase 4-A certified native Result ABI acceptance
+        run: python -m unittest tests.sssv_phase3.test_sssv_p4a_native_result_abi -v
       - name: E5 verified Option and Result primitive collections
         run: |
           set -euo pipefail
