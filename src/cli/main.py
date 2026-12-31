@@ -1243,6 +1243,9 @@ def cmd_build_native(args):
             if (
                 _native_contains_int(act)
                 and not text_abi
+                # Preserve the separately accepted P2-B WASM Result path; ordinary
+                # WASM Int specializations need the same real int64-ABI certificate
+                # as native Int lowering before c_type can admit int64_t.
                 and not (target == "wasm32" and str(act.return_type) == "Result<Int,Int>")
             ):
                 range_report, range_proof = verify_int_range(
