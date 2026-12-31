@@ -18,7 +18,7 @@ Trust boundaries:
 
 The CLI exit taxonomy is authoritative: `EXIT["runtime"] = 6` and `EXIT["audit"] = 8`. The WASM broker's existing DENIED reasons are `invalid_or_missing_capability_handle`, `invalid_or_consumed_capability_handle`, `capability_operation_mismatch`, and `scalar_abi_range_violation`; runtime overflow is recorded as `Int32_result_overflow` with status `RUNTIME_FAILURE`, not relabeled as DENIED. Text ABI status values 1–4 retain their established categories. Fuzz assertions must use these source-defined signals; no new denial reason is introduced.
 
-The Phase 4-D host-integer corpus calls `parse_host_integer`, the same explicit host-normalization helper used by the Phase 3 acceptance harness. This is test-harness evidence, not a claim that the Shera CLI itself ingests arbitrary text as SSSV state. It enforces ASCII decimal syntax before dispatch and preserves the Phase 3 ASCII-whitespace compatibility control. Broader production host-parser integration remains outside this campaign's accepted scope.
+The Phase 4-D host-integer corpus calls `parse_host_integer`, the same explicit host-normalization helper used by the Phase 3 and Phase 4-C acceptance harnesses. This is test-harness evidence, not a claim that the Shera CLI itself ingests arbitrary text as SSSV state. It enforces ASCII decimal syntax before dispatch and preserves the Phase 3 ASCII-whitespace compatibility control. Broader production host-parser integration remains outside this campaign's accepted scope.
 
 | Boundary / failure | Expected behavior | Phase 4-C / 4-D evidence |
 |---|---|---|
