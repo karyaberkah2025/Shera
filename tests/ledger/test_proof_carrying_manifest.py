@@ -138,7 +138,7 @@ class ProofCarryingManifestTests(unittest.TestCase):
             "ledger": {
                 "module": {"realm": "transitive.synthetic"},
                 "module_artifact_sha256": "a" * 64,
-                "mutation": {"score": 1.0, "unknown": 0, "killed": 100},
+                "mutation": {"score": 0.8, "unknown": 1, "killed": 80},
             },
             "import_chains": ["app -> transitive.synthetic"],
         }]
@@ -147,9 +147,13 @@ class ProofCarryingManifestTests(unittest.TestCase):
             "module_artifact_sha256": "a" * 64,
             "import_chains": ["app -> transitive.synthetic"],
         }]
-        # Sign the altered envelope to exercise the Merkle evidence check itself,
-        # not merely the outer Ed25519 tamper detector.
-        resigned = self._signed(changed)
+        changed.update(proof_manifest_fields(
+            changed["audit_chain"], changed["module_ledgers"], changed["acts"]
+        ))
+        # A valid build is then altered to claim a higher mutation score.
+        tampered = copy.deepcopy(changed)
+        tampered["module_ledgers"][0]["ledger"]["mutation"]["score"] = 1.0
+        resigned = self._signed(tampered)
         with self.assertRaisesRegex(NativeAuthenticationError, "proof leaf set"):
             self._verify(resigned)
 
