@@ -84,6 +84,7 @@ jobs:
           set -euo pipefail
           shera parse examples/sssv_phase3/validator.sx
           shera check examples/sssv_phase3/validator.sx
+          shera verify --tier=2 examples/sssv_phase3/validator.sx
           python -m unittest tests.sssv_phase3.validator_host_harness -v
       - name: E5 verified Option and Result primitive collections
         run: |
