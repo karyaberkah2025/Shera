@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 CI governance and acceptance follow-up — 2026-12-31
+
+- Isolated archived M2 protocol/scoring steps in the independent, non-blocking `m2-benchmark-archive` job. The blocking `validate` job no longer runs M2 steps or asserts an M2 status; archived raw evidence remains publishable.
+- Corrected the README compiler header to 0.3.1, matching `pyproject.toml` and `IMPLEMENTATION.md`.
+- Added a native generic-call fixture and a CI check for concrete native symbol emission. E4 remains OPEN until the full binding acceptance scope, including WASM and same-commit regression evidence, is satisfied.
+- Raised SSSV Phase 3's existing strict policy and acceptance assertion to a 1.0 mutation score with zero mutation UNKNOWN. Added a separate bond-based transaction-validator source and host edge-case harness; their actual parser, DSA, runtime, and mutation outcomes are pending CI and are not claimed as accepted.
+- The transaction-validator proposal is an extension beyond the existing pure Int/Bool Phase 3 core; no change to the accepted core's scope is implied.
+
+
 ## 0.3.1 — 2026-12-30
 
 - Added the E1-B FileWriteCap implementation candidate: a distinct host-minted capability and bounded UTF-8 `write_text` operation with traversal/symlink denial, existing-directory-only paths, regular-file-only atomic replacement, explicit forwarding, and JSON/non-entry bootstrap rejection.
