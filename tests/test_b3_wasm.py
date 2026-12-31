@@ -463,5 +463,58 @@ act twice [x ~ Int8] give Int8
                 os.chdir(previous)
 
 
+
+    def test_wasm_host_capability_is_single_use(self):
+        from src.runtime.wasm_host import WasmCapabilityBroker
+        with tempfile.TemporaryDirectory() as directory:
+            wasm_path = self._compile_host_add(self._host_add_act(), directory)
+            engine = wasmtime.Engine()
+            module = wasmtime.Module.from_file(engine, str(wasm_path))
+            store = wasmtime.Store(engine)
+            broker = WasmCapabilityBroker()
+            linker = wasmtime.Linker(engine)
+            linker.define_func(
+                "env", "shera_host_call", module.imports[0].type,
+                lambda handle, left, right: broker.invoke(handle, left, right, wasmtime),
+            )
+            instance = linker.instantiate(store, module)
+            function = instance.exports(store)["shera_host_add"]
+
+            handle = broker.mint()
+            self.assertEqual(function(store, handle, 40, 2), 42)
+            self.assertEqual(broker.events[-1]["status"], "RETURNED")
+
+            with self.assertRaises(wasmtime.Trap):
+                function(store, handle, 1, 1)
+            self.assertEqual(broker.events[-1]["status"], "DENIED")
+            self.assertEqual(broker.events[-1]["reason"], "invalid_or_consumed_capability_handle")
+            self.assertEqual(broker.calls, 1)
+
+    def test_wasm_host_capability_is_consumed_on_invalid_payload(self):
+        from src.runtime.wasm_host import WasmCapabilityBroker
+        with tempfile.TemporaryDirectory() as directory:
+            wasm_path = self._compile_host_add(self._host_add_act(), directory)
+            engine = wasmtime.Engine()
+            module = wasmtime.Module.from_file(engine, str(wasm_path))
+            store = wasmtime.Store(engine)
+            broker = WasmCapabilityBroker()
+            linker = wasmtime.Linker(engine)
+            linker.define_func(
+                "env", "shera_host_call", module.imports[0].type,
+                lambda handle, left, right: broker.invoke(handle, left, right, wasmtime),
+            )
+            instance = linker.instantiate(store, module)
+            function = instance.exports(store)["shera_host_add"]
+
+            handle = broker.mint()
+            with self.assertRaises(wasmtime.Trap):
+                function(store, handle, 1 << 31, 1)
+            self.assertEqual(broker.events[-1]["reason"], "scalar_abi_range_violation")
+
+            with self.assertRaises(wasmtime.Trap):
+                function(store, handle, 1, 1)
+            self.assertEqual(broker.events[-1]["reason"], "invalid_or_consumed_capability_handle")
+            self.assertEqual(broker.calls, 0)
+
 if __name__ == "__main__":
     unittest.main()
