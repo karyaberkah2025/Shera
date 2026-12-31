@@ -239,7 +239,7 @@ class ProofInclusionTests(unittest.TestCase):
             verify_inclusion_certificate(certificate, wrong_public_path)
 
     def test_i6_odd_width_and_single_leaf_paths_verify(self):
-        payloads = [{"index": index, "kind": "odd-tree-test"} for index in range(3)]
+        payloads = [{"realm": "realm", "act": f"act{index}", "kind": "odd-tree-test"} for index in range(3)]
         leaves = [
             {"key": f"realm.act{index}", "hash": hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
             for index, payload in enumerate(payloads)
@@ -279,7 +279,7 @@ class ProofInclusionTests(unittest.TestCase):
                 root,
             )
 
-        single_payload = {"single": "leaf"}
+        single_payload = {"realm": "solo", "act": "act", "single": "leaf"}
         single = [{
             "key": "solo.act",
             "hash": hashlib.sha256(json.dumps(single_payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
