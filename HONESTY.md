@@ -1426,3 +1426,19 @@ Because generated-code behavior is proof-bound, LOWERING_SEMANTICS was advanced 
 Runner #703 tested commit 93187345d1774bd4013c271d5bed9fb45ddd7310 and completed with conclusion SUCCESS (GitHub Actions run ID 53003310616). The unified acceptance pack reported Ran 568 tests in 32.180s and OK. The dedicated Phase 4-C tests passed, including the unchanged interpreter/native/WASM ASK-breach assertions for balance=-1 and balance=1000; the new scalar PROVEN regression passed and confirmed that ASK remains emitted while VOW may be elided.
 
 SSSV Phase 4-C is accepted within the tested scope only. Phase 4-D concurrency/GC/lifetime stress, host parser fuzzing, and the Breach Hunter campaign remain OPEN. No broader SSSV production-readiness claim is made by this acceptance.
+
+
+## SSSV Phase 4-D — Breach Hunter host-boundary campaign (2027-01-01)
+
+Accepted within the tested scope. Code/test commit `586bd80262653fb06b82f89a0ab376ee0f9fe337` passed GitHub Actions Runner #710 (run ID `53006784874`, conclusion SUCCESS). The dedicated campaign uses fixed seeds 20270101–20270106 and deterministic seed/index reproduction.
+
+Coverage: 100 malformed host-integer cases rejected before dispatch (with the Phase 3 ASCII-whitespace compatibility control preserved); 100 out-of-domain Int values across Interpreter/native/WASM; 100 FileReadCap traversal variants, 20 symlink escapes, 20 JSON-shaped forgeries; one capability replay plus 100 forged/bool handles with exact existing DENIED reasons and ledger recording; 100 signed-WASM byte mutations rejected as NativeAuthenticationError before module instantiation; Text ABI categories 1–4 including a real WASM ASK breach returning PACT_GUARD_BREACH. No out-of-root read or unexpected process death was observed. The unified acceptance pack reported 574 tests, 32.151s, OK; the dedicated Phase 4-D step was GREEN.
+
+### Phase 4-D Runner history — RED preserved
+
+- Runner #706, commit `faefa179bedaa7bc3f6fb0a440cb78c5e80290f7`, RED: test corpus path generator sometimes resolved to a nonexistent path outside the temp root, producing FileNotFoundError instead of the targeted scope-escape PermissionError; ledger assertion mistakenly required the initial legitimate RETURNED event to be DENIED.
+- Runner #707, commit `3a590d8e98ba5ca0d120af97f6a21376521826b5`, RED: traversal corpus passed; remaining failure was the same incorrect ledger assertion.
+- Test-only corrections: constrain generated traversal variants to an existing outside target; distinguish the initial RETURNED event from subsequent DENIED attempts; exclude all minted handles from the deterministic forged-handle corpus to eliminate collision flakiness. Assertions were not weakened.
+- Runner #708 and #709 validated intermediate test corrections; Runner #710 validated the final campaign including Text ABI status 4. No product defect was demonstrated, so no production code was changed.
+
+Concurrency/GC/lifetime stress and broader production host-parser integration remain OPEN. This result is not a blanket production-readiness certification.
