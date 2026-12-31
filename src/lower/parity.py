@@ -180,7 +180,7 @@ def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any]
         return _safe_c_identifier(expr.value)
     if expr.kind == "old" and env.get(expr.value) in shapes:
         raise NativeLoweringError("old(shape) is outside the F3-A2 native fragment")
-    if expr.kind == "result" and expected in shapes:
+    if expr.kind == "result" and expected in shapes and expected != _RESULT_INT:
         raise NativeLoweringError("shape-valued result references are outside the F3-A2 native fragment")
     if expr.kind == "unary":
         child = _emit(expr.children[0], env, expected if expr.value == "-" else "Bool", shapes, owners)
