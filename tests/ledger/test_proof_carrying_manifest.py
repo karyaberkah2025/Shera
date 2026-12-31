@@ -150,11 +150,18 @@ class ProofCarryingManifestTests(unittest.TestCase):
             for key, value in self.manifest.items()
             if key not in ("signature", "proof_root")
         }
-        unsigned_but_resigned = self._signed(changed)
+        resigned = self._signed(changed)
+        isolated = self.root / "missing-proof"
+        isolated.mkdir()
+        copied_artifact = isolated / self.artifact.name
+        shutil.copy2(self.artifact, copied_artifact)
+        (isolated / "manifest.json").write_text(
+            json.dumps(resigned), encoding="utf-8"
+        )
         with patch("ctypes.CDLL") as native_load:
             with self.assertRaisesRegex(NativeAuthenticationError, "proof_root"):
                 _execute_native_fd(
-                    self.artifact, [], self.public_path,
+                    copied_artifact, [], self.public_path,
                     after_verify=lambda: self.fail("execution callback must not run"),
                 )
             native_load.assert_not_called()
