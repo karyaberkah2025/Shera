@@ -79,6 +79,12 @@ jobs:
         run: python -m unittest tests.sssv_phase2.test_sssv_p2 -v
       - name: SSSV Phase 3 100% PROVEN integer/boolean core acceptance
         run: python -m unittest tests.sssv_phase3.test_sssv_p3 -v
+      - name: SSSV transaction validator parser and host acceptance
+        run: |
+          set -euo pipefail
+          shera parse examples/sssv_phase3/validator.sx
+          shera check examples/sssv_phase3/validator.sx
+          python -m unittest tests.sssv_phase3.validator_host_harness -v
       - name: E5 verified Option and Result primitive collections
         run: |
           set -euo pipefail
