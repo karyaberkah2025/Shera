@@ -562,11 +562,12 @@ act twice [x ~ Int8] give Int8
             instance = linker.instantiate(store, module)
             function = instance.exports(store)["shera_host_add"]
 
-            handle_a = broker.mint()
+            import src.runtime.wasm_host as wasm_host
+            with patch.object(wasm_host.secrets, "randbelow", return_value=1234):
+                handle_a = broker.mint()
             self.assertEqual(function(store, handle_a, 2, 3), 5)
             self.assertEqual(broker.events[-1]["status"], "RETURNED")
 
-            import src.runtime.wasm_host as wasm_host
             with patch.object(
                 wasm_host.secrets, "randbelow", side_effect=[handle_a - 1, 16]
             ) as randbelow:
