@@ -13,10 +13,7 @@ act validate_transaction [current_balance ~ Int, amount ~ Int, is_debit ~ Bool] 
         ask current_balance >= 0
         ask amount >= 0
         ask amount <= 1000000
-        vow result.is_approved == true implies (
-            (is_debit == true && result.new_balance == current_balance - amount && result.new_balance >= 0) ||
-            (is_debit == false && result.new_balance == current_balance + amount && result.new_balance <= 10000000)
-        )
+        vow result.is_approved == true implies ((is_debit == true && result.new_balance == current_balance - amount && result.new_balance >= 0) || (is_debit == false && result.new_balance == current_balance + amount && result.new_balance <= 10000000))
         vow result.is_approved == false implies result.new_balance == current_balance
 {
     hold new_bal ~ Int
