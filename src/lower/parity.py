@@ -87,7 +87,8 @@ def _infer(expr: Expr, env: dict[str, str], shapes: dict[str, Any],
                 )
             for child, field in zip(expr.children[1:], fields):
                 field_type = str(field.type)
-                if field_type not in _INTN | {"Bool"}:
+                allowed_payload_types = _INTN | {"Bool"} | ({"Int"} if owner == _RESULT_INT else set())
+                if field_type not in allowed_payload_types:
                     raise NativeLoweringError(
                         f"native shape payload {owner}.{target.value}.{field.name} "
                         f"has unsupported type {field_type}"
