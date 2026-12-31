@@ -51,7 +51,7 @@ act guarded [value ~ Int8] give Int8
             program=program,
         )
         start = generated.index("int8_t shera_guarded(")
-        body = generated[start:generated.index("\\n}", start) + 2]
+        body = generated[start:generated.index("\n}", start) + 2]
         guard_lines = [
             line for line in body.splitlines()
             if "shera_native_panic();" in line
