@@ -266,8 +266,7 @@ def build_proof_root_statement(
     if (
         statement["schema_version"] != 2
         or not _is_lower_sha256(statement["proof_root"])
-        or not isinstance(statement["source_files_hash"], str)
-        or not statement["source_files_hash"]
+        or not _is_lower_sha256(statement["source_files_hash"])
         or not isinstance(statement["dsa_semantics"], str)
         or not statement["dsa_semantics"]
         or not isinstance(statement["lowering_semantics"], str)
@@ -365,6 +364,8 @@ def _proof_path(proof_leaves: list[dict[str, str]], target_index: int) -> list[d
 def _proof_leaf_payload_for_key(payload: dict[str, Any], key: str) -> dict[str, Any]:
     if key.startswith("module:"):
         realm = key[len("module:"):]
+        if not realm:
+            raise NativeAuthenticationError("module proof key has an empty realm")
         matches = [
             item for item in payload.get("module_ledgers", [])
             if isinstance(item, dict) and _module_realm(item) == realm
@@ -375,6 +376,8 @@ def _proof_leaf_payload_for_key(payload: dict[str, Any], key: str) -> dict[str, 
     if "." not in key:
         raise NativeAuthenticationError(f"act proof key is not canonical realm.act: {key}")
     realm, act = key.rsplit(".", 1)
+    if not realm or not act:
+        raise NativeAuthenticationError(f"act proof key is malformed: {key}")
     audit_chain = payload.get("audit_chain")
     native_acts = payload.get("acts")
     if not isinstance(audit_chain, dict) or not isinstance(native_acts, list):
@@ -461,13 +464,18 @@ def verify_inclusion_certificate(
         raise NativeAuthenticationError("inclusion certificate leaf_payload must be an object")
     if certificate["key"].startswith("module:"):
         module = leaf_payload.get("module")
-        if not isinstance(module, dict) or certificate["key"] != "module:" + str(module.get("realm", "")):
+        if (
+            not isinstance(module, dict)
+            or not isinstance(module.get("realm"), str)
+            or not module["realm"]
+            or certificate["key"] != "module:" + module["realm"]
+        ):
             raise NativeAuthenticationError("inclusion certificate module key does not match leaf payload")
     else:
         if "." not in certificate["key"]:
             raise NativeAuthenticationError("inclusion certificate act key is not canonical realm.act")
         realm, act = certificate["key"].rsplit(".", 1)
-        if leaf_payload.get("realm") != realm or leaf_payload.get("act") != act:
+        if not realm or not act or leaf_payload.get("realm") != realm or leaf_payload.get("act") != act:
             raise NativeAuthenticationError("inclusion certificate act key does not match leaf payload")
     try:
         committed_leaf_hash = hashlib.sha256(canonical_native_json(leaf_payload)).hexdigest()
