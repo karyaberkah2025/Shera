@@ -153,11 +153,27 @@ class ProofInclusionTests(unittest.TestCase):
         module_result = verify_inclusion_certificate(module_certificate, self.public_path)
         self.assertEqual(module_result["key"], "module:dep.transitive")
 
-    def test_i2_tampered_leaf_hash_is_rejected(self):
+    def test_i2_tampered_leaf_hash_and_verdict_implicit_change_are_rejected(self):
         certificate = build_inclusion_certificate(self.manifest, self.act_key)
         certificate["leaf_hash"] = "0" * 64
         with self.assertRaises(NativeAuthenticationError):
             verify_inclusion_certificate(certificate, self.public_path)
+
+        changed = copy.deepcopy(self.manifest)
+        for record in changed["audit_chain"]["acts"]:
+            if f'{record["realm"]}.{record["act"]}' == self.act_key:
+                record["verdict"] = "BREACH"
+        for record in changed["acts"]:
+            if f'{record["realm"]}.{record["act"]}' == self.act_key:
+                record["verdict"] = "BREACH"
+        changed_leaves = proof_manifest_fields(
+            changed["audit_chain"], changed["module_ledgers"], changed["acts"]
+        )["proof_leaves"]
+        changed_leaf = next(item for item in changed_leaves if item["key"] == self.act_key)
+        verdict_tamper = build_inclusion_certificate(self.manifest, self.act_key)
+        verdict_tamper["leaf_hash"] = changed_leaf["hash"]
+        with self.assertRaises(NativeAuthenticationError):
+            verify_inclusion_certificate(verdict_tamper, self.public_path)
 
     def test_i3_tampered_path_step_is_rejected(self):
         certificate = build_inclusion_certificate(self.manifest, self.act_key)
@@ -352,6 +368,29 @@ class ProofInclusionTests(unittest.TestCase):
             verify_native_manifest(
                 resigned, self.public_path, self.artifact.name, self.digest
             )
+
+    def test_duplicate_proof_keys_and_empty_tree_certificates_are_rejected(self):
+        module = {
+            "ledger": {"module": {"realm": "duplicate.realm"}, "module_artifact_sha256": "a" * 64},
+            "import_chains": [],
+        }
+        audit = {"acts": [], "obligations": [], "source_files_hash": "b" * 64, "dsa_semantics": "dsa-test-v1"}
+        with self.assertRaisesRegex(NativeAuthenticationError, "duplicate module ledger"):
+            proof_manifest_fields(audit, [module, copy.deepcopy(module)], [])
+
+        empty_payload = {
+            "proof_root": hashlib.sha256(b"").hexdigest(),
+            "proof_leaves": [],
+            "proof_root_statement": build_proof_root_statement({
+                "schema_version": 2,
+                "proof_root": hashlib.sha256(b"").hexdigest(),
+                "source_files_hash": "c" * 64,
+                "dsa_semantics": "dsa-test-v1",
+                "lowering_semantics": "lower-test-v1",
+            }, self.private_path),
+        }
+        with self.assertRaisesRegex(NativeAuthenticationError, "empty proof tree"):
+            build_inclusion_certificate(empty_payload, "no.leaf")
 
     def test_malformed_certificate_fields_fail_closed(self):
         certificate = build_inclusion_certificate(self.manifest, self.act_key)
