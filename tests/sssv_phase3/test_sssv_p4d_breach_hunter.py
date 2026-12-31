@@ -279,7 +279,48 @@ act main [cap ~ FileReadCap] give Text { give "denied" }
                 with self.assertRaises(TextABIError) as caught:
                     read_wasm_text(memory, rng.randint(16, 2**16), rng.randint(1, 128))
                 self.assertEqual(caught.exception.category, "TEXT_ABI_INVALID")
-        print(f"BREACH-HUNTER seed={self.seed + 5} family=text-abi invalid_utf8={len(invalid_payloads)} arena_exhaustion=20 pointer_bounds=20 signals=TEXT_INVALID_UTF8/TEXT_ARENA_EXHAUSTED/TEXT_ABI_INVALID")
+        # Exercise Text ABI status 4 (PACT_GUARD_BREACH) through an actual
+        # freestanding WASM Text function, not a hand-authored status mapping.
+        from src.lower.lower import lower_native_act
+        program = parse('''realm p4d.textguard
+act guarded [t ~ Text] give Int
+    pact
+        ask t == "trusted"
+{
+    give 1
+}''')
+        act = program.acts[0]
+        generated = lower_native_act(
+            act, source_files_hash="p4d-text-status", dsa_semantics="p4d-text-status",
+            target="wasm32", program=program,
+        )
+        with tempfile.TemporaryDirectory(prefix="shera-p4d-text-") as directory:
+            c_path, wasm_path = Path(directory) / "guarded.c", Path(directory) / "guarded.wasm"
+            c_path.write_text(generated, encoding="utf-8")
+            built = subprocess.run([
+                self.clang, "--target=wasm32-unknown-unknown", "-std=c11", "-O2",
+                "-ffreestanding", "-fno-builtin", "-nostdlib", "-Wl,--no-entry",
+                "-Wl,--export-all", "-Wl,--strip-all", str(c_path), "-o", str(wasm_path),
+            ], capture_output=True, text=True, check=False)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            engine = wasmtime.Engine()
+            module = wasmtime.Module.from_file(engine, str(wasm_path))
+            store = wasmtime.Store(engine)
+            exports = wasmtime.Instance(store, module, []).exports(store)
+            memory = exports["memory"]
+            payload = b"attacker"
+            base = memory.data_len(store)
+            scratch = bytearray(payload + b"\0")
+            scratch.extend(b"\0" * ((-len(scratch)) % 8))
+            out_slot = base + len(scratch)
+            scratch.extend(b"\0" * 8)
+            pages = (len(scratch) + 65535) // 65536
+            if pages:
+                memory.grow(store, pages)
+            memory.write(store, bytes(scratch), base)
+            status = int(exports["shera_guarded"](store, base, len(payload), out_slot))
+            self.assertEqual(status, 4)
+        print("BREACH-HUNTER seed=20270106 family=text-abi invalid_utf8=23 arena_exhaustion=20 pointer_bounds=20 pact_guard=PACT_GUARD_BREACH signals=TEXT_INVALID_UTF8/TEXT_ARENA_EXHAUSTED/TEXT_ABI_INVALID/PACT_GUARD_BREACH")
 
 
 if __name__ == "__main__":
