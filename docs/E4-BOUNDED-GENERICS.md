@@ -1,6 +1,6 @@
 # E4 — Bounded Generics with Proof-Carrying Traits
 
-**Status: implementation in progress. E4 is OPEN.** A dedicated native backend fixture now checks concrete generic symbol emission in CI. This is native evidence only and does not close the complete E4 gate.
+**Status: CLOSED for the bounded Phase 1 Int/Text specialization acceptance.** All six acceptance criteria passed on the same full-validate commit `81be674c40fddec9f9a4ba50ffd5ca8f79f50b96` (Runner #694). This closure is limited to the unchanged `max[T ~ Ord]` fixture and the explicitly admitted `Int` and direct-Text specializations; it is not a claim of unrestricted generics or aggregate generic lowering.
 
 ## 1. Minimal syntax
 
@@ -45,7 +45,7 @@ The E4 acceptance gate must run on one exact commit and cover:
 2. Equality on a type variable without `Eq` is rejected by the checker.
 3. A custom form used as a generic argument is rejected.
 4. A ninth distinct instantiation is rejected with the exact limit diagnostic.
-5. The generated C and native shared-object symbols are concrete and mangled; no runtime generic dispatch is emitted. WASM specialization remains separately unverified.
+5. Native generated C/shared-object symbols and WASM exports are concrete and mangled (`shera_max_Int`, `shera_max_Text`); no runtime generic dispatch is emitted. The existing CLI path already sends ordinary WASM Int specializations through the same DSA range issuer as native (`native_abi_inputs=True`); the audit found that only the separately accepted WASM `Result<Int,Int>` path is explicitly excluded. The new acceptance locks this existing `max_Int` path with a real `PROVEN` certificate using the `native-int64-abi` domain and manifest-bound source hash, DSA semantics, and lowering semantics. WASM `max_Text` uses the existing E1-C direct-Text ptr+len arena ABI. Wasmtime execution is compared against the Interpreter for both specializations; the UNKNOWN range-certificate negative control emits no WASM artifact.
 6. All E1–E3 regression tests remain green on the same Runner run.
 
-Until all six conditions pass on one Runner commit, E4 remains OPEN.
+All six conditions passed together on commit `81be674c40fddec9f9a4ba50ffd5ca8f79f50b96`, Runner #694. E4 is CLOSED only for this bounded acceptance scope. Other generic type arguments, mixed/aggregate Text ABI shapes, and aggregate generic lowering remain outside this closure.
