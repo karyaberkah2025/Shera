@@ -45,6 +45,17 @@ jobs:
           shera build-native examples/generics/max.sx --output .shera/e4-max-native
           grep -R -F 'shera_max_Int' .shera/e4-max-native --include='*.gen.c'
           grep -R -F 'shera_max_Text' .shera/e4-max-native --include='*.gen.c'
+      - name: E4 concrete native monomorphization symbol acceptance
+        run: |
+          set -euo pipefail
+          shera check tests/e4_generics/test_monomorphization_backend.sx
+          shera verify --tier=2 tests/e4_generics/test_monomorphization_backend.sx
+          output_dir=".shera/e4-backend"
+          shera build-native tests/e4_generics/test_monomorphization_backend.sx --output "$output_dir"
+          grep -R -F 'shera_max_Int' "$output_dir" --include='*.gen.c'
+          native_so="$(find "$output_dir" -type f -name '*.so' -print -quit)"
+          test -n "$native_so"
+          nm -D --defined-only "$native_so" | grep -E 'shera_max_Int|shera_verify_generic_symbol'
       - name: B3 freestanding WASM scalar emitter acceptance
         run: python -m unittest tests.test_b3_wasm -v
       - name: B1 capability checker acceptance
