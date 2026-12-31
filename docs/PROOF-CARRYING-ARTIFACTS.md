@@ -136,6 +136,10 @@ The `key` is either the canonical act identity `realm.act` or a transitive modul
 
 Certificate verification authenticates the statement first, checks the trust-key `key_id`, validates every field and lowercase 64-character digest, folds the path with SHA-256(left bytes || right bytes), and requires the result to equal the signed root. This proves membership and root authenticity only. It does not re-run Z3 or independently re-prove the DSA semantics; mathematical PCC re-verification remains a separate P4 scope.
 
+## P3.1 acceptance evidence
+
+P3.1 implementation and verification are complete within the stated membership/authenticity scope. GitHub Actions Runner #749 (run ID `53019403799`, final code commit `3cb8624e85bb0903177795fd9ec35ab25dfa899c`) completed with API conclusion **SUCCESS**. The dedicated P3.1 step reported `Ran 16 tests in 0.067s` and `OK`; the full regression suite reported `Ran 595 tests in 37.281s` and `OK`, then repeated with `Ran 595 tests in 35.536s` and `OK`.
+
 ## Remaining OPEN items
 
 Concurrency/GC/lifetime stress and broader platform portability remain outside this P3.1 scope. Schema-v2 native/WASM artifacts are authenticated by this manifest contract; no broader production-readiness claim is implied.
