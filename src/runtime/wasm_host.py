@@ -13,13 +13,14 @@ class WasmCapabilityBroker:
 
     def __init__(self):
         self._resources: dict[int, str] = {}
+        self._consumed_handles: set[int] = set()
         self.events: list[dict] = []
         self.calls = 0
 
     def mint(self) -> int:
         while True:
             handle = secrets.randbelow(0x7ffffffe) + 1
-            if handle not in self._resources:
+            if handle not in self._resources and handle not in self._consumed_handles:
                 self._resources[handle] = "shera_host_add"
                 return handle
 
@@ -32,8 +33,10 @@ class WasmCapabilityBroker:
         # be retried, and a successful token cannot be replayed.
         operation = self._resources.pop(handle, None)
         if operation is None:
-            self.events.append({"operation": "shera_host_add", "status": "DENIED", "reason": "invalid_or_consumed_capability_handle"})
+            reason = "invalid_or_consumed_capability_handle" if handle in self._consumed_handles else "invalid_or_missing_capability_handle"
+            self.events.append({"operation": "shera_host_add", "status": "DENIED", "reason": reason})
             raise wasmtime.Trap("Shera host capability denied")
+        self._consumed_handles.add(handle)
         if operation != "shera_host_add":
             self.events.append({"operation": "shera_host_add", "status": "DENIED", "reason": "capability_operation_mismatch"})
             raise wasmtime.Trap("Shera host capability operation mismatch")
