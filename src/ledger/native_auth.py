@@ -169,8 +169,13 @@ def verify_proof_manifest(payload: dict[str, Any]) -> None:
     missing = [name for name in required if name not in payload]
     if missing:
         raise NativeAuthenticationError("native manifest is missing proof-carrying fields: " + ", ".join(missing))
+    audit_chain = payload["audit_chain"]
+    if audit_chain.get("source_files_hash") != payload.get("shera_source_files_hash"):
+        raise NativeAuthenticationError("audit_chain source hash does not match native Shera source hash")
+    if audit_chain.get("dsa_semantics") != payload.get("dsa_semantics"):
+        raise NativeAuthenticationError("audit_chain DSA semantics do not match native manifest")
     expected_leaves = build_proof_leaves(
-        payload["audit_chain"], payload["module_ledgers"], payload["acts"]
+        audit_chain, payload["module_ledgers"], payload["acts"]
     )
     if payload["proof_leaves"] != expected_leaves:
         raise NativeAuthenticationError("native proof leaf set does not match embedded audit evidence")
