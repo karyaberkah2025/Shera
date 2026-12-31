@@ -62,6 +62,8 @@ jobs:
         run: python -m unittest tests.checker.test_capability_checker -v
       - name: B1-G2 runtime filesystem capability acceptance
         run: python -m unittest tests.test_b1_g2_runtime_capability -v
+      - name: SSSV Phase 3 100% PROVEN integer/boolean core acceptance
+        run: python -m unittest tests.sssv_phase3.test_sssv_p3 -v
       - name: Unified v0.1.1 acceptance pack
         run: bash tools/accept_v011.sh
       - name: F2-A Runtime Collections acceptance
@@ -88,8 +90,6 @@ jobs:
 
       - name: SSSV Phase 2 bounded prototype acceptance (documented limits)
         run: python -m unittest tests.sssv_phase2.test_sssv_p2 -v
-      - name: SSSV Phase 3 100% PROVEN integer/boolean core acceptance
-        run: python -m unittest tests.sssv_phase3.test_sssv_p3 -v
       - name: SSSV Phase 3 transaction validator strict proof, host, and mutation acceptance
         run: |
           set -euo pipefail
@@ -358,3 +358,36 @@ jobs:
           name: shera-custom-m2-pact-only-diagnostic
           path: custom-m2-pact-only-diagnostic.json
           if-no-files-found: warn
+
+
+  sssv-validator-diagnostics:
+    name: SSSV transaction validator raw diagnostics (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Z3 runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libz3-4
+      - name: Install Shera tooling
+        run: python -m pip install -e .
+      - name: Capture parser, DSA, mutation, and host harness outcomes without masking failures
+        run: |
+          set +e
+          shera parse examples/sssv_phase3/validator.sx > /tmp/validator-parse.log 2>&1
+          parse_status=$?
+          cat /tmp/validator-parse.log
+          shera verify --tier=2 examples/sssv_phase3/validator.sx > /tmp/validator-verify.log 2>&1
+          verify_status=$?
+          cat /tmp/validator-verify.log
+          shera mutate --suggest examples/sssv_phase3/validator.sx > /tmp/validator-mutation.log 2>&1
+          mutation_status=$?
+          cat /tmp/validator-mutation.log
+          python -m unittest tests.sssv_phase3.test_validator_host -v
+          host_status=$?
+          echo "RAW_STATUS parse=$parse_status verify=$verify_status mutation=$mutation_status host=$host_status"
+          test "$parse_status" -eq 0 -a "$verify_status" -eq 0 -a "$mutation_status" -eq 0 -a "$host_status" -eq 0
