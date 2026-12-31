@@ -395,6 +395,18 @@ class ProofInclusionTests(unittest.TestCase):
         )
         self.assertNotIn("proof_root_statement", payload)
 
+        legacy_dir = self.root / "legacy-no-statement"
+        legacy_dir.mkdir()
+        legacy_artifact = legacy_dir / self.artifact.name
+        shutil.copy2(self.artifact, legacy_artifact)
+        (legacy_dir / "manifest.json").write_text(
+            json.dumps(legacy_signed), encoding="utf-8"
+        )
+        proof_output = self.root / "legacy-proof.json"
+        status, _, _ = self._cli_verify(legacy_artifact, legacy_dir / "manifest.json", proof_output)
+        self.assertEqual(status, 8)
+        self.assertFalse(proof_output.exists())
+
     def test_present_invalid_root_statement_fails_closed(self):
         changed = {
             key: copy.deepcopy(value)
