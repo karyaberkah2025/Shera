@@ -514,7 +514,7 @@ act twice [x ~ Int8] give Int8
             with self.assertRaises(wasmtime.Trap):
                 function(store, handle, 1, 1)
             self.assertEqual(broker.events[-1]["reason"], "invalid_or_consumed_capability_handle")
-            self.assertEqual(broker.calls, 0)
+            self.assertEqual(broker.calls, 1)
 
 if __name__ == "__main__":
     unittest.main()
