@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from src.cli.main import _execute_native_fd
+from src.ledger.native_auth import (
+    NativeAuthenticationError,
+    proof_manifest_fields,
+    sign_native_manifest,
+    verify_native_manifest,
+)
+
+
+ROOT = Path(__file__).resolve().parents[2]
+COMMAND = shutil.which("shera") or sys.executable
+SOURCE = "examples/native_exe/verified_algorithm.sx"
+
+
+def cli_prefix():
+    return [COMMAND] if COMMAND != sys.executable else [sys.executable, "-m", "src.cli.main"]
+
+
+class ProofCarryingManifestTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(prefix="shera-p3-proof-")
+        cls.root = Path(cls.temp.name)
+        cls.private_path = cls.root / "signing-private.pem"
+        cls.public_path = cls.root / "trust-public.pem"
+        cls.key = Ed25519PrivateKey.generate()
+        cls.private_path.write_bytes(cls.key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ))
+        cls.public_path.write_bytes(cls.key.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        ))
+        cls.output = cls.root / "build-one"
+        cls._build(cls.output)
+        cls.manifest = json.loads((cls.output / "manifest.json").read_text(encoding="utf-8"))
+        cls.artifact_entry = cls.manifest["artifacts"][0]
+        cls.artifact = cls.output / cls.artifact_entry["binary"]
+        cls.digest = hashlib.sha256(cls.artifact.read_bytes()).hexdigest()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    @classmethod
+    def _build(cls, output):
+        env = dict(os.environ)
+        env["SOURCE_DATE_EPOCH"] = "1798588800"
+        command = [
+            *cli_prefix(), "build-native", SOURCE,
+            "--output", str(output),
+            "--signing-key", str(cls.private_path),
+        ]
+        result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise AssertionError(
+                f"build-native failed ({result.returncode})\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+            )
+
+    def _signed(self, payload):
+        return sign_native_manifest(payload, self.private_path)
+
+    def _verify(self, manifest):
+        return verify_native_manifest(
+            manifest, self.public_path, self.artifact.name, self.digest
+        )
+
+    def test_t1_signed_build_has_deterministic_recomputable_merkle_root(self):
+        self.assertEqual(self.manifest["schema_version"], 2)
+        self.assertTrue(self.manifest["proof_root"])
+        expected = proof_manifest_fields(
+            self.manifest["audit_chain"],
+            self.manifest["module_ledgers"],
+            self.manifest["acts"],
+        )
+        self.assertEqual(self.manifest["proof_leaves"], expected["proof_leaves"])
+        self.assertEqual(self.manifest["proof_root"], expected["proof_root"])
+        self.assertEqual(self._verify(self.manifest)["signature"]["algorithm"], "Ed25519")
+
+        second = self.root / "build-two"
+        self._build(second)
+        second_manifest = json.loads((second / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(self.manifest["proof_root"], second_manifest["proof_root"])
+        self.assertEqual(self.manifest["proof_leaves"], second_manifest["proof_leaves"])
+
+    def test_t2_tampered_embedded_module_mutation_evidence_is_rejected(self):
+        changed = copy.deepcopy({
+            key: value for key, value in self.manifest.items() if key != "signature"
+        })
+        changed["module_ledgers"] = [{
+            "ledger": {
+                "module": {"realm": "transitive.synthetic"},
+                "module_artifact_sha256": "a" * 64,
+                "mutation": {"score": 1.0, "unknown": 0, "killed": 100},
+            },
+            "import_chains": ["app -> transitive.synthetic"],
+        }]
+        # Sign the altered envelope to exercise the Merkle evidence check itself,
+        # not merely the outer Ed25519 tamper detector.
+        resigned = self._signed(changed)
+        with self.assertRaisesRegex(NativeAuthenticationError, "proof leaf set"):
+            self._verify(resigned)
+
+    def test_t3_tampered_proof_leaf_or_root_is_rejected(self):
+        for field, mutate in (
+            ("proof_leaves", lambda value: value[0].update(hash="0" * 64)),
+            ("proof_root", lambda value: value.__setitem__("proof_root", "0" * 64)),
+        ):
+            with self.subTest(field=field):
+                changed = copy.deepcopy({
+                    key: value for key, value in self.manifest.items() if key != "signature"
+                })
+                if field == "proof_leaves":
+                    mutate(changed[field])
+                else:
+                    mutate(changed)
+                with self.assertRaises(NativeAuthenticationError):
+                    self._verify(self._signed(changed))
+
+    def test_t4_leaf_replay_across_different_source_hash_is_rejected(self):
+        changed = copy.deepcopy({
+            key: value for key, value in self.manifest.items() if key != "signature"
+        })
+        changed["audit_chain"]["source_files_hash"] = "f" * 64
+        with self.assertRaisesRegex(NativeAuthenticationError, "proof leaf set"):
+            self._verify(self._signed(changed))
+
+    def test_t5_missing_proof_root_fails_closed_before_native_load(self):
+        changed = {
+            key: copy.deepcopy(value)
+            for key, value in self.manifest.items()
+            if key not in ("signature", "proof_root")
+        }
+        unsigned_but_resigned = self._signed(changed)
+        with patch("ctypes.CDLL") as native_load:
+            with self.assertRaisesRegex(NativeAuthenticationError, "proof_root"):
+                _execute_native_fd(
+                    self.artifact, [], self.public_path,
+                    after_verify=lambda: self.fail("execution callback must not run"),
+                )
+            native_load.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
