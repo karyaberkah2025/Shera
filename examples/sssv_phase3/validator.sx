@@ -1,0 +1,47 @@
+realm sssv.core.validator
+
+bring core.int
+bring core.bool
+
+form bond ValidatedState {
+    new_balance ~ Int,
+    is_approved ~ Bool
+}
+
+act validate_transaction [current_balance ~ Int, amount ~ Int, is_debit ~ Bool] give bond ValidatedState
+    pact
+        ask current_balance >= 0
+        ask amount >= 0
+        ask amount <= 1000000
+        vow result.is_approved == true implies (
+            (is_debit == true and result.new_balance == current_balance - amount and result.new_balance >= 0) or
+            (is_debit == false and result.new_balance == current_balance + amount and result.new_balance <= 10000000)
+        )
+        vow result.is_approved == false implies result.new_balance == current_balance
+{
+    hold new_bal ~ Int
+    hold approved ~ Bool
+
+    flow is_debit == true then {
+        flow current_balance >= amount then {
+            hold new_bal = current_balance - amount
+            hold approved = true
+        } else {
+            hold new_bal = current_balance
+            hold approved = false
+        }
+    } else {
+        hold new_bal = current_balance + amount
+        flow new_bal <= 10000000 then {
+            hold approved = true
+        } else {
+            hold new_bal = current_balance
+            hold approved = false
+        }
+    }
+
+    give bond ValidatedState {
+        new_balance: new_bal,
+        is_approved: approved
+    }
+}
