@@ -810,7 +810,54 @@ def lower_native_act(
         # Preserve the A1 explicit unsupported-statement diagnostic for loops
         # when callers use the legacy AST-only lowerer without Program context.
         has_advanced = False
-    if target == "wasm32" and has_advanced:
+    _SCALAR_WASM_RESULT_PARAMS = {"Bool", "Int"}
+    wasm_result_abi_only = (
+        target == "wasm32"
+        and str(act.return_type) == "Result<Int,Int>"
+        and all(str(param.type) in _SCALAR_WASM_RESULT_PARAMS for param in act.params)
+        and all(stmt.kind == "give" for stmt in act.body)
+    )
+    if wasm_result_abi_only:
+        def wasm_result_expr_supported(expr):
+            if expr is None:
+                return True
+            if expr.kind in {"ident", "old", "number", "bool", "result", "unary", "binary", "ite"}:
+                return all(wasm_result_expr_supported(child) for child in expr.children)
+            if expr.kind == "call" and expr.children:
+                target_expr = expr.children[0]
+                return (
+                    target_expr.kind == "ident"
+                    and target_expr.value in {"ResultOk", "ResultErr"}
+                    and all(wasm_result_expr_supported(child) for child in expr.children[1:])
+                )
+            return False
+
+        wasm_result_abi_only = (
+            all(wasm_result_expr_supported(expr) for expr in [*act.asks, *act.vows])
+            and all(wasm_result_expr_supported(stmt.expr) for stmt in act.body)
+        )
+        if not wasm_result_abi_only:
+            raise NativeLoweringError(
+                "wasm32 Result<Int,Int> exception admits only scalar Int/Bool parameters, "
+                "ResultOk/ResultErr payloads, and straight-line give expressions"
+            )
+        if range_proof is None:
+            raise NativeLoweringError(
+                "wasm32 Result<Int,Int> requires a DSA PROVEN payload range certificate"
+            )
+        from src.lower.lower import require_int_range_proof
+        require_int_range_proof(
+            range_proof,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+        )
+        if range_proof.verdict != "PROVEN" or range_proof.input_domain != "native-int64-abi":
+            raise NativeLoweringError(
+                "wasm32 Result<Int,Int> requires a PROVEN native-int64-abi payload range certificate"
+            )
+        if range_proof.act_name != act.name:
+            raise NativeLoweringError("Int range proof obligation identity does not match this act")
+    if target == "wasm32" and has_advanced and not wasm_result_abi_only:
         raise NativeLoweringError("wasm32 currently admits only the scalar F3-A1 emitter subset; aggregate F3-A2 constructs are explicitly excluded")
     if has_advanced:
         from src.lower.parity import lower_native_parity_act
