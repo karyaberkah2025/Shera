@@ -77,13 +77,23 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
             verdict = obligation["verdict"]
             self.assertEqual(verdict, "PROVEN", obligation)
 
+        # The four residual UNKNOWN mutants must keep the strict gate closed.
+        # Phase 2 runtime remains an explicitly UNVERIFIED bounded prototype.
+        artifact = self.root / ".shera/build/artifact.json"
+        if artifact.exists():
+            artifact.unlink()
         status, stdout, stderr = self.build("strict")
-        self.assertEqual(status, 0, stderr + stdout)
+        diagnostic = (stderr + stdout).lower()
+        self.assertNotEqual(status, 0, "strict policy accepted a module with UNKNOWN mutants")
+        self.assertIn("policy_rejected", diagnostic)
+        self.assertIn("unknown: mutation engine left 4 mutant(s) unresolved", diagnostic)
+        self.assertFalse(artifact.exists(), "strict rejection must not emit an executable artifact")
 
         result = SSSVPhase2Host(self.root).run(
-            f"{PHASE_ROOT}/input.txt", strict=True
+            f"{PHASE_ROOT}/input.txt", strict=False
         )
         self.assertEqual(result["status"], "PROVEN", result)
+        self.assertEqual(result["trust"]["status"], "UNVERIFIED", result)
         self.assertTrue(result["accepted"], result)
         output = self.root / PHASE_ROOT / "validated_output.txt"
         self.assertTrue(output.is_file())
@@ -94,8 +104,9 @@ class SSSVPhase2AcceptanceTests(unittest.TestCase):
         input_file = self.root / f"{PHASE_ROOT}/input.txt"
         input_file.write_text("note=optional-only\\n", encoding="utf-8")
         rejected = SSSVPhase2Host(self.root).run(
-            f"{PHASE_ROOT}/input.txt", strict=True
+            f"{PHASE_ROOT}/input.txt", strict=False
         )
+        self.assertEqual(rejected["trust"]["status"], "UNVERIFIED", rejected)
         self.assertFalse(rejected["accepted"], rejected)
         quarantine = self.root / f"{PHASE_ROOT}/input.txt.quarantined"
         self.assertTrue(quarantine.is_file())
