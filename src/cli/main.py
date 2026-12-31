@@ -987,7 +987,7 @@ def _native_exe_wrapper(act):
     return "\n" + "\n".join(lines) + "\n"
 
 
-def _native_audit_chain(loaded, source_hash, module_ledgers):
+def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2):
     """Rebuild project audit evidence from the source programs used by native lowering."""
     audit_acts = []
     audit_obligations = []
@@ -996,7 +996,7 @@ def _native_audit_chain(loaded, source_hash, module_ledgers):
         if program.brings:
             program = load_linked_project(path).program
         program = monomorphize_program(program)
-        reports, _ = verify_with_cache(program, 2)
+        reports, _ = verify_with_cache(program, tier)
         for act, report in zip(program.acts, reports):
             used_tier = report.get("tier_used", report.get("tier", 2))
             obligations = report.get("obligations") or [{
@@ -1463,7 +1463,9 @@ def cmd_build_native(args):
          "kind": item.get("artifact_kind", "shared-object")}
         for item in sorted(ledger["acts"], key=lambda record: record["binary"])
     ]
-    audit_chain = _native_audit_chain(loaded, shera_source_hash, ledger["module_ledgers"])
+    audit_chain = _native_audit_chain(
+        loaded, shera_source_hash, ledger["module_ledgers"], getattr(args, "tier", 2)
+    )
     manifest = {
         "schema_version": 2,
         "artifact_kind": "wasm-module" if target == "wasm32" else ("standalone-executable" if exe_mode else "shared-object"),
