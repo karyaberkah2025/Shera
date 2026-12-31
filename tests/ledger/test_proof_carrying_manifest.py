@@ -142,6 +142,7 @@ class ProofCarryingManifestTests(unittest.TestCase):
             key: value for key, value in self.manifest.items() if key != "signature"
         })
         changed["audit_chain"]["source_files_hash"] = "f" * 64
+        changed["shera_source_files_hash"] = "f" * 64
         with self.assertRaisesRegex(NativeAuthenticationError, "proof leaf set"):
             self._verify(self._signed(changed))
 
