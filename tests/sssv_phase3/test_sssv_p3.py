@@ -54,23 +54,29 @@ class SSSVPhase3AcceptanceTests(unittest.TestCase):
         status, stdout, stderr = self.build("development")
         self.assertEqual(status, 0, stderr + stdout)
 
-        ledger_path = module_ledger_path(
-            self.root, "examples.sssv_phase3.strict_ledger"
-        )
-        evidence = json.loads(ledger_path.read_text(encoding="utf-8"))["module"]
-        self.assertEqual(evidence["mutation"]["unknown"], 0, evidence)
-        self.assertGreaterEqual(evidence["mutation"]["score"], 0.8, evidence)
-        self.assertTrue(evidence["acts"], evidence)
-        self.assertTrue(evidence["obligations"], evidence)
-        for obligation in evidence["obligations"]:
-            self.assertEqual(obligation["verdict"], "PROVEN", obligation)
+        # Check every module in the Phase 3 import graph, including the entrypoint.
+        for module in (
+            "examples.sssv_phase3.main",
+            "examples.sssv_phase3.strict_ledger",
+        ):
+            with self.subTest(module=module):
+                ledger_path = module_ledger_path(self.root, module)
+                evidence = json.loads(ledger_path.read_text(encoding="utf-8"))["module"]
+                self.assertEqual(evidence["mutation"]["unknown"], 0, evidence)
+                self.assertGreaterEqual(evidence["mutation"]["score"], 0.8, evidence)
+                self.assertTrue(evidence["acts"], evidence)
+                self.assertTrue(evidence["obligations"], evidence)
+                for obligation in evidence["obligations"]:
+                    self.assertEqual(obligation["verdict"], "PROVEN", obligation)
 
         status, stdout, stderr = self.build("strict")
         self.assertEqual(status, 0, stderr + stdout)
 
     def test_host_integer_normalization_and_result_semantics(self):
-        # File parsing/conversion belongs to the host, not the Shera Text/DSA fragment.
-        raw = "417\n"
+        # The host reads the actual input file and normalizes it before Shera sees Int.
+        input_file = self.root / f"{PHASE_ROOT}/balance.txt"
+        input_file.write_text("417\n", encoding="utf-8")
+        raw = input_file.read_text(encoding="utf-8")
         normalized = int(raw.strip())
         self.assertEqual(normalized, 417)
 
@@ -91,8 +97,10 @@ class SSSVPhase3AcceptanceTests(unittest.TestCase):
         self.assertEqual(payload["result"], {"tag": "ResultErr", "values": [417]})
 
     def test_invalid_integer_input_is_rejected_by_host_conversion(self):
+        input_file = self.root / f"{PHASE_ROOT}/invalid_balance.txt"
+        input_file.write_text("not-an-integer\n", encoding="utf-8")
         with self.assertRaises(ValueError):
-            int("not-an-integer")
+            int(input_file.read_text(encoding="utf-8").strip())
 
 
 if __name__ == "__main__":
