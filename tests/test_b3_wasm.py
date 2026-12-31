@@ -516,5 +516,65 @@ act twice [x ~ Int8] give Int8
             self.assertEqual(broker.events[-1]["reason"], "invalid_or_consumed_capability_handle")
             self.assertEqual(broker.calls, 1)
 
+    def test_wasm_host_capability_burned_on_vow_failure(self):
+        from src.runtime.wasm_host import WasmCapabilityBroker
+        with tempfile.TemporaryDirectory() as directory:
+            wasm_path = self._compile_host_add(self._host_add_act(vow_positive=True), directory)
+            engine = wasmtime.Engine()
+            module = wasmtime.Module.from_file(engine, str(wasm_path))
+            store = wasmtime.Store(engine)
+            broker = WasmCapabilityBroker()
+            linker = wasmtime.Linker(engine)
+            linker.define_func(
+                "env", "shera_host_call", module.imports[0].type,
+                lambda handle, left, right: broker.invoke(handle, left, right, wasmtime),
+            )
+            instance = linker.instantiate(store, module)
+            function = instance.exports(store)["shera_host_add"]
+
+            handle = broker.mint()
+            with self.assertRaises(wasmtime.Trap):
+                function(store, handle, -7, 2)
+            self.assertEqual(broker.events[-1]["status"], "RETURNED")
+
+            with self.assertRaises(wasmtime.Trap):
+                function(store, handle, 2, 3)
+            self.assertEqual(broker.events[-1]["status"], "DENIED")
+            self.assertEqual(
+                broker.events[-1]["reason"],
+                "invalid_or_consumed_capability_handle",
+            )
+
+    def test_mint_never_reissues_consumed_handles(self):
+        from unittest.mock import patch
+        from src.runtime.wasm_host import WasmCapabilityBroker
+        with tempfile.TemporaryDirectory() as directory:
+            wasm_path = self._compile_host_add(self._host_add_act(), directory)
+            engine = wasmtime.Engine()
+            module = wasmtime.Module.from_file(engine, str(wasm_path))
+            store = wasmtime.Store(engine)
+            broker = WasmCapabilityBroker()
+            linker = wasmtime.Linker(engine)
+            linker.define_func(
+                "env", "shera_host_call", module.imports[0].type,
+                lambda handle, left, right: broker.invoke(handle, left, right, wasmtime),
+            )
+            instance = linker.instantiate(store, module)
+            function = instance.exports(store)["shera_host_add"]
+
+            handle_a = broker.mint()
+            self.assertEqual(function(store, handle_a, 2, 3), 5)
+            self.assertEqual(broker.events[-1]["status"], "RETURNED")
+
+            import src.runtime.wasm_host as wasm_host
+            with patch.object(
+                wasm_host.secrets, "randbelow", side_effect=[handle_a - 1, 16]
+            ) as randbelow:
+                handle_b = broker.mint()
+
+            self.assertNotEqual(handle_b, handle_a)
+            self.assertEqual(handle_b, 17)
+            self.assertEqual(randbelow.call_count, 2)
+
 if __name__ == "__main__":
     unittest.main()
