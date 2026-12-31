@@ -3,7 +3,6 @@ realm sssv.core.validator
 bring core.int
 bring core.bool
 
-// 'form' with 'bond' marks linear ownership.
 form bond ValidatedState {
     new_balance ~ Int,
     is_approved ~ Bool
