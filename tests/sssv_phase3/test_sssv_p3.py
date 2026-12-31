@@ -69,7 +69,7 @@ class SSSVPhase3AcceptanceTests(unittest.TestCase):
         for act in entrypoint_acts:
             self.assertEqual(act["verdict"], "PROVEN", act)
             self.assertEqual(act["mutation_unknown"], 0, act)
-            self.assertGreaterEqual(act["mutation_score"], 0.8, act)
+            self.assertEqual(act["mutation_score"], 1.0, act)
         entrypoint_obligations = [
             item for item in audit_chain["obligations"]
             if item["realm"] == entrypoint_realm
@@ -85,7 +85,7 @@ class SSSVPhase3AcceptanceTests(unittest.TestCase):
             imported_ledger_path.read_text(encoding="utf-8")
         )["module"]
         self.assertEqual(imported_evidence["mutation"]["unknown"], 0, imported_evidence)
-        self.assertGreaterEqual(imported_evidence["mutation"]["score"], 0.8, imported_evidence)
+        self.assertEqual(imported_evidence["mutation"]["score"], 1.0, imported_evidence)
         self.assertTrue(imported_evidence["acts"], imported_evidence)
         self.assertTrue(imported_evidence["obligations"], imported_evidence)
         for obligation in imported_evidence["obligations"]:
