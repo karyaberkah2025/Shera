@@ -47,22 +47,17 @@ class SSSVPhase4BWasmResultABITests(unittest.TestCase):
             program=self.program,
             target="wasm32",
         )
+        self.assertIn("__builtin_trap()", self.source)
+        self.assertNotIn("setjmp.h", self.source)
+        self.assertNotIn("stdlib.h", self.source)
+        self.assertNotIn("abort(", self.source)
+        self.assertIn('_Static_assert(sizeof(shera_result_int_int) == 16, "Result ABI size");', self.source)
+        self.assertIn('_Static_assert(offsetof(shera_result_int_int, value) == 8, "Result ABI value offset");', self.source)
 
     def _compile_and_instantiate(self, directory):
-        # The C harness calls the real generated function and exposes its
-        # tag/value fields separately, avoiding assumptions about the
-        # compiler's platform-specific struct-return calling convention.
-        harness = """
-static shera_result_int_int sssv_test_result;
-void sssv_test_invoke(int64_t balance, bool permitted) {
-    sssv_test_result = shera_main(balance, permitted);
-}
-int32_t sssv_test_tag(void) { return sssv_test_result.tag; }
-int64_t sssv_test_value(void) { return sssv_test_result.value; }
-"""
         c_path = Path(directory) / "sssv_p4b.c"
         wasm_path = Path(directory) / "sssv_p4b.wasm"
-        c_path.write_text(self.source + "\n" + harness, encoding="utf-8")
+        c_path.write_text(self.source, encoding="utf-8")
         built = subprocess.run(
             [
                 self.clang, "--target=wasm32-unknown-unknown", "-std=c11", "-O2",
@@ -78,21 +73,55 @@ int64_t sssv_test_value(void) { return sssv_test_result.value; }
         store = wasmtime.Store(engine)
         instance = wasmtime.Instance(store, module, [])
         exports = instance.exports(store)
-        return store, exports
+        result_fn = exports["shera_main"]
+        fn_type = result_fn.type(store)
+        param_types = [str(item) for item in fn_type.params]
+        result_types = [str(item) for item in fn_type.results]
+        print(f"WASM shera_main export: params={param_types}, results={result_types}")
+        if param_types == ["i32", "i64", "i32"] and result_types == []:
+            abi = "sret"
+            self.assertIn("memory", exports)
+        elif param_types == ["i64", "i32"] and result_types == ["i32", "i64"]:
+            abi = "multi-value"
+        else:
+            self.fail(
+                "Unrecognized WASM Result<Int,Int> export ABI: "
+                f"params={param_types}, results={result_types}"
+            )
+        return store, exports, abi
+
+    @staticmethod
+    def _invoke_result(store, exports, abi, balance, permitted):
+        function = exports["shera_main"]
+        if abi == "sret":
+            memory = exports["memory"]
+            base = memory.data_len(store)
+            required = 16
+            pages = (required + 65535) // 65536
+            if pages:
+                memory.grow(store, pages)
+            memory.write(store, bytes(required), base)
+            function(store, base, balance, int(permitted))
+            tag = int.from_bytes(memory.read(store, base, base + 4), "little", signed=True)
+            value = int.from_bytes(memory.read(store, base + 8, base + 16), "little", signed=True)
+            return tag, value
+        result = function(store, balance, int(permitted))
+        if not isinstance(result, (tuple, list)) or len(result) != 2:
+            raise AssertionError(f"unexpected multi-value Result return: {result!r}")
+        return int(result[0]), int(result[1])
 
     def test_success_parity_matches_interpreter(self):
         with tempfile.TemporaryDirectory(prefix="shera-p4b-") as directory:
-            store, exports = self._compile_and_instantiate(directory)
-            invoke = exports["sssv_test_invoke"]
-            get_tag = exports["sssv_test_tag"]
-            get_value = exports["sssv_test_value"]
-            for balance, permitted in [(417, True), (417, False)]:
+            store, exports, abi = self._compile_and_instantiate(directory)
+            for balance, permitted in [
+                (417, True), (417, False), (0, True), (999, True), (999, False)
+            ]:
                 with self.subTest(balance=balance, permitted=permitted):
                     expected = Interpreter(self.program).call("main", [balance, permitted])
-                    invoke(store, balance, permitted)
+                    tag, value = self._invoke_result(store, exports, abi, balance, permitted)
                     actual = {
-                        "tag": "ResultOk" if get_tag(store) == 0 else "ResultErr",
-                        "value": get_value(store),
+                        "tag": "ResultOk" if tag == 0 else "ResultErr",
+                        "value": value,
                     }
                     self.assertEqual(
                         actual,
@@ -101,9 +130,11 @@ int64_t sssv_test_value(void) { return sssv_test_result.value; }
 
     def test_ask_guard_breach_traps_in_wasmtime(self):
         with tempfile.TemporaryDirectory(prefix="shera-p4b-") as directory:
-            store, exports = self._compile_and_instantiate(directory)
-            with self.assertRaises(wasmtime.Trap):
-                exports["sssv_test_invoke"](store, -1, True)
+            store, exports, abi = self._compile_and_instantiate(directory)
+            for balance, permitted in [(-1, True), (1000, True)]:
+                with self.subTest(balance=balance, permitted=permitted):
+                    with self.assertRaises(wasmtime.Trap):
+                        self._invoke_result(store, exports, abi, balance, permitted)
 
     def test_unbounded_result_without_certificate_is_rejected(self):
         program = parse("""realm tests.sssv_p4b_unbounded

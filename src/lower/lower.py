@@ -867,6 +867,7 @@ def lower_native_act(
             range_proof=range_proof,
             semantic_proof=semantic_proof,
             elide_guards=elide_guards,
+            target=target,
         )
 
     if target == "wasm32" and act.foreign:

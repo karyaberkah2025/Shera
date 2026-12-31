@@ -380,6 +380,7 @@ def lower_native_parity_act(
     range_proof: RangeProof | None,
     semantic_proof,
     elide_guards: bool,
+    target: str = "native",
 ) -> str:
     from src.lower.lower import require_native_semantic_proof
 
@@ -556,18 +557,32 @@ def lower_native_parity_act(
         # other aggregate result vows remain outside this native fragment.
         if return_type not in _SCALAR and return_type != _RESULT_INT:
             raise NativeLoweringError("aggregate return vows are outside the F3-A2 native fragment")
-    includes = """#include <stdbool.h>
+    if target == "wasm32":
+        includes = """#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <limits.h>
+static void shera_native_panic(void) {
+    __builtin_trap();
+}
+"""
+    else:
+        includes = """#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <limits.h>
+#include <stdlib.h>
 #include <setjmp.h>
 static jmp_buf shera_native_guard_env;
 static int shera_native_guard_env_active = 0;
 static void shera_native_panic(void) {
     if (shera_native_guard_env_active) longjmp(shera_native_guard_env, 1);
-    __builtin_trap();
+    abort();
 }
-typedef struct { int32_t tag; int64_t value; } shera_result_int_int;
+"""
+    includes += """typedef struct { int32_t tag; int64_t value; } shera_result_int_int;
+_Static_assert(sizeof(shera_result_int_int) == 16, "Result ABI size");
+_Static_assert(offsetof(shera_result_int_int, value) == 8, "Result ABI value offset");
 static bool shera_result_int_int_equal(shera_result_int_int a, shera_result_int_int b) {
     return a.tag == b.tag && a.value == b.value;
 }
