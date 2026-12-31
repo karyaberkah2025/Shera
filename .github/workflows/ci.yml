@@ -15,15 +15,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install native Z3 runtime
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            .github/workflows/ci.yml
+      - name: Install native and WASM system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libz3-4
+          sudo apt-get install -y --no-install-recommends libz3-4 clang-18 lld-18
       - name: Install pinned WASM toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18
-          python -m pip install wasmtime==30.0.0
+          python -m pip install --disable-pip-version-check wasmtime==30.0.0
           clang-18 --version | grep -F "18.1.8"
       - name: Install Shera
         run: python -m pip install -e .
