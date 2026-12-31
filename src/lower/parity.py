@@ -541,11 +541,11 @@ def lower_native_parity_act(
     for param in act.params:
         if str(param.type) in _SCALAR:
             code.append(f"    {_ctype(str(param.type), shapes, source_files_hash, dsa_semantics, range_proof)} _old_{_safe_c_identifier(param.name)} = {_safe_c_identifier(param.name)};")
-    if not elide_guards:
-        for ask in act.asks:
-            if _infer(ask, env, shapes, owners, "Bool") != "Bool":
-                raise NativeLoweringError("ask contract must be Bool")
-            code.append(f"    if (!({_emit(ask, env, 'Bool', shapes, owners)})) shera_native_panic();")
+    # ASK is the trust boundary against untrusted host input; never elided.
+    for ask in act.asks:
+        if _infer(ask, env, shapes, owners, "Bool") != "Bool":
+            raise NativeLoweringError("ask contract must be Bool")
+        code.append(f"    if (!({_emit(ask, env, 'Bool', shapes, owners)})) shera_native_panic();")
     body, _ = _block(act.body, env, shapes, owners, return_type, source_files_hash,
                      vows=act.vows, elide_guards=elide_guards,
                      range_proof=range_proof, dsa_semantics=dsa_semantics)
