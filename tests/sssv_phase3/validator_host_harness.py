@@ -23,8 +23,11 @@ class ValidatorHostHarnessTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         payload = json.loads(completed.stdout)
         result = payload["result"]
-        self.assertEqual(result["tag"], "ValidatedState", payload)
-        self.assertEqual(result["values"], [balance, approved], payload)
+        self.assertEqual(
+            result,
+            {"new_balance": balance, "is_approved": approved},
+            payload,
+        )
 
     def test_zero_balance_zero_amount_debit_is_approved(self):
         self.assert_state(self.run_case(0, 0, True), 0, True)
