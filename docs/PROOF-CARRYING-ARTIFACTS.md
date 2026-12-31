@@ -113,6 +113,7 @@ A standalone certificate has this exact structure:
   "certificate_version": 1,
   "key": "realm.act",
   "leaf_hash": "<lowercase sha256>",
+  "leaf_payload": {"realm": "…", "act": "…", "verdict": "…"},
   "path": [{"sibling": "<lowercase sha256>", "side": "left"}],
   "statement": {
     "schema_version": 2,
@@ -129,7 +130,7 @@ A standalone certificate has this exact structure:
 }
 ```
 
-The `key` is either the canonical act identity `realm.act` or a transitive module identity `module:realm`. Path steps are ordered from the leaf toward the root. `side=left` means the sibling is concatenated before the running hash; `side=right` means it is concatenated after it. At odd-width levels, the final node is duplicated and the certificate records that duplicate as its sibling. A single-leaf tree has an empty path and its leaf hash is the root. An empty tree has no certificate.
+The `key` is either the canonical act identity `realm.act` or a transitive module identity `module:realm`. The certificate includes the canonical leaf preimage in `leaf_payload`. The verifier recomputes its SHA-256 and checks that the act or module identity in the payload matches `key`; this prevents a valid hash path from being relabelled as another act. Path steps are ordered from the leaf toward the root. `side=left` means the sibling is concatenated before the running hash; `side=right` means it is concatenated after it. At odd-width levels, the final node is duplicated and the certificate records that duplicate as its sibling. A single-leaf tree has an empty path and its leaf hash is the root. An empty tree has no certificate.
 
 `shera verify-artifact PATH --trust-key KEY` reads and hashes the artifact through a no-follow, close-on-exec regular-file descriptor, authenticates the adjacent manifest, checks its full P3 proof set and binary digest, and emits a JSON verdict. It never loads or executes the artifact. `--act NAME` selects a proof key; an unqualified act name that matches multiple realms is rejected and requires `realm.act`. `--emit-proof FILE` writes a standalone certificate and requires a signed root statement. `shera verify-proof FILE --trust-key KEY` verifies a certificate using only that certificate and the trust key, with no manifest, artifact, or audit chain.
 
