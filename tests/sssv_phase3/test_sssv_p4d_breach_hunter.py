@@ -206,7 +206,7 @@ act main [cap ~ FileReadCap] give Text { give "denied" }
             broker.invoke(used, 1, 2, _WasmtimeTrap)
         self.assertEqual(broker.events[-1]["status"], "DENIED")
         self.assertEqual(broker.events[-1]["reason"], "invalid_or_consumed_capability_handle")
-        invalid_handles = [True, False] + [rng.randint(1, 0x7ffffffe) for _ in range(98)]
+        invalid_handles = [True, False] + [handle for handle in range(1, 1000) if handle != used][:98]
         for index, handle in enumerate(invalid_handles):
             with self.subTest(seed=self.seed + 3, index=index, handle=handle):
                 with self.assertRaises(_WasmtimeTrap.Trap):
