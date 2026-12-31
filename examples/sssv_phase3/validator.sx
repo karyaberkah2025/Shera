@@ -1,6 +1,6 @@
 realm examples.sssv_phase3.validator
 
-bond ValidatedState {
+form ValidatedState {
     new_balance ~ Int,
     is_approved ~ Bool
 }
