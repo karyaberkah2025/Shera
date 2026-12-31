@@ -73,6 +73,13 @@ class E4WasmGenericBindingAcceptance(unittest.TestCase):
             records = {item["act"]: item for item in manifest["acts"]}
             self.assertEqual(records["max_Int"]["range_verdict"], "PROVEN")
             self.assertEqual(records["max_Int"]["range_input_domain"], "native-int64-abi")
+            range_report, range_certificate = issuer.return_value
+            self.assertEqual(range_report.verdict, "PROVEN")
+            self.assertIsNotNone(range_certificate)
+            from src.lower.lower import LOWERING_SEMANTICS
+            self.assertEqual(range_certificate.source_files_hash, manifest["source_files_hash"])
+            self.assertEqual(range_certificate.dsa_semantics, manifest["dsa_semantics"])
+            self.assertEqual(range_certificate.lowering_semantics, LOWERING_SEMANTICS)
 
             generated = "\n".join(
                 path.read_text(encoding="utf-8")
