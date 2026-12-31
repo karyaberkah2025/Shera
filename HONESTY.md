@@ -1460,4 +1460,37 @@ P3 acceptance evidence: commit \`1659fba9529107d951196e708a18423789cc3444\`, [Ru
 - Runner #726, tested head \`15162a4968c1aa1918aa9f99593a5dc758d70f7b\`, RED: T1 was corrected; T4 still expected only a leaf-set mismatch while the fixture changed the audit hash but not the manifest's \`shera_source_files_hash\`. The fixture now models a second internally consistent source identity while replaying the old leaves, isolating the intended Merkle mismatch.
 - Subsequent evidence-driven refinements: module leaves hash only the canonical sidecar ledger payload (not its wrapper); tests assert this exact digest; verifier additionally checks native/audit verdict agreement and audit-chain/module-ledger summary consistency. No assertion, mutation threshold, trust budget, or SSSV fixture was weakened.
 
-Per-act inclusion certificates remain **OPEN**. P3 currently recomputes the complete leaf set and root; it does not claim efficient single-act inclusion verification. See \`docs/PROOF-CARRYING-ARTIFACTS.md\` for the complete contract and algorithm.
+At the P3 stage, per-act inclusion certificates were **OPEN**. P3.1 closes that item within the membership/authenticity scope described below; it does not claim independent mathematical DSA/Z3 re-verification.
+
+
+## P3.1 — per-act Merkle inclusion certificates and offline verification (2027-01-01)
+
+P3.1 implements the previously OPEN per-act inclusion certificate capability and offline third-party verification. It preserves schema version 2, the P3 leaf format, the existing full-set Merkle root, and the loader verification order.
+
+The producer adds an optional \`proof_root_statement\` before the primary manifest signature. Its exact statement fields are \`schema_version\`, \`proof_root\`, \`source_files_hash\`, \`dsa_semantics\`, and \`lowering_semantics\`. The statement is signed over \`canonical_native_json(statement)\` using the same Ed25519 signing key as the primary manifest. Its \`key_id\` is SHA-256 of \`_raw_public_key\`. Ed25519 determinism is covered by a rebuild test, and the root-statement key ID is asserted equal to the manifest signature key ID.
+
+Schema-v2 artifacts created before P3.1 may omit \`proof_root_statement\` and remain valid. When present, the statement is mandatory-to-verify: malformed structure, untrusted key, invalid signature, root mismatch, or build-identity mismatch raises \`NativeAuthenticationError\`. The loader does not silently ignore a broken statement.
+
+Standalone certificates cover both \`realm.act\` leaves and \`module:realm\` leaves. In addition to the P3 reference fields, certificates carry \`leaf_payload\`: the canonical act proof preimage or canonical module sidecar ledger payload. This is a deliberate identity-binding safeguard. The offline verifier recomputes its SHA-256 and checks that its embedded act/module identity equals the certificate \`key\`; therefore a valid Merkle hash cannot be relabelled as a different act. It then verifies the signed root statement and folds the path with SHA-256(left bytes || right bytes). Odd-width duplication and single-leaf empty paths are covered. Empty trees cannot issue certificates.
+
+The new CLI commands are:
+- \`shera verify-artifact PATH --trust-key KEY [--act NAME|realm.act] [--emit-proof FILE]\`
+- \`shera verify-proof FILE --trust-key KEY\`
+
+Artifact verification reads the artifact through a no-follow, close-on-exec regular-file descriptor, verifies the full signed P3 manifest and artifact digest, and never executes the artifact. The dedicated test patches \`ctypes.CDLL\`, \`subprocess.run\`, and \`wasmtime.Module\` to raise if called. Standalone proof verification requires only the certificate and trust key, not the manifest, artifact, or audit chain. Ambiguous unqualified act names fail closed.
+
+The claim is limited to Merkle membership and root authenticity. It is not a mathematical DSA/PCC re-verification and does not re-run Z3; that remains a separate P4 scope.
+
+### P3.1 acceptance evidence
+
+Final documentation-and-code commit \`872fd453e8111d3a528b938047a3aca36f3ccab3\` passed GitHub Actions Runner #750 (run ID \`53019975398\`, API conclusion **SUCCESS**). The dedicated P3.1 step reported \`Ran 15 tests in 0.535s\` and \`OK\`. Full regression discovery reported \`Ran 595 tests in 33.639s\` and \`OK\`, then repeated with \`Ran 595 tests in 31.994s\` and \`OK\`. The P3 step and all existing CI validation steps in that workflow also passed.
+
+### P3.1 RED history — preserved
+
+- Runner #736 (run ID \`53018782353\`, tested head \`4c76cdfc1f209d6d044f672ddc92c56c12d8c445\`) — raw failure: \`AssertionError: [] is not true\` at \`self.assertTrue(certificate["path"])\`; \`Ran 590 tests in 35.108s\`; \`FAILED (failures=1)\`. Diagnosis: the selected example artifact had one leaf, for which an empty path is correct. Fix: test path tampering against a synthetic two-leaf tree; preserve the single-leaf empty-path acceptance.
+- Runner #737 (run ID \`53018820742\`, tested head \`b09b7f6dde16b6a88de6baa63503bbcc22af384d\`) — same raw assertion \`AssertionError: [] is not true\`; \`Ran 592 tests in 26.027s\`; \`FAILED (failures=1)\`. Same diagnosis and measured test-fixture correction.
+- Runner #738 (run ID \`53018869896\`, tested head \`313233c4417d3a29856e5af106a8c96147a42b57\`) — same raw assertion \`AssertionError: [] is not true\`; \`Ran 592 tests in 32.558s\`; \`FAILED (failures=1)\`. Same diagnosis; the two-leaf path fixture was corrected.
+- Runner #739 (run ID \`53018916008\`, tested head \`7ce1d27a90ac2f58c136042f8ca5409b4993745e\`) — same raw assertion \`AssertionError: [] is not true\`; \`Ran 593 tests in 28.024s\`; \`FAILED (failures=1)\`. Same diagnosis; no production assertion or security gate was weakened.
+- Runner #741 (run ID \`53019129049\`, tested head \`c6236a008b91d69f05c4bca9244608ac81af36a8\`) — raw error: \`NativeAuthenticationError: inclusion certificate act key does not match leaf payload\` in \`test_i6_odd_width_and_single_leaf_paths_verify\`; \`Ran 594 tests in 25.750s\`; \`FAILED (errors=1)\`. Diagnosis: synthetic test payloads did not contain the realm/act identity now required by the verifier. Fix: include canonical identity in each synthetic leaf payload and compute the leaf hash from that payload. The verifier's identity-binding check was retained.
+
+Subsequent Runner #742–#749 revisions passed the P3.1 acceptance step; Runner #749 is the final code-and-full-suite evidence above. No DSA, lowering, emitter, broker, or SSSV fixture was modified. No assertion, mutation gate, or trust budget was weakened.

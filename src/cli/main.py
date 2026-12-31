@@ -1500,8 +1500,9 @@ def cmd_build_native(args):
     except ValueError as exc:
         return reject("REJECTED", "native-proof-manifest", str(exc), EXIT["audit"])
     if signing_key:
-        from src.ledger.native_auth import sign_native_manifest
+        from src.ledger.native_auth import sign_native_manifest, build_proof_root_statement
         try:
+            manifest["proof_root_statement"] = build_proof_root_statement(manifest, signing_key)
             manifest = sign_native_manifest(manifest, signing_key)
         except ValueError as exc:
             return reject("REJECTED", "native-manifest", str(exc), EXIT["audit"])
@@ -1929,6 +1930,103 @@ def cmd_exec_wasm(args):
     except Exception as exc:
         print(f"WASM runtime failure: {exc}", file=sys.stderr)
         return EXIT["runtime"]
+
+
+
+def _read_regular_file_bytes(path, label):
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f"{label} fd is not a regular file")
+        chunks = []
+        offset = 0
+        while True:
+            chunk = os.pread(fd, 1024 * 1024, offset)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            offset += len(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def _select_proof_key(payload, requested):
+    leaves = payload.get("proof_leaves")
+    if not isinstance(leaves, list):
+        raise ValueError("manifest proof_leaves is malformed")
+    if requested is None:
+        if len(leaves) != 1:
+            raise ValueError("--emit-proof requires --act when the manifest has multiple proof leaves")
+        return leaves[0]["key"]
+    if requested.startswith("module:") or "." in requested:
+        matches = [item["key"] for item in leaves if item.get("key") == requested]
+    else:
+        matches = [
+            item["key"] for item in leaves
+            if item.get("key", "").endswith("." + requested)
+        ]
+    if len(matches) != 1:
+        if len(matches) > 1:
+            raise ValueError(f"act name {requested!r} is ambiguous; use canonical realm.act")
+        raise ValueError(f"proof key not found: {requested}")
+    return matches[0]
+
+
+def cmd_verify_artifact(args):
+    from src.ledger.native_auth import verify_native_manifest, build_inclusion_certificate
+    try:
+        trust_key = _external_key_path(args.trust_key, "Ed25519 public trust anchor")
+        artifact_bytes = _read_regular_file_bytes(args.artifact, "artifact")
+        artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
+        artifact_path = Path(args.artifact)
+        manifest_path = artifact_path.parent / "manifest.json"
+        manifest_bytes = _read_regular_file_bytes(manifest_path, "manifest")
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+        payload = verify_native_manifest(
+            manifest, trust_key, artifact_path.name, artifact_hash
+        )
+        result = {
+            "status": "VERIFIED",
+            "artifact": artifact_path.name,
+            "artifact_sha256": artifact_hash,
+            "schema_version": payload["schema_version"],
+            "proof_root": payload["proof_root"],
+            "proof_root_statement": "VERIFIED" if "proof_root_statement" in payload else "ABSENT_LEGACY_V2",
+            "execution": "NOT_PERFORMED",
+        }
+        if args.emit_proof:
+            key = _select_proof_key(payload, args.act)
+            certificate = build_inclusion_certificate(payload, key)
+            output = Path(args.emit_proof)
+            output.write_text(
+                json.dumps(certificate, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            result["proof_certificate"] = str(output)
+            result["proof_key"] = key
+        elif args.act is not None:
+            result["proof_key"] = _select_proof_key(payload, args.act)
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        print(f"artifact authentication error: {exc}", file=sys.stderr)
+        return EXIT["audit"]
+
+
+def cmd_verify_proof(args):
+    from src.ledger.native_auth import verify_inclusion_certificate
+    try:
+        trust_key = _external_key_path(args.trust_key, "Ed25519 public trust anchor")
+        raw = _read_regular_file_bytes(args.file, "proof certificate")
+        certificate = json.loads(raw.decode("utf-8"))
+        result = verify_inclusion_certificate(certificate, trust_key)
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        print(f"proof authentication error: {exc}", file=sys.stderr)
+        return EXIT["audit"]
 
 
 def cmd_exec_native(args):
@@ -2418,6 +2516,8 @@ def make_parser():
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
     s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--target",choices=("native","wasm32"),default="native"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
+    s=subs.add_parser("verify-artifact",help="authenticate a native/WASM artifact without executing it"); s.add_argument("artifact"); s.add_argument("--trust-key",required=True); s.add_argument("--act",help="proof key or act name; use realm.act when ambiguous"); s.add_argument("--emit-proof",help="write a standalone per-act/module inclusion certificate"); s.set_defaults(func=cmd_verify_artifact)
+    s=subs.add_parser("verify-proof",help="verify a standalone Merkle inclusion certificate offline"); s.add_argument("file"); s.add_argument("--trust-key",required=True); s.set_defaults(func=cmd_verify_proof)
     s=subs.add_parser("exec-native"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_native)
     s=subs.add_parser("exec-wasm"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public trust key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_wasm)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)
