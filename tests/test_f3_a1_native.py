@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from src.ast.nodes import ActDecl, Expr, Param, Program, Stmt, TypeRef
 from src.interp.interpreter import Interpreter
+from src.dsa.native_proof import verify_native_semantics
 from src.dsa.range_proof import verify_int_range
 from src.dsa.solver import DSA_SEMANTICS as CURRENT_DSA_SEMANTICS
 from src.parser.parser import parse
@@ -54,7 +55,7 @@ act guarded [value ~ Int8] give Int8
             if "shera_native_panic();" in line
         ]
         self.assertEqual(len(guard_lines), 1, generated)
-        self.assertIn("value >= 0", guard_lines[0])
+        self.assertRegex(guard_lines[0], r"\(value\)\s*>=\s*\(0\)")
         self.assertNotIn("shera_result", guard_lines[0])
 
     def test_a1_p1_int8_straight_line_lowers_to_native_c(self):
