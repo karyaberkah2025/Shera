@@ -368,6 +368,10 @@ class ProofInclusionTests(unittest.TestCase):
             self.manifest["proof_root_statement"],
             second_manifest["proof_root_statement"],
         )
+        self.assertEqual(
+            self.manifest["proof_root_statement"]["signature"]["key_id"],
+            self.manifest["signature"]["key_id"],
+        )
 
     def test_verify_proof_cli_and_legacy_v2_statement_compatibility(self):
         certificate_path = self.root / "cli-proof.json"
