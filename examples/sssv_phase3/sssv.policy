@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "sssv-phase3-integer-boolean",
-  "mutation_threshold": 0.8,
+  "mutation_threshold": 1.0,
   "critical_realms": ["security"],
   "reject_unknown": true,
   "reject_assumed_in_critical": true,
