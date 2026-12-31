@@ -806,7 +806,10 @@ def cmd_build(args):
 
 def _native_contains_int(act):
     list_parameters = {param.name for param in act.params if str(param.type) == "List<Int>"}
-    if any(str(param.type) == "Int" for param in act.params) or str(act.return_type) == "Int":
+    if (
+        any(str(param.type) == "Int" for param in act.params)
+        or str(act.return_type) in ("Int", "Result<Int,Int>")
+    ):
         return True
     def scan_expr(expr):
         if expr is None:
@@ -909,14 +912,15 @@ def _native_exe_wrapper(act):
                 f"--exe accepts scalar argv parameters only; {param.name} has type {param.type}"
             )
     return_type = str(act.return_type)
-    if return_type not in scalar_types:
+    if return_type not in scalar_types and return_type != "Result<Int,Int>":
         raise NativeLoweringError(
-            f"--exe accepts scalar return types only; {act.name} returns {return_type}"
+            f"--exe accepts scalar returns or certified Result<Int,Int>; {act.name} returns {return_type}"
         )
 
     c_types = {
         "Bool": "bool", "Int": "int64_t", "Int8": "int8_t",
         "Int16": "int16_t", "Int32": "int32_t", "Int64": "int64_t",
+        "Result<Int,Int>": "shera_result_int_int",
     }
     bounds = {
         "Int": ("INT64_MIN", "INT64_MAX"),
@@ -953,11 +957,16 @@ def _native_exe_wrapper(act):
     function = "shera_" + "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in act.name)
     result_type = c_types[return_type]
     call = f"{function}({', '.join(call_args)})"
-    output = (
-        '    printf("{\\"result\\":%s}\\n", shera_result ? "true" : "false");'
-        if return_type == "Bool"
-        else '    printf("{\\"result\\":%lld}\\n", (long long)shera_result);'
-    )
+    if return_type == "Bool":
+        output = '    printf("{\\"result\\":%s}\\n", shera_result ? "true" : "false");'
+    elif return_type == "Result<Int,Int>":
+        output = (
+            '    if (shera_result.tag == 0) printf("{\\"result\\":{\\"tag\\":\\"ResultOk\\",\\"values\\":[%lld]}}\\n", (long long)shera_result.value); '
+            'else if (shera_result.tag == 1) printf("{\\"result\\":{\\"tag\\":\\"ResultErr\\",\\"values\\":[%lld]}}\\n", (long long)shera_result.value); '
+            'else { fprintf(stderr, "invalid native Result tag\\n"); return 70; }'
+        )
+    else:
+        output = '    printf("{\\"result\\":%lld}\\n", (long long)shera_result);'
     lines = [
         "#include <stdio.h>", "#include <string.h>", "#include <errno.h>",
         "#include <setjmp.h>",
@@ -1244,8 +1253,11 @@ def cmd_build_native(args):
                 if act.foreign:
                     return reject("REJECTED", act.name, "--exe does not admit foreign-boundary acts", EXIT["type"])
                 scalar_types = {"Bool", "Int", "Int8", "Int16", "Int32", "Int64"}
-                if any(str(param.type) not in scalar_types for param in act.params) or str(act.return_type) not in scalar_types:
-                    return reject("REJECTED", act.name, "--exe requires scalar argv parameters and a scalar return type", EXIT["type"])
+                if any(str(param.type) not in scalar_types for param in act.params) or (
+                    str(act.return_type) not in scalar_types
+                    and str(act.return_type) != "Result<Int,Int>"
+                ):
+                    return reject("REJECTED", act.name, "--exe requires scalar argv parameters and a scalar or certified Result<Int,Int> return type", EXIT["type"])
             elide_guards = (not exe_mode) and (not text_abi) and semantic.get("verdict") == "PROVEN" and semantic_proof is not None
             try:
                 c_source = lower_native_act(
@@ -1297,6 +1309,7 @@ def cmd_build_native(args):
                 "verdict": semantic.get("verdict", "UNKNOWN"),
                 "tier": semantic.get("tier", 3),
                 "range_verdict": range_report.verdict if range_report else "NOT_REQUIRED",
+                "range_obligation": range_report.obligation if range_report else None,
                 "range_input_domain": range_proof.input_domain if range_proof else "NOT_REQUIRED",
                 "semantic_essence": semantic.get("essence"),
                 "semantic_proof": "PROVEN" if semantic_proof is not None else "NOT_ISSUED",
