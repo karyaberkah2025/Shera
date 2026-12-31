@@ -18,7 +18,7 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from src.cli.main import cmd_verify_artifact, cmd_verify_proof
+from src.cli.main import _select_proof_key, cmd_verify_artifact, cmd_verify_proof
 import wasmtime
 
 from src.ledger.native_auth import (
@@ -174,6 +174,15 @@ class ProofInclusionTests(unittest.TestCase):
         verdict_tamper["leaf_hash"] = changed_leaf["hash"]
         with self.assertRaises(NativeAuthenticationError):
             verify_inclusion_certificate(verdict_tamper, self.public_path)
+
+    def test_unqualified_act_name_is_rejected_when_realms_are_ambiguous(self):
+        payload = {"proof_leaves": [
+            {"key": "finance.max", "hash": "a" * 64},
+            {"key": "math.max", "hash": "b" * 64},
+        ]}
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            _select_proof_key(payload, "max")
+        self.assertEqual(_select_proof_key(payload, "finance.max"), "finance.max")
 
     def test_certificate_key_cannot_be_relabelled(self):
         certificate = build_inclusion_certificate(self.manifest, self.act_key)
