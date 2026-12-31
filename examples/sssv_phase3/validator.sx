@@ -1,0 +1,19 @@
+realm examples.sssv_phase3.validator
+
+form ValidatedState {
+    new_balance ~ Int,
+    is_approved ~ Bool
+}
+
+act validate_transaction [current_balance ~ Int, amount ~ Int, is_debit ~ Bool] give ValidatedState
+    pact
+        ask current_balance >= 0
+        ask amount >= 0
+        ask amount <= 1000000
+        vow result.is_approved == true implies ((is_debit == true && result.new_balance == current_balance - amount && result.new_balance >= 0) || (is_debit == false && result.new_balance == current_balance + amount && result.new_balance <= 10000000))
+        vow result.is_approved == false implies result.new_balance == current_balance
+{
+    hold new_bal ~ Int = flow is_debit == true then flow current_balance >= amount then current_balance - amount else current_balance else flow current_balance + amount <= 10000000 then current_balance + amount else current_balance
+    hold approved ~ Bool = flow is_debit == true then current_balance >= amount else current_balance + amount <= 10000000
+    give ValidatedState { new_balance = new_bal, is_approved = approved }
+}
