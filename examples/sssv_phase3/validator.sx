@@ -1,8 +1,5 @@
 realm examples.sssv_phase3.validator
 
-bring core.int
-bring core.bool
-
 bond ValidatedState {
     new_balance ~ Int,
     is_approved ~ Bool
