@@ -94,7 +94,8 @@ class ProofCarryingManifestTests(unittest.TestCase):
         )
         self.assertEqual(self.manifest["proof_leaves"], expected["proof_leaves"])
         self.assertEqual(self.manifest["proof_root"], expected["proof_root"])
-        self.assertEqual(self._verify(self.manifest)["signature"]["algorithm"], "Ed25519")
+        self.assertEqual(self.manifest["signature"]["algorithm"], "Ed25519")
+        self.assertEqual(self._verify(self.manifest)["schema_version"], 2)
 
         second = self.root / "build-two"
         self._build(second)
