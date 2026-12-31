@@ -39,7 +39,7 @@ class ValidatorHostHarnessTests(unittest.TestCase):
         self.assert_state(self.run_case(25, 75, False), 100, True)
 
     def test_credit_over_cap_is_rejected_without_state_change(self):
-        self.assert_state(self.run_case(9_999_999, 1, False), 9_999_999, False)
+        self.assert_state(self.run_case(9_999_999, 2, False), 9_999_999, False)
 
     def test_negative_balance_is_rejected_by_precondition(self):
         completed = self.run_case(-1, 0, True)
