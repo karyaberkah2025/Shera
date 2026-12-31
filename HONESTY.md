@@ -1443,3 +1443,21 @@ Coverage: 100 malformed host-integer cases rejected before dispatch (with the Ph
 - Runner #708 and #709 validated intermediate test corrections; Runner #710 validated the Text ABI status-4 campaign; Runner #715 validated the shared Phase 3/4-D host parser; Runner #718 validated Phase 4-C sharing that helper; Runner #720 validated the final campaign tree and exact broker event counts. No product defect was demonstrated, so no production code was changed.
 
 Concurrency/GC/lifetime stress and broader production host-parser integration remain OPEN. This result is not a blanket production-readiness certification.
+
+
+## P3 — Merkle-backed proof-carrying native artifacts (2027-01-01)
+
+P3 implements schema-v2 proof-carrying native manifests. The native producer now embeds a project-shaped \`audit_chain\` with act verdict, obligations, mutation score/unknown evidence, source hash, DSA semantics, and transitive module summary. Native act records carry their realm so evidence is joined by exact \`realm.act\` identity. Transitive module leaves hash the canonical embedded sidecar ledger payload; the surrounding wrapper and import-chain metadata remain covered by the Ed25519-signed manifest.
+
+The proof object uses the existing \`canonical_native_json\` serialization and SHA-256. Act leaves are sorted by \`realm.act\`; module leaves use \`module:realm\`. Merkle parent nodes hash the concatenation of two raw 32-byte child hashes. An odd final node is duplicated at each level. \`proof_leaves\` and \`proof_root\` are inserted before Ed25519 signing. The shared \`verify_native_manifest\` verifier now requires schema version 2 and recomputes the embedded evidence leaves and root after signature verification. Native shared-object, executable, and WASM execution all pass through this verifier before loading/instantiation. Missing proof fields, inconsistent evidence, or mismatched leaves/root are fail-closed \`NativeAuthenticationError\` conditions. Schema-v1 artifacts are intentionally not accepted as proven; rebuild and re-sign them.
+
+P3 acceptance evidence: commit \`1659fba9529107d951196e708a18423789cc3444\`, [Runner #732](https://github.com/karyaberkah2025/Shera/actions/runs/53014067439), GitHub Actions API conclusion **SUCCESS**. The full regression discovery step reported \`Ran 580 tests in 36.569s\` and \`OK\`. The dedicated P3 step reported all six tests \`ok\`, \`Ran 6 tests in 0.604s\`, and \`OK\`. Existing B3, SSSV Phase 4-C/4-D, F3 authenticity, and strict-loader acceptance steps also passed in the same workflow run.
+
+### P3 Runner history — RED preserved
+
+- Runner #723, tested head \`1487183f5e4063de6ecac5b5fd443cd0f4d1ec07\`, RED: \`KeyError: 'signature'\` in T1 because the test expected \`verify_native_manifest\` to return the signature envelope. The verifier correctly returns the authenticated payload without the envelope. The test was corrected to inspect the signed manifest envelope separately and assert the verifier's returned schema.
+- Runner #724 and #725, tested heads \`036613b3a27d7e3827fd0a4dc720f029d6f09316\` and \`15acbdc35d40fe344a8105a1cc7f3ba215fea3f8\`, RED: the same T1 assertion remained in those in-flight revisions; #725 also exposed T4's overly narrow expected error. Once source identity consistency was added, the verifier correctly rejected the inconsistent audit/source hash before reaching leaf-set comparison.
+- Runner #726, tested head \`15162a4968c1aa1918aa9f99593a5dc758d70f7b\`, RED: T1 was corrected; T4 still expected only a leaf-set mismatch while the fixture changed the audit hash but not the manifest's \`shera_source_files_hash\`. The fixture now models a second internally consistent source identity while replaying the old leaves, isolating the intended Merkle mismatch.
+- Subsequent evidence-driven refinements: module leaves hash only the canonical sidecar ledger payload (not its wrapper); tests assert this exact digest; verifier additionally checks native/audit verdict agreement and audit-chain/module-ledger summary consistency. No assertion, mutation threshold, trust budget, or SSSV fixture was weakened.
+
+Per-act inclusion certificates remain **OPEN**. P3 currently recomputes the complete leaf set and root; it does not claim efficient single-act inclusion verification. See \`docs/PROOF-CARRYING-ARTIFACTS.md\` for the complete contract and algorithm.

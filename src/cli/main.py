@@ -987,6 +987,82 @@ def _native_exe_wrapper(act):
     return "\n" + "\n".join(lines) + "\n"
 
 
+def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2):
+    """Rebuild project audit evidence from the source programs used by native lowering."""
+    audit_acts = []
+    audit_obligations = []
+    for path, entry_program in sorted(loaded, key=lambda item: Path(item[0]).as_posix()):
+        program = entry_program
+        if program.brings:
+            program = load_linked_project(path).program
+        program = monomorphize_program(program)
+        reports, _ = verify_with_cache(program, tier)
+        for act, report in zip(program.acts, reports):
+            used_tier = report.get("tier_used", report.get("tier", 2))
+            obligations = report.get("obligations") or [{
+                "obligation_expression": "<act-contract>",
+                "verdict": report.get("verdict", "UNKNOWN"),
+                "tier_used": used_tier,
+                "tiers_attempted": report.get("tiers_attempted", [used_tier]),
+                "solver": report.get("solver"),
+                "counter_example": report.get("counter_example"),
+                "guard_decision": "retained",
+            }]
+            for index, obligation in enumerate(obligations):
+                audit_obligations.append({
+                    "id": obligation.get("obligation_id", f"{program.realm}.{act.name}.{index}"),
+                    "realm": program.realm,
+                    "act": act.name,
+                    "scope": "vow" if obligation.get("obligation_expression") != "<missing vow>" else "act-contract",
+                    "expression": obligation.get("obligation_expression"),
+                    "verdict": obligation.get("verdict", "UNKNOWN"),
+                    "tier": obligation.get("tier_used", used_tier),
+                    "tier_used": obligation.get("tier_used", used_tier),
+                    "tiers_attempted": obligation.get("tiers_attempted", [used_tier]),
+                    "solver": obligation.get("solver"),
+                    "counter_example": obligation.get("counter_example"),
+                    "guard_decision": obligation.get("guard_decision", "retained"),
+                })
+            mutation = None
+            mutation_error = None
+            try:
+                mutation = mutation_report(program, act, 2)
+            except Exception as exc:
+                mutation_error = f"{type(exc).__name__}: {exc}"
+            audit_acts.append({
+                "realm": program.realm,
+                "act": act.name,
+                "verdict": report.get("verdict", "UNKNOWN"),
+                "tier": used_tier,
+                "mutation_score": mutation.get("score") if mutation else None,
+                "mutation_killed": mutation.get("killed") if mutation else None,
+                "mutation_survived_spec_gap": mutation.get("survived_spec_gap") if mutation else None,
+                "mutation_unknown": mutation.get("unknown") if mutation else None,
+                "mutation_error": mutation_error,
+            })
+    module_summary = []
+    for item in module_ledgers:
+        module = item["ledger"]["module"]
+        module_summary.append({
+            "realm": module["realm"],
+            "module_artifact_sha256": item["ledger"]["module_artifact_sha256"],
+            "import_chains": item["import_chains"],
+        })
+    return {
+        "dsa_semantics": DSA_SEMANTICS,
+        "source_files_hash": source_hash,
+        "artifact_hash": sha256_payload({
+            "source_files_hash": source_hash,
+            "acts": audit_acts,
+            "obligations": audit_obligations,
+        }),
+        "compiler_version": COMPILER_VERSION,
+        "acts": audit_acts,
+        "obligations": audit_obligations,
+        "module_ledgers": module_summary,
+    }
+
+
 def cmd_build_native(args):
     from src.dsa.range_proof import verify_int_range
     from src.dsa.native_proof import verify_native_semantics
@@ -1307,6 +1383,7 @@ def cmd_build_native(args):
 
             binary_hash = hashlib.sha256(binary_path.read_bytes()).hexdigest()
             ledger["acts"].append({
+                "realm": program.realm,
                 "act": act.name,
                 "verdict": semantic.get("verdict", "UNKNOWN"),
                 "tier": semantic.get("tier", 3),
@@ -1386,8 +1463,11 @@ def cmd_build_native(args):
          "kind": item.get("artifact_kind", "shared-object")}
         for item in sorted(ledger["acts"], key=lambda record: record["binary"])
     ]
+    audit_chain = _native_audit_chain(
+        loaded, shera_source_hash, ledger["module_ledgers"], getattr(args, "tier", 2)
+    )
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "artifact_kind": "wasm-module" if target == "wasm32" else ("standalone-executable" if exe_mode else "shared-object"),
         "source_files_hash": aggregate_hash,
         "artifact_sha256": {item["binary"]: item["artifact_sha256"] for item in artifacts},
@@ -1403,6 +1483,7 @@ def cmd_build_native(args):
         "policy": "strict" if strict_policy else "development",
         "binary_label": "unverified" if getattr(args, "tier", 2) == 1 else "verified-partial",
         "module_ledgers": [module_ledgers[realm] for realm in sorted(module_ledgers)],
+        "audit_chain": audit_chain,
         "link_sources": [path.as_posix() for path in link_sources],
         "link_source_hashes": link_source_hashes,
         "header_hashes": header_hashes,
@@ -1411,6 +1492,13 @@ def cmd_build_native(args):
         "file_domains": file_domains,
         "acts": ledger["acts"],
     }
+    from src.ledger.native_auth import proof_manifest_fields
+    try:
+        manifest.update(proof_manifest_fields(
+            manifest["audit_chain"], manifest["module_ledgers"], manifest["acts"]
+        ))
+    except ValueError as exc:
+        return reject("REJECTED", "native-proof-manifest", str(exc), EXIT["audit"])
     if signing_key:
         from src.ledger.native_auth import sign_native_manifest
         try:
