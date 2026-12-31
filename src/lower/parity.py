@@ -366,7 +366,7 @@ def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
             code.append(f"    (void)({_emit(stmt.expr, env, typ, shapes, owners)});")
         else:
             raise NativeLoweringError(
-                f"unsupported F3-A2 native statement {stmt.kind}; loops, iterators, and Option/Result remain excluded"
+                f"unsupported F3-A2 native statement {stmt.kind}; loops, iterators, Option, and unsupported Result types remain excluded"
             )
     return code, serial
 
@@ -552,8 +552,8 @@ def lower_native_parity_act(
     if not any(stmt.kind == "give" for stmt in act.body):
         raise NativeLoweringError("native act must end with give")
     if not elide_guards and act.vows:
-        # F3-A2 deliberately rejects aggregate results in vows until the aggregate
-        # equality lowering is independently implemented.
+        # Result<Int,Int> vows use the explicit tag/value equality helper;
+        # other aggregate result vows remain outside this native fragment.
         if return_type not in _SCALAR and return_type != _RESULT_INT:
             raise NativeLoweringError("aggregate return vows are outside the F3-A2 native fragment")
     includes = """#include <stdbool.h>
