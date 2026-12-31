@@ -97,13 +97,20 @@ The source examples demonstrate different capabilities and are not all valid inp
 
 B3 is CLOSED for the capability set explicitly admitted below. Closure does not imply a general WASM runtime or unrestricted foreign-function interface.
 
-The build-native --target=wasm32 path reuses the scalar C emitter and compiles freestanding wasm32-unknown-unknown modules with pinned CI Clang 18.1.8. Pact failures lower to __builtin_trap(); no WASI runtime or libc is linked. Scalar F3-A1 modules retain the bounded ABI. One foreign operation is admitted: shera_host_add, imported as env.shera_host_call(i32 handle, i32 left, i32 right) -> i32. The handle is host-minted and checked against the broker resource table; invalid handles trap. Foreign asks/vows remain in the module. A host result is an assumption, never DSA-PROVEN; post-import vow failure is recorded as UNKNOWN in the runtime ledger.
+The build-native --target=wasm32 path reuses the scalar C emitter and compiles freestanding wasm32-unknown-unknown modules with pinned CI Clang 18.1.8. Pact failures lower to __builtin_trap(); no WASI runtime or libc is linked. Scalar F3-A1 modules retain the bounded ABI. One foreign operation is admitted: shera_host_add, imported as env.shera_host_call(i32 handle, i32 left, i32 right) -> i32.
+
+The WASM host capability handle is **SINGLE-USE**. The broker consumes it when presented to the host import, including when that call fails (for example, a scalar ABI violation, result overflow, or a later in-module vow failure); replay is denied with reason `invalid_or_consumed_capability_handle`. `mint()` never reissues a handle that has already been consumed, even if the random handle source collides. These are broker-level runtime enforcement properties, **not evidence of linear ownership in Shera's type system**.
+
+This authority is distinct from B1-G2's `FileReadCap`: that capability intentionally remains a project-root-scoped, multi-read authority, as documented for repeated `read_text` calls and explicit forwarding. Do not infer single-use semantics for FileReadCap.
+
+Foreign asks/vows remain in the module. A host result is an assumption, never DSA-PROVEN; post-import vow failure is recorded as UNKNOWN in the runtime ledger. E4 remains **OPEN**; WASM generic binding remains **OPEN**.
 
 Strict exec-wasm opens the artifact once, hashes and verifies the signature against bytes read from that descriptor, then constructs wasmtime.Module from those exact bytes. It does not reopen the pathname for module loading.
 
 Explicit exclusions remain: other foreign symbols, non-empty touch effects, additional imports, aggregate/F3-A2 lowering, mathematical Int without a matching DSA range certificate, WASI, and hand-written C link sources.
 
 **Acceptance evidence:**
+- PR #47 (single-use broker enforcement): merged commit [`0cd40c8`](https://github.com/karyaberkah2025/Shera/commit/0cd40c8332d24dc4703c363b082f6c8e161d5b03); PR Runner #673 ([run 52951429007](https://github.com/karyaberkah2025/Shera/actions/runs/52951429007)) and post-merge Runner #674 ([run 52951964727](https://github.com/karyaberkah2025/Shera/actions/runs/52951964727)) completed SUCCESS.
 - PR #26 head b2e8717d2beb8b2317271c1bfc98161e5a510412: Runner #491, [run 52682732991](https://github.com/karyaberkah2025/Shera/actions/runs/52682732991), GREEN.
 - Merged main commit cf92a600626dd3514e61f34e21be101e4c4df449: Runner #492, [run 52683153606](https://github.com/karyaberkah2025/Shera/actions/runs/52683153606), GREEN.
 - Runner #491 and #492 have identical tree ID 31d37cc05f6b2ebc8d9fb10188e0e28c5dcfab53; the pre-merge tree tested is exactly the tree landed on main.
