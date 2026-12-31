@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from src.cli.main import _execute_native_fd
 from src.ledger.native_auth import (
     NativeAuthenticationError,
+    canonical_native_json,
     proof_manifest_fields,
     sign_native_manifest,
     verify_native_manifest,
@@ -93,6 +94,10 @@ class ProofCarryingManifestTests(unittest.TestCase):
             self.manifest["acts"],
         )
         self.assertEqual(self.manifest["proof_leaves"], expected["proof_leaves"])
+        self.assertEqual(
+            [leaf["key"] for leaf in self.manifest["proof_leaves"]],
+            sorted(leaf["key"] for leaf in self.manifest["proof_leaves"]),
+        )
         self.assertEqual(self.manifest["proof_root"], expected["proof_root"])
         self.assertEqual(self.manifest["signature"]["algorithm"], "Ed25519")
         self.assertEqual(self._verify(self.manifest)["schema_version"], 2)
@@ -102,6 +107,28 @@ class ProofCarryingManifestTests(unittest.TestCase):
         second_manifest = json.loads((second / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(self.manifest["proof_root"], second_manifest["proof_root"])
         self.assertEqual(self.manifest["proof_leaves"], second_manifest["proof_leaves"])
+
+    def test_t2_module_leaf_is_hash_of_canonical_sidecar_payload(self):
+        module_record = {
+            "ledger": {
+                "module": {"realm": "dep.transitive"},
+                "mutation": {"score": 0.91, "unknown": 0, "killed": 91},
+            },
+            "import_chains": ["app.main -> dep.transitive"],
+        }
+        fields = proof_manifest_fields(
+            self.manifest["audit_chain"],
+            [module_record],
+            self.manifest["acts"],
+        )
+        module_leaf = next(
+            item for item in fields["proof_leaves"]
+            if item["key"] == "module:dep.transitive"
+        )
+        expected = hashlib.sha256(
+            canonical_native_json(module_record["ledger"])
+        ).hexdigest()
+        self.assertEqual(module_leaf["hash"], expected)
 
     def test_t2_tampered_embedded_module_mutation_evidence_is_rejected(self):
         changed = copy.deepcopy({
