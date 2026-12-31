@@ -175,10 +175,18 @@ class ProofInclusionTests(unittest.TestCase):
         with self.assertRaises(NativeAuthenticationError):
             verify_inclusion_certificate(verdict_tamper, self.public_path)
 
+    def test_certificate_key_cannot_be_relabelled(self):
+        certificate = build_inclusion_certificate(self.manifest, self.act_key)
+        certificate["key"] = "attacker.forged_act"
+        with self.assertRaisesRegex(NativeAuthenticationError, "key does not match leaf payload"):
+            verify_inclusion_certificate(certificate, self.public_path)
+
     def test_i3_tampered_path_step_is_rejected(self):
+        leaf_payload = {"realm": "realm", "act": "alpha"}
+        other_payload = {"realm": "realm", "act": "beta"}
         leaves = [
-            {"key": "realm.alpha", "hash": hashlib.sha256(b"alpha").hexdigest()},
-            {"key": "realm.beta", "hash": hashlib.sha256(b"beta").hexdigest()},
+            {"key": "realm.alpha", "hash": hashlib.sha256(json.dumps(leaf_payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()},
+            {"key": "realm.beta", "hash": hashlib.sha256(json.dumps(other_payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()},
         ]
         root = merkle_root(leaves)
         envelope = build_proof_root_statement({
@@ -187,9 +195,13 @@ class ProofInclusionTests(unittest.TestCase):
             "dsa_semantics": "dsa-test-v1",
             "lowering_semantics": "lower-test-v1",
         }, self.private_path)
-        payload = {"proof_leaves": leaves, "proof_root_statement": envelope}
-        certificate = build_inclusion_certificate(payload, "realm.alpha")
-        self.assertEqual(len(certificate["path"]), 1)
+        certificate = {
+            "certificate_version": 1, "key": "realm.alpha",
+            "leaf_hash": leaves[0]["hash"], "leaf_payload": leaf_payload,
+            "path": [{"sibling": leaves[1]["hash"], "side": "right"}],
+            "statement": envelope["statement"],
+            "statement_signature": envelope["signature"],
+        }
         certificate["path"][0]["sibling"] = "0" * 64
         with self.assertRaises(NativeAuthenticationError):
             verify_inclusion_certificate(certificate, self.public_path)
@@ -227,9 +239,10 @@ class ProofInclusionTests(unittest.TestCase):
             verify_inclusion_certificate(certificate, wrong_public_path)
 
     def test_i6_odd_width_and_single_leaf_paths_verify(self):
+        payloads = [{"index": index, "kind": "odd-tree-test"} for index in range(3)]
         leaves = [
-            {"key": f"realm.act{index}", "hash": hashlib.sha256(str(index).encode()).hexdigest()}
-            for index in range(3)
+            {"key": f"realm.act{index}", "hash": hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
+            for index, payload in enumerate(payloads)
         ]
         root = merkle_root(leaves)
         for index, leaf in enumerate(leaves):
@@ -249,19 +262,16 @@ class ProofInclusionTests(unittest.TestCase):
                     for offset in range(0, len(level), 2)
                 ]
                 cursor //= 2
-            statement = {
+            envelope = build_proof_root_statement({
                 "schema_version": 2, "proof_root": root,
                 "source_files_hash": "c" * 64,
                 "dsa_semantics": "dsa-test-v1",
                 "lowering_semantics": "lower-test-v1",
-            }
-            envelope = build_proof_root_statement({
-                **statement, "proof_root": root
             }, self.private_path)
             certificate = {
                 "certificate_version": 1, "key": leaf["key"],
-                "leaf_hash": leaf["hash"], "path": path,
-                "statement": envelope["statement"],
+                "leaf_hash": leaf["hash"], "leaf_payload": payloads[index],
+                "path": path, "statement": envelope["statement"],
                 "statement_signature": envelope["signature"],
             }
             self.assertEqual(
@@ -269,7 +279,11 @@ class ProofInclusionTests(unittest.TestCase):
                 root,
             )
 
-        single = [{"key": "solo.act", "hash": hashlib.sha256(b"solo").hexdigest()}]
+        single_payload = {"single": "leaf"}
+        single = [{
+            "key": "solo.act",
+            "hash": hashlib.sha256(json.dumps(single_payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+        }]
         single_root = merkle_root(single)
         envelope = build_proof_root_statement({
             "schema_version": 2, "proof_root": single_root,
@@ -278,14 +292,15 @@ class ProofInclusionTests(unittest.TestCase):
         }, self.private_path)
         certificate = {
             "certificate_version": 1, "key": "solo.act",
-            "leaf_hash": single[0]["hash"], "path": [],
-            "statement": envelope["statement"],
+            "leaf_hash": single[0]["hash"], "leaf_payload": single_payload,
+            "path": [], "statement": envelope["statement"],
             "statement_signature": envelope["signature"],
         }
         self.assertEqual(
             verify_inclusion_certificate(certificate, self.public_path)["proof_root"],
             single_root,
         )
+
 
     def test_i7_verify_artifact_is_offline_and_never_executes(self):
         proof_file = self.root / "act-proof.json"
