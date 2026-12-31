@@ -215,7 +215,9 @@ act main [cap ~ FileReadCap] give Text { give "denied" }
             self.assertEqual(len(events), len(broker.events))
             self.assertEqual(events[0]["status"], "RETURNED")
             self.assertTrue(all(event["status"] == "DENIED" for event in events[1:]))
-        print(f"BREACH-HUNTER seed={self.seed + 3} family=wasm-capability replay=1 forged={len(invalid_handles)} denied={len(broker.events)} ledger=recorded reasons=taxonomy-exact")
+            self.assertEqual(sum(event["status"] == "RETURNED" for event in events), 1)
+            self.assertEqual(sum(event["status"] == "DENIED" for event in events), 101)
+        print(f"BREACH-HUNTER seed={self.seed + 3} family=wasm-capability replay=1 forged={len(invalid_handles)} events={len(broker.events)} returned=1 denied=101 ledger=recorded reasons=taxonomy-exact")
 
     def test_e_signed_wasm_byte_mutation_authentication_before_instantiation(self):
         from cryptography.hazmat.primitives import serialization
