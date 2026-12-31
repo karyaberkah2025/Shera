@@ -18,11 +18,11 @@ Trust boundaries:
 
 The CLI exit taxonomy is authoritative: `EXIT["runtime"] = 6` and `EXIT["audit"] = 8`. The WASM broker's existing DENIED reasons are `invalid_or_missing_capability_handle`, `invalid_or_consumed_capability_handle`, `capability_operation_mismatch`, and `scalar_abi_range_violation`; runtime overflow is recorded as `Int32_result_overflow` with status `RUNTIME_FAILURE`, not relabeled as DENIED. Text ABI status values 1–4 retain their established categories. Fuzz assertions must use these source-defined signals; no new denial reason is introduced.
 
-The Phase 4-D host-integer corpus is an explicit host-adapter test harness, not a claim that the Shera CLI itself ingests arbitrary text as SSSV state. It enforces ASCII decimal syntax before dispatch and preserves Phase 3's accepted ASCII-whitespace normalization control. Broader production host-parser integration remains outside this campaign's accepted scope.
+The Phase 4-D host-integer corpus calls `parse_host_integer`, the same explicit host-normalization helper used by the Phase 3 acceptance harness. This is test-harness evidence, not a claim that the Shera CLI itself ingests arbitrary text as SSSV state. It enforces ASCII decimal syntax before dispatch and preserves the Phase 3 ASCII-whitespace compatibility control. Broader production host-parser integration remains outside this campaign's accepted scope.
 
 | Boundary / failure | Expected behavior | Phase 4-C / 4-D evidence |
 |---|---|---|
-| Malformed host integer syntax | The host-boundary harness rejects non-ASCII decimal forms with ValueError before dispatch; no state commit. The Phase 3 compatibility control " 417\n" remains accepted after ASCII whitespace stripping. | test_host_rejects_malformed_int_before_shera_dispatch; test_a_host_integer_boundary_deterministic_corpus |
+| Malformed host integer syntax | The host-boundary harness rejects non-ASCII decimal forms with ValueError before dispatch; no state commit. The Phase 3 compatibility control " 417\n" remains accepted after ASCII whitespace stripping. | test_host_rejects_malformed_int_before_shera_dispatch; parse_host_integer; test_a_host_integer_boundary_deterministic_corpus |
 | ASK domain breach (balance=-1 or balance=1000, with permitted=true) | Interpreter raises RuntimeGuardError; native executable exits 6 with runtime-guard diagnostic; WASM traps; rejected state remains uncommitted | test_int_guard_breach_is_quarantined_by_interpreter_native_and_wasm; test_b_int_domain_boundary_interpreter_native_and_wasm |
 | FileReadCap traversal or symlink escape | Broker raises PermissionError with the existing "FileReadCap scope escape rejected" signal; no bytes outside root are read | test_broker_rejects_parent_traversal; test_broker_rejects_symlink_escape; test_c_file_read_cap_traversal_symlink_and_forgery_corpus |
 | FileReadCap JSON-shaped forgery | RuntimeGuardError with the existing "FileReadCap must be host-minted" signal; CLI runtime denial uses EXIT["runtime"]=6 | test_runtime_rejects_json_shaped_capability; test_cli_rejects_json_forgery_for_main_capability; test_cli_rejects_json_forgery_for_non_entry_act; test_c_file_read_cap_traversal_symlink_and_forgery_corpus |
@@ -59,23 +59,24 @@ Regression coverage includes a scalar PROVEN act with both an ASK and a VOW: gen
 
 ## SSSV Phase 4-D — Breach Hunter host-boundary campaign
 
-**Status: ACCEPTED within the tested scope.** Code/test commit `586bd80262653fb06b82f89a0ab376ee0f9fe337` was validated by GitHub Actions Runner #710 (run ID `53006784874`, conclusion `SUCCESS`). This acceptance is bounded to the deterministic host-boundary corpus below; it is not a blanket production-readiness claim.
+**Status: ACCEPTED within the tested scope.** Code/test commit `84f2bfb9dc640b345dbfd3422c59dea3f18469b5` was validated by GitHub Actions Runner #715 (run ID `53007898564`, conclusion `SUCCESS`). This acceptance is bounded to the deterministic host-boundary corpus below; it is not a blanket production-readiness claim.
 
 - Fixed deterministic seed family: `20270101` through `20270106`; each generated subtest reports its seed and index.
-- Host integer boundary: 100 malformed ASCII-decimal cases rejected before dispatch and no state commit; one compatibility control `" 417\\n"` remains accepted as in Phase 3.
+- Host integer boundary: 100 malformed ASCII-decimal cases rejected before dispatch and no state commit; one compatibility control `" 417\n"` remains accepted as in Phase 3.
 - Integer domain: 100 out-of-domain values, including Int64 minimum/maximum, rejected consistently by Interpreter `RuntimeGuardError`, native executable exact exit 6 (not signal death), and CLI-built WASM `wasmtime.Trap`.
 - FileReadCap: 100 traversal variants, 20 symlink escapes, and 20 JSON-shaped capability forgeries; no outside-root content was read.
 - WASM capability: one consumed-handle replay plus 100 forged/bool handles; exact existing DENIED reasons were recorded in `runtime_events`.
 - Signed WASM: 100 deterministic byte mutations; every case raised `NativeAuthenticationError` before `wasmtime.Module` instantiation.
 - Text ABI: 23 invalid UTF-8 payloads, 20 arena-exhaustion cases, 20 pointer-range cases, and a real WASM ASK breach returning status 4 (`PACT_GUARD_BREACH`). Status categories 1–4 were checked against the established mapping.
-- Campaign test pack: six unittest methods; observed execution was approximately 1.2 seconds inside the unified acceptance run. The unified acceptance pack reported `Ran 574 tests in 32.151s — OK`; the dedicated Phase 4-D CI step also completed successfully.
+- Campaign test pack: six unittest methods; observed execution was 0.900 seconds inside the unified acceptance run. The unified acceptance pack reported `Ran 574 tests in 23.858s — OK`; the dedicated Phase 4-D CI step also completed successfully.
 
 ### Phase 4-D RED history — preserved
 
 - Runner #706 (commit `faefa179bedaa7bc3f6fb0a440cb78c5e80290f7`) was RED: generated traversal paths sometimes escaped too many parent levels and produced `FileNotFoundError` rather than the targeted scope-escape signal; the ledger assertion incorrectly classified the initial successful capability use as DENIED. No product defect was inferred.
 - Runner #707 (commit `3a590d8e98ba5ca0d120af97f6a21376521826b5`) was RED only on the same ledger assertion; the traversal corpus correction had removed the path-resolution errors.
+- Runner #714 (commit `69712ea232db37e7c4e51211e7554143ff377037`) was RED: the newly shared host parser used a double-escaped whitespace strip set, so the accepted ASCII-whitespace control raised ValueError in both Phase 3 and Phase 4-D. The helper was corrected to use the intended Python whitespace escapes; no assertion was weakened.
 - Corrections were test-only and evidence-driven: keep traversal targets resolvable outside the root; classify the initial `RETURNED` event separately and require every subsequent rejected attempt to be `DENIED`. A deterministic handle corpus excludes broker-minted handles to avoid random collision flakiness.
-- Runner #708/#709 validated the intermediate corrections; Runner #710 validated the final test tree, including Text ABI status 4. No product runtime, DSA, lowering, mutation gate, or trust-budget changes were required.
+- Runner #708/#709 validated the intermediate corrections; Runner #710 validated the Text ABI status-4 campaign; Runner #715 validated the final shared Phase 3/4-D host parser integration. No product runtime, DSA, lowering, mutation gate, or trust-budget changes were required.
 
 ### Residual OPEN work
 
