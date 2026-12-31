@@ -21,6 +21,164 @@ def canonical_native_json(value: dict[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
+def _sha256_canonical(value: dict[str, Any]) -> str:
+    return hashlib.sha256(canonical_native_json(value)).hexdigest()
+
+
+def _module_realm(module_record: dict[str, Any]) -> str:
+    try:
+        return module_record["ledger"]["module"]["realm"]
+    except (KeyError, TypeError) as exc:
+        raise NativeAuthenticationError("native manifest contains a malformed module ledger") from exc
+
+
+def build_proof_leaves(
+    audit_chain: dict[str, Any],
+    module_ledgers: list[dict[str, Any]],
+    acts: list[dict[str, Any]],
+) -> list[dict[str, str]]:
+    """Build deterministic act and transitive-module proof leaves."""
+    if not isinstance(audit_chain, dict):
+        raise NativeAuthenticationError("native manifest audit_chain must be an object")
+    audit_acts = audit_chain.get("acts")
+    obligations = audit_chain.get("obligations")
+    if not isinstance(audit_acts, list) or not isinstance(obligations, list):
+        raise NativeAuthenticationError("native manifest audit_chain is missing acts or obligations")
+    if not isinstance(module_ledgers, list) or not isinstance(acts, list):
+        raise NativeAuthenticationError("native manifest proof inputs must be lists")
+
+    native_by_key = {}
+    for native_act in acts:
+        if not isinstance(native_act, dict):
+            raise NativeAuthenticationError("native manifest act record must be an object")
+        realm, act = native_act.get("realm"), native_act.get("act")
+        if not isinstance(realm, str) or not realm or not isinstance(act, str) or not act:
+            raise NativeAuthenticationError("native manifest act is missing its realm/act identity")
+        key = f"{realm}.{act}"
+        if key in native_by_key:
+            raise NativeAuthenticationError(f"duplicate native act identity: {key}")
+        native_by_key[key] = native_act
+
+    leaves = []
+    seen_acts = set()
+    for audit_act in audit_acts:
+        if not isinstance(audit_act, dict):
+            raise NativeAuthenticationError("native audit act record must be an object")
+        realm, act = audit_act.get("realm"), audit_act.get("act")
+        if not isinstance(realm, str) or not realm or not isinstance(act, str) or not act:
+            raise NativeAuthenticationError("native audit act is missing its realm/act identity")
+        key = f"{realm}.{act}"
+        native_act = native_by_key.get(key)
+        if native_act is None:
+            raise NativeAuthenticationError(f"audit act is not bound to a native act: {key}")
+        seen_acts.add(key)
+        act_obligations = [
+            item for item in obligations
+            if isinstance(item, dict) and item.get("realm") == realm and item.get("act") == act
+        ]
+        obligation_digest = _sha256_canonical({"obligations": act_obligations})
+        leaf = {
+            "realm": realm,
+            "act": act,
+            "verdict": audit_act.get("verdict", "UNKNOWN"),
+            "obligation_digest": obligation_digest,
+            "mutation_score": audit_act.get("mutation_score"),
+            "mutation_unknown": audit_act.get("mutation_unknown"),
+            "source_files_hash": audit_chain.get("source_files_hash"),
+            "dsa_semantics": audit_chain.get("dsa_semantics"),
+            "lowering_semantics": native_act.get("lowering_semantics"),
+        }
+        if leaf["verdict"] not in ("PROVEN", "UNKNOWN", "BREACH", "NOT_RUN"):
+            raise NativeAuthenticationError(f"invalid DSA verdict in proof leaf {key}")
+        if not isinstance(leaf["source_files_hash"], str) or not leaf["source_files_hash"]:
+            raise NativeAuthenticationError("audit_chain source_files_hash is missing")
+        if not isinstance(leaf["dsa_semantics"], str) or not leaf["dsa_semantics"]:
+            raise NativeAuthenticationError("audit_chain dsa_semantics is missing")
+        if not isinstance(leaf["lowering_semantics"], str) or not leaf["lowering_semantics"]:
+            raise NativeAuthenticationError(f"native lowering semantics are missing for {key}")
+        leaves.append({"key": key, "hash": _sha256_canonical(leaf)})
+
+    if seen_acts != set(native_by_key):
+        missing = sorted(set(native_by_key) - seen_acts)
+        raise NativeAuthenticationError("native acts are not covered by audit_chain: " + ", ".join(missing))
+
+    module_keys = set()
+    for module_record in module_ledgers:
+        if not isinstance(module_record, dict):
+            raise NativeAuthenticationError("native module ledger record must be an object")
+        realm = _module_realm(module_record)
+        key = f"module:{realm}"
+        if key in module_keys:
+            raise NativeAuthenticationError(f"duplicate module ledger identity: {key}")
+        module_keys.add(key)
+        leaves.append({"key": key, "hash": _sha256_canonical(module_record)})
+
+    leaves.sort(key=lambda item: item["key"])
+    if len({item["key"] for item in leaves}) != len(leaves):
+        raise NativeAuthenticationError("native proof leaf keys must be unique")
+    return leaves
+
+
+def merkle_root(proof_leaves: list[dict[str, str]]) -> str:
+    """SHA-256 Merkle root; duplicate the final node at every odd-width level."""
+    if not isinstance(proof_leaves, list):
+        raise NativeAuthenticationError("proof_leaves must be a list")
+    if not proof_leaves:
+        return hashlib.sha256(b"").hexdigest()
+    level = []
+    previous = None
+    for leaf in proof_leaves:
+        if not isinstance(leaf, dict) or set(leaf) != {"key", "hash"}:
+            raise NativeAuthenticationError("each proof leaf must contain exactly key and hash")
+        key, digest = leaf["key"], leaf["hash"]
+        if not isinstance(key, str) or not key or not isinstance(digest, str):
+            raise NativeAuthenticationError("proof leaf key/hash must be strings")
+        try:
+            raw = bytes.fromhex(digest)
+        except ValueError as exc:
+            raise NativeAuthenticationError("proof leaf hash is not hexadecimal SHA-256") from exc
+        if len(raw) != 32:
+            raise NativeAuthenticationError("proof leaf hash must be 32-byte SHA-256")
+        if previous is not None and key <= previous:
+            raise NativeAuthenticationError("proof leaves are not strictly ordered by canonical key")
+        previous = key
+        level.append(raw)
+    while len(level) > 1:
+        if len(level) % 2:
+            level.append(level[-1])
+        level = [
+            hashlib.sha256(level[index] + level[index + 1]).digest()
+            for index in range(0, len(level), 2)
+        ]
+    return level[0].hex()
+
+
+def proof_manifest_fields(
+    audit_chain: dict[str, Any],
+    module_ledgers: list[dict[str, Any]],
+    acts: list[dict[str, Any]],
+) -> dict[str, Any]:
+    leaves = build_proof_leaves(audit_chain, module_ledgers, acts)
+    return {"proof_leaves": leaves, "proof_root": merkle_root(leaves)}
+
+
+def verify_proof_manifest(payload: dict[str, Any]) -> None:
+    if payload.get("schema_version") != 2:
+        raise NativeAuthenticationError("unsupported native manifest schema; proof-carrying schema_version 2 is required")
+    required = ("proof_root", "proof_leaves", "audit_chain", "module_ledgers")
+    missing = [name for name in required if name not in payload]
+    if missing:
+        raise NativeAuthenticationError("native manifest is missing proof-carrying fields: " + ", ".join(missing))
+    expected_leaves = build_proof_leaves(
+        payload["audit_chain"], payload["module_ledgers"], payload["acts"]
+    )
+    if payload["proof_leaves"] != expected_leaves:
+        raise NativeAuthenticationError("native proof leaf set does not match embedded audit evidence")
+    expected_root = merkle_root(expected_leaves)
+    if payload["proof_root"] != expected_root:
+        raise NativeAuthenticationError("native proof Merkle root mismatch")
+
+
 def _load_private_key(path: str | Path):
     try:
         from cryptography.hazmat.primitives import serialization
@@ -73,7 +231,7 @@ def verify_native_manifest(
     binary_name: str,
     actual_artifact_sha256: str,
 ) -> dict[str, Any]:
-    """Verify manifest signature and the digest for the already-open binary fd."""
+    """Verify Ed25519, embedded proof-carrying evidence, and the opened binary digest."""
     if not isinstance(manifest, dict):
         raise NativeAuthenticationError("native manifest root must be an object")
     envelope = manifest.get("signature")
@@ -94,19 +252,14 @@ def verify_native_manifest(
         raise NativeAuthenticationError("native manifest Ed25519 signature is invalid") from exc
 
     required = (
-        "artifact_sha256",
-        "artifacts",
-        "source_files_hash",
-        "dsa_semantics",
-        "lowering_semantics",
-        "toolchain",
-        "flags",
-        "link_sources",
-        "acts",
+        "artifact_sha256", "artifacts", "source_files_hash", "dsa_semantics",
+        "lowering_semantics", "toolchain", "flags", "link_sources", "acts",
+        "proof_root", "proof_leaves", "audit_chain", "module_ledgers",
     )
     missing = [name for name in required if name not in payload]
     if missing:
         raise NativeAuthenticationError("native manifest is incomplete: " + ", ".join(missing))
+    verify_proof_manifest(payload)
 
     artifacts = payload.get("artifacts")
     if not isinstance(artifacts, list):
