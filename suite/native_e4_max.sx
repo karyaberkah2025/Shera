@@ -1,0 +1,24 @@
+realm suite.native_e4_max
+
+act max[T ~ Ord] [a ~ T, b ~ T] give T
+    pact
+        vow result >= a
+        vow result >= b
+{
+    give flow a >= b then a else b
+}
+
+act max_int_test [a ~ Int, b ~ Int] give Int
+    pact
+        vow result >= a
+        vow result >= b
+{
+    give max[Int][a, b]
+}
+
+act increment_guard [x ~ Int8] give Int8
+    pact
+        vow result > x
+{
+    give x + 1
+}
