@@ -1782,3 +1782,171 @@ OK
 - The WSGI reference server remains single-threaded and uses process-local in-memory state. Durable state/transactions and concurrency or multi-process consistency remain OPEN.
 - GC/lifetime stress remains OPEN. The adapter and demo cover only the checked-in SSSV Phase 3 integer/boolean fixture and its existing `Result<Int,Int>` ABI. No general arbitrary-program or all-ABI claim is made.
 - No compiler, DSA, lowering, broker, or SSSV fixture was changed. No assertion, mutation gate, trust budget, or UNKNOWN/PROVEN rule was weakened.
+## P7 — Strict Policy Trust Mandate (2027-01-01)
+
+**Mission:** strict native builds must include authenticated, re-checkable query evidence for every checked PROVEN or producer-UNKNOWN obligation; the reference SSSV demo must always use deep Trust Boot. Legacy manifest loading remains compatible. Development query capture remains optional.
+
+### A1–A3 audit
+
+**A1 — Existing query capture was opt-in.** The public DSA entry point exposes `export_query=False` by default:
+
+```python
+def verify_act(program, act, tier=2, essence=None, _validated=False, export_query=False):
+```
+
+The native audit producer explicitly opts in:
+
+```python
+reports = [
+    report.to_dict()
+    for report in verify_program(program, tier, export_queries=True)
+]
+```
+
+Native Int range proof also explicitly opts in:
+
+```python
+range_report, range_proof = verify_int_range(
+    program, act, aggregate_hash,
+    tier=3, native_abi_inputs=True,
+    export_query=True,
+)
+```
+
+The strict CLI path is identified with:
+
+```python
+strict_policy = bool(
+    getattr(args, "strict", False)
+    or getattr(args, "policy", "development") == "strict"
+)
+```
+
+It loads the policy using `load_cli_policy(args.policy_file)`, passes that same `capability_policy` to `check(program, policy=capability_policy)`, and P7 requires `reject_unknown is True` and `critical_realms` to be a list. The checked-in strict policy already specifies `reject_unknown: true`, `critical_realms`, assumption rejection, foreign boundary guard requirements and the bring mutation gate.
+
+Before P7, strict WASM permitted a foreign act with `UNKNOWN` if runtime guards were retained. `verify_act` returns early for `act.foreign` with `solver="foreign-boundary"`; no SMT solver is invoked and no query is available. This exception conflicts with mandatory deep startup rechecking. P7 removes this strict-build exception: strict `UNKNOWN` is rejected with exit 5. There is no fabricated query and no UNKNOWN promotion.
+
+**A2 — Query-aware digest and loader compatibility.** `_act_obligation_digest` already binds query bytes when the additive field is supplied and retains the legacy digest if the field is absent:
+
+```python
+def _act_obligation_digest(obligations, obligation_queries=None):
+    if obligation_queries is None:
+        return _sha256_canonical({"obligations": obligations})
+    return _sha256_canonical({
+        "obligations": obligations,
+        "obligation_queries": obligation_queries,
+    })
+```
+
+P7 does not change `verify_native_manifest`, the loader's required fields, or its legacy digest path. Strict producer manifests always include the query field, so proof leaves and root are query-aware. Legacy manifests without the field still pass loader authentication under the old digest, but fail mandatory deep Trust Boot due missing re-checkable queries.
+
+**A3 — P6 demo startup before P7.** The old WSGI startup propagated an optional command-line boolean:
+
+```python
+validator = SSSVHostValidator(
+    args.artifact, args.trust_key, act_name=args.act,
+    deep_recheck=args.deep_recheck,
+)
+```
+
+`--deep-recheck` was `store_true`; default was false. P7 removes that toggle and hardcodes `deep_recheck=True` before application creation/listen. Healthz can only report `deep-verified` for an application created by that boot path.
+
+### P7 implementation
+
+- Strict `build-native` checks every audit-chain obligation with verdict `PROVEN` or producer `UNKNOWN`. Each requires exactly one query with matching `(id, realm, act)`, non-empty SMT-LIB2 text, and matching `solver_settings.producer_verdict`.
+- Duplicate identities, malformed records, missing query records or verdict mismatch fail closed with audit exit 8 before manifest/binary publication. The rejected output has diagnostic `ledger.json` only, with `artifact_emitted=false`.
+- Strict policy requires `reject_unknown=true` and a `critical_realms` list. Strict semantic UNKNOWN, including foreign boundary UNKNOWN without a DSA query, is rejected with exit 5.
+- Query serialization failure is distinguished from a solver verdict. In DSA and range-proof exporters, an export exception leaves `report.smt2=None` but does not rewrite the already computed proof/range verdict. Strict then rejects the absent evidence; development can continue with optional capture.
+- The WSGI app always starts with `deep_recheck=True`; `/healthz` emits only `{"status":"ok","trust":"deep-verified"}`.
+- S1–S5 acceptance tests cover query completeness/recheck exit zero, forced exporter failure under strict versus development, legacy loader compatibility versus deep boot rejection, deep demo startup/healthz sanitization, and deterministic queries/proof_root.
+- Additional S6 coverage asserts strict build rejects foreign-boundary UNKNOWN with no binary/manifest.
+- CI includes exactly one P7 acceptance step after P6: `python -m unittest tests.ledger.test_strict_trust_mandate -v`.
+- No compiler, lowering, broker or checked-in SSSV source fixture was changed. The DSA solver semantics/verdict calculation and proof assertions were not changed; only exporter serialization failure is separated from the computed verdict. Verifier/loader required fields and legacy digest path are unchanged.
+
+### P7 RED history (preserved)
+
+#### Runner #773 — foreign-boundary UNKNOWN had no solver query
+
+- Run ID `53111399462`; tested head `333cf259e3f305582546c2b179c17e2cb4b2a717`; GitHub API conclusion `failure`.
+- Raw log:
+
+```text
+FAIL: test_exec_wasm_authenticates_open_fd_bytes_and_records_vow_failure (tests.test_b3_wasm.B3WasmScalarAcceptance)
+AssertionError: 8 != 0
+"status": "REJECTED"
+"artifact_emitted": false
+"rejection": {
+  "act": "obligation-query-capture",
+  "reason": "strict policy requires an authenticated SMT-LIB2 query for every PROVEN and producer-UNKNOWN obligation: {\"duplicate_queries\": [], \"malformed_records\": [], \"missing_queries\": [\"b3.host.host_add.0::b3.host::host_add\"], \"producer_verdict_mismatches\": []}"
+}
+Ran 17 tests in 0.938s
+FAILED (failures=1)
+```
+
+- Diagnosis: `host_add` is a foreign act. `verify_act` returns `UNKNOWN` with solver `foreign-boundary` before creating/running Z3, so no query can exist. The first P7 implementation treated every audit `UNKNOWN` as producer-UNKNOWN needing an SMT query, while the old strict WASM exception still allowed this foreign boundary through semantic policy.
+- Fix: strict build now rejects every semantic verdict other than `PROVEN`, including foreign-boundary UNKNOWN, using the existing UNKNOWN exit 5. The B3 open-fd execution test now builds its foreign-boundary artifact under development policy (query capture optional) while still exercising the strict `exec-wasm` authenticated runtime command. A separate P7 test asserts the strict builder rejects foreign UNKNOWN and emits no artifact. Commit `7afd1c5de27e6fd145307a5cb4966afeb7f61ce1`.
+
+#### Runner #774 — S2 exporter did not run; S6 signing key was not outside the test project
+
+- Run ID `53112054869`; tested head `7afd1c5de27e6fd145307a5cb4966afeb7f61ce1`; GitHub API conclusion `failure`.
+- Raw log:
+
+```text
+FAIL: test_s2_capture_failure_rejects_strict_but_remains_optional_in_development
+AssertionError: False is not true : test must exercise the real query exporter
+
+FAIL: test_s6_strict_build_rejects_foreign_unknown_without_recheckable_query
+AssertionError: 8 != 5 : private signing key must be stored outside the repository: /tmp/shera-p7-strict-trust-atbppzso/p7-signing-private.pem
+Ran 618 tests in 40.158s
+FAILED (failures=2)
+```
+
+- Diagnosis: S6 ran the subprocess from its temporary project root while storing the signing key inside that same root; `_repository_root()` therefore correctly treated the key as project-internal and rejected it before build. S2's initial assertion reported only that the patched exporter had not been called; its missing status/stderr made the early-exit reason opaque.
+- Fix: place test signing keys in a second temporary directory outside the project; make the S2 fixture use Int32 to isolate act-query capture from the Int64 range-proof path; include status/stdout/stderr in the exporter-called assertion. Commit `fc9ac9e8c4c8cf90eb523c57354204e8c29db7ca`.
+
+#### Runner #775 — S2 source was outside the CLI project root
+
+- Run ID `53112419311`; tested head `fc9ac9e8c4c8cf90eb523c57354204e8c29db7ca`; GitHub API conclusion `failure`.
+- Raw log:
+
+```text
+AssertionError: False is not true : test must exercise the real query exporter; status=9, stdout=, stderr=native source binding error: source is outside project root: /tmp/shera-p7-strict-trust-9jhck8h3/capture_failure.sx
+Ran 618 tests in 32.955s
+FAILED (failures=1)
+```
+
+- Diagnosis: `cli_main()` was invoked in-process while the source remained outside the current project root. The CLI rejected the source with syntax/domain exit 9 before any DSA exporter call; the P7 exporter assertion was correctly not satisfied.
+- Fix: create a dedicated `capture-project`, place `capture_failure.sx` inside it, change working directory to that temp project around the patched `cli_main()` invocation, and restore the caller working directory in `finally`. The signing key stays in a sibling temp directory outside the project. Commit `1318ad9fc45acca0806d78616cee5168286c3e49`.
+
+### P7 GREEN acceptance evidence
+
+Runner #776 (run ID `53112646360`) tested exact code head `1318ad9fc45acca0806d78616cee5168286c3e49`. The GitHub Actions API reported `status=completed`, `conclusion=success`; both `validate` and the non-blocking M2 archival diagnostics job completed successfully. Unified v0.1.1, P4.0, P5, P6 and P7 dedicated acceptance steps each completed successfully.
+
+P7 dedicated unittest output:
+
+```text
+test_s1_strict_build_captures_every_obligation_and_rechecks_exit_zero (tests.ledger.test_strict_trust_mandate.StrictTrustMandateTests) ... ok
+test_s2_capture_failure_rejects_strict_but_remains_optional_in_development (tests.ledger.test_strict_trust_mandate.StrictTrustMandateTests) ... ok
+test_s3_legacy_manifest_loads_but_deep_trust_boot_rejects_missing_queries (tests.ledger.test_strict_trust_mandate.StrictTrustMandateTests) ... ok
+test_s4_demo_always_uses_deep_boot_and_healthz_is_sanitized (tests.ledger.test_strict_trust_mandate.StrictTrustMandateTests) ... ok
+test_s5_strict_rebuild_queries_and_proof_root_are_deterministic (tests.ledger.test_strict_trust_mandate.StrictTrustMandateTests) ... ok
+test_s6_strict_build_rejects_foreign_unknown_without_recheckable_query (tests.ledger.test_strict_trust_mandate.StrictTrustMandateTests) ... ok
+
+Ran 6 tests in 1.150s
+OK
+```
+
+Final full unit suite in Runner #776:
+
+```text
+Ran 618 tests in 36.995s
+OK
+```
+
+### Explicit limits
+
+- Z3 remains in the trusted computing base. The rechecker re-solves the exact signed SMT-LIB2 query; it is not an LFSC proof-object checker. LFSC remains OPEN.
+- Query/source correspondence remains anchored by signed source hashes and producer audit; it is not independently re-derived by the rechecker.
+- Strict foreign-boundary UNKNOWN is rejected because no SMT query can independently recheck the external implementation. Development builds retain optional query capture and explicit runtime assumptions.
+- The reference WSGI server is still single-threaded and uses process-local state. Concurrency, GC/lifetime stress and durable transactional state remain OPEN.
+- The mandate does not claim general production certification or recheck support for arbitrary programs/ABIs. It validates the checked-in Shera native build/SSSV integration path.
