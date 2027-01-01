@@ -6,7 +6,7 @@ from pathlib import Path
 from src.ledger.native_auth import canonical_native_json
 
 
-ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "canonical_json"
+ROOT = Path(__file__).resolve().parent / "fixtures" / "canonical_json"
 
 
 class CanonicalJSONConformanceTests(unittest.TestCase):
