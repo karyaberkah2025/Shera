@@ -23,7 +23,11 @@
 
 ## Verified acceptance evidence
 
-**Pending GitHub Actions for this branch.** No GREEN claim is made in this initial progress record. The implementation commit and Runner conclusion will be filled in only after the workflow result is read back through the GitHub API.
+- Implementation commit: [aa8f065949666d98280169e9a9af2dce57bc6a2b](https://github.com/karyaberkah2025/Shera/commit/aa8f065949666d98280169e9a9af2dce57bc6a2b).
+- GitHub Actions Runner #851, run ID `53151860453`: [API conclusion SUCCESS](https://github.com/karyaberkah2025/Shera/actions/runs/53151860453). The `validate` job and the separate non-blocking M2 archival diagnostics job both completed successfully.
+- The CI step `shera test tests/native_package_trust` reported **5/5 native executable cases passed**: mutation threshold accepted/rejected, critical UNKNOWN rejected without explicit allowance, UNKNOWN accepted only with explicit allowance, and the no-UNKNOWN control.
+- The full unittest discovery acceptance reported **648 tests passed**, repeated twice with `OK`. The nine `PackageTrustTests` reference-policy cases are included in the full discovery output and each reported `ok`.
+- No claim is made that the entire package manager is native yet: the current suite orchestration is Python-hosted, and package JSON/Ed25519 authentication plus the `shera pkg verify` build choke-point remain OPEN as documented below.
 
 ## Path to Zero Python
 
