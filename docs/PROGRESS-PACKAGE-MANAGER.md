@@ -85,6 +85,8 @@ This B3 implementation proves Ed25519 authentication of the canonical manifest p
 
 ## B4 — Strict manifest canonicalization, source hash, and build gate
 
+Strict canonical JSON (duplicate keys rejected) and source_hash verification are now enforced natively. Package verification is a hard gate for `shera build`.
+
 - Native `native/shera_pkg_verify.c` scans original JSON bytes recursively before trust evaluation and rejects duplicate object keys, including escaped-equivalent key strings, with `TRUST REJECTED: duplicate keys in manifest`.
 - The native verifier accepts an optional third argument containing the package source file. It computes SHA-256 over source bytes and compares the digest with the signed `source_hash`; mismatch fails closed with `TRUST REJECTED: source_hash mismatch`.
 - `shera pkg verify` exposes `--source` and passes it directly to the native binary. Python remains a process launcher only; duplicate-key and source-digest decisions occur in C.
