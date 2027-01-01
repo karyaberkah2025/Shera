@@ -1,0 +1,9 @@
+realm tests.native_package_trust
+
+act mutation_budget_ok [score_bp ~ Int, minimum_bp ~ Int] give Int {
+    give flow score_bp >= minimum_bp then 1 else 0
+}
+
+act critical_unknown_budget_ok [unknown_count ~ Int, allow_unknown ~ Int] give Int {
+    give flow unknown_count == 0 then 1 else flow allow_unknown == 1 then 1 else 0
+}

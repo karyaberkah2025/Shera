@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "id": "package.mutation.threshold.accept",
+      "file": "package_trust_gate.sx",
+      "act": "mutation_budget_ok",
+      "mode": "native",
+      "args": [8000, 8000],
+      "expected": 1,
+      "expected_exit": 0
+    },
+    {
+      "id": "package.mutation.threshold.reject",
+      "file": "package_trust_gate.sx",
+      "act": "mutation_budget_ok",
+      "mode": "native",
+      "args": [7999, 8000],
+      "expected": 0,
+      "expected_exit": 0
+    },
+    {
+      "id": "package.critical_unknown.reject",
+      "file": "package_trust_gate.sx",
+      "act": "critical_unknown_budget_ok",
+      "mode": "native",
+      "args": [1, 0],
+      "expected": 0,
+      "expected_exit": 0
+    },
+    {
+      "id": "package.critical_unknown.explicit_allow",
+      "file": "package_trust_gate.sx",
+      "act": "critical_unknown_budget_ok",
+      "mode": "native",
+      "args": [1, 1],
+      "expected": 1,
+      "expected_exit": 0
+    },
+    {
+      "id": "package.critical_unknown.none",
+      "file": "package_trust_gate.sx",
+      "act": "critical_unknown_budget_ok",
+      "mode": "native",
+      "args": [0, 0],
+      "expected": 1,
+      "expected_exit": 0
+    }
+  ]
+}
