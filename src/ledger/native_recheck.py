@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 
 
-def recheck_authenticated_obligations(payload: dict, *, budget_ms: int = 8000) -> dict:
+def recheck_authenticated_obligations(\n    payload: dict, *, budget_ms: int = 8000, deadline: float | None = None\n) -> dict:
     """Re-solve signed PROVEN obligation queries without loading or executing an artifact.
 
     Returns an exit label, an optional JSON-compatible stdout payload, and an
@@ -13,7 +13,7 @@ def recheck_authenticated_obligations(payload: dict, *, budget_ms: int = 8000) -
     from src.dsa.solver import Z3Ctypes, SolverUnavailable
 
     try:
-        deadline = time.monotonic() + (budget_ms / 1000.0)
+        if deadline is None:\n            deadline = time.monotonic() + (budget_ms / 1000.0)
         audit_chain = payload.get("audit_chain")
         obligations = audit_chain.get("obligations") if isinstance(audit_chain, dict) else None
         queries = payload.get("obligation_queries")

@@ -2067,6 +2067,7 @@ def cmd_recheck_artifact(args):
     from src.ledger.native_recheck import recheck_authenticated_obligations
 
     try:
+        deadline = time.monotonic() + 8.0
         trust_key = _external_key_path(args.trust_key, "Ed25519 public trust anchor")
         artifact_bytes = _read_regular_file_bytes(args.artifact, "artifact")
         artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
@@ -2082,7 +2083,9 @@ def cmd_recheck_artifact(args):
         print(f"artifact re-check error: {exc}", file=sys.stderr)
         return EXIT["audit"]
 
-    result = recheck_authenticated_obligations(payload, budget_ms=8000)
+    result = recheck_authenticated_obligations(
+        payload, budget_ms=8000, deadline=deadline
+    )
     if result.get("stderr") is not None:
         print(result["stderr"], file=sys.stderr)
     if result.get("stdout") is not None:
