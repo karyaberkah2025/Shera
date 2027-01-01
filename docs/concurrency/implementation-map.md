@@ -1,6 +1,6 @@
-# Shera Concurrency Implementation Map — A1/A2
+# Shera Concurrency Implementation Map — Phase 1 (A1–A6)
 
-**Status:** A3 parser and static ownership-checker extension implemented; runtime and lowering remain future work.  
+**Status:** A3 checker, A4 restricted cooperative runtime/native lowering, and A5/A6 boundary-hardening documentation are implemented in the current Phase 1 branch. Acceptance evidence is still required before closure.  
 **Base:** current `main`, canonical `spec/SHERA-SPEC-v0.1.2.md`, and `docs/concurrency/actor-model.md`.  
 **Companion contract:** `docs/concurrency/semantics-spec.md`.  
 **Scope:** identifies likely source modules for later A3–A5 and records hard exclusions.
@@ -13,7 +13,7 @@ The AST retains the existing generic `Expr` and `Stmt` representation but now di
 
 These observations are the current baseline, not a claim that the modules cannot evolve.
 
-## 2. Source mapping and delivery status (A3–A5)
+## 2. Source mapping and delivery status (A3–A6)
 
 | Source path | Future responsibility | Planned change class |
 |---|---|---|
@@ -21,14 +21,14 @@ These observations are the current baseline, not a claim that the modules cannot
 | `src/ast/nodes.py` | Statement nodes carry explicit spawn move sets; expression nodes distinguish channel construction, send, receive, and await. | **A3 implemented** |
 | `src/parser/parser.py` | Parses spawn/move blocks, `channel<T>`, `send[ch, value]`, `receive[ch]`, `await`, and `on_cancel` blocks. | **A3 implemented** |
 | `src/checker/checker.py` | Validates channel payload transferability recursively; consumes direct bond bindings at send/spawn; rejects use-after-send; validates receive ownership and bond-channel cancellation fallback. | **A3 implemented (bounded scope)** |
-| `src/interp/interpreter.py` | Later interpreter semantics for actor/task operations, suspension, continuation resumption, and parity with the formal rules. | Interpreter integration |
-| `src/runtime/scheduler.py` *(new)* | Shera-owned deterministic ready queue, actor identities, task lifecycle, continuation scheduling, and event ingestion. | New runtime module |
-| `src/runtime/channels.py` *(new)* | Bounded SPSC channel state, in-transit payload ownership, single-delivery receive, close/back-pressure outcomes. | New runtime module |
+| `src/interp/interpreter.py` | Interpreter fallback for the admitted spawn/send/receive/await subset. | **A4 implemented (restricted)** |
+| `src/runtime/scheduler.py` | Deterministic cooperative ready queue and actor identities. | **A4 implemented (restricted)** |
+| `src/runtime/channels.py` | Bounded SPSC FIFO, endpoint owner claims, pending/full outcome, single-delivery receive. | **A4 implemented (restricted)** |
 | `src/runtime/events.py` *(new)* | Typed immutable event records and request/sequence identity used to wake suspended actors. | New runtime module |
 | `src/runtime/wasm_host.py` | Adapt WASM host completion notifications into the narrow event-queue protocol; no actor scheduling in the host. | Host adapter integration |
 | `src/host/sssv_adapter.py` | Keep host-facing effects/capability checks intact while exposing only approved asynchronous event submission/completion. | Host adapter integration |
-| `src/lower/lower.py` | Lower approved concurrency AST to scheduler/channel runtime operations for supported targets. | Lowering integration |
-| `src/lower/parity.py` | Add cross-backend semantic parity checks for supported concurrency operations. | Acceptance/parity integration |
+| `src/lower/lower.py` | Dispatch supported concurrency AST to native concurrency lowering. | **A4 implemented (native subset)** |
+| `src/lower/parity.py` | Route concurrency acts to the restricted native lowerer. | **A4 implemented (native subset)** |
 | `src/compiler/monomorphize.py` | Specialize supported `channel<T>` payloads only if generic lowering requires monomorphization; no unsafe erasure of ownership metadata. | Conditional compiler integration |
 | `src/cli/main.py` | Expose only finalized diagnostics/inspection or execution options when the language feature is ready. | CLI integration |
 
@@ -85,7 +85,8 @@ The FFI boundary may receive immutable copied values, opaque capabilities, or ex
 ## 6. Phase acceptance map
 
 A3: **implemented in this branch**: lexer/parser/AST support and static checks for direct bond transfer, use-after-send, recursive immutable channel payloads, spawn move sets, receive ownership, and a cancellation fallback that returns the channel endpoint. Positive/negative fixtures and unit tests are under `tests/concurrency/`.  
-A4: remaining checker matrix: duplicate receive, closed endpoint, channel endpoint/task linearity, branch joins, loops, cancellation resource resolution, and all exceptional exits. A3 does not yet prove endpoint linearity or runtime closure safety.  
-A5: runtime/native/WASM acceptance for actual scheduling, SPSC delivery, suspension without host-thread blocking, event replay, closure/back-pressure, and FFI alias prevention.
+A4: restricted cooperative SPSC scheduler, interpreter fallback, and native scalar/simple-bond lowering are implemented. Native execution is not general continuation-based async execution.  
+A5: native bounded-channel overflow and invalid-state paths use defined nonzero process exits in the admitted lowering; the overflow fixture is in `tests/concurrency/test_native_channel_full.sx`. General send suspension/resumption is not implemented.  
+A6: `docs/concurrency/SECURITY-GUARANTEE.md` records proven subset properties and OPEN guarantees. Deadlock freedom, starvation freedom, MPMC, complete cancellation semantics, and arbitrary FFI alias revocation remain OPEN.
 
 The existing full CI suite must remain green on this implementation PR. A green run proves regression compatibility and the added static checks only; it does not prove runtime concurrency, complete endpoint linearity, or the zero-data-race theorem.
