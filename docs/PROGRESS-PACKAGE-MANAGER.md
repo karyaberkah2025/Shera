@@ -15,7 +15,7 @@
 
 ### Implemented in this branch
 
-- `src/native_pkg_verify.c` is a standalone C program. It receives exactly two arguments: a manifest path and a public-key PEM path.
+- `native/shera_pkg_verify.c` is a standalone C program. It receives exactly two arguments: a manifest path and a public-key PEM path.
 - The C binary reads the manifest itself (maximum 1 MiB), parses JSON with the native `json-c` library, checks `mutation_score >= 0.80`, and rejects `UNKNOWN` or `BREACH` counts in listed realms.
 - For this PoC, every listed realm is treated as critical. This is intentionally fail-closed and conservative because the current manifest contract does not yet carry an authenticated critical-realm policy.
 - Exit contract: 0 means the implemented native policy predicates passed; 1 means malformed/rejected manifest or trust-budget failure; 2 means invocation or input-file failure.
@@ -33,7 +33,7 @@
 ## Test evidence
 
 - The B2 executable test is wired into GitHub Actions as `B2 native package manifest verifier PoC`.
-- **Native verification PoC implemented and tested** is considered proven only when that workflow step compiles the C program and reports all three executable cases passing: valid manifest exit 0, low mutation score exit 1, and critical-realm UNKNOWN exit 1.
+- **Native verification PoC implemented and tested** is not yet claimed: the first Runner caught a repository file-domain violation. The C source has been moved to `native/` and the workflow will re-run the executable cases. The claim becomes factual only after all three binary exit-code cases and the full workflow pass.
 - Full-suite status is determined by the complete GitHub Actions run, not by this PoC step alone.
 
 ## Path to Zero Python
