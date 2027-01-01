@@ -35,6 +35,15 @@ static int key_compare(const void *left, const void *right) {
     const char *const *a = left, *const *b = right; return strcmp(*a, *b);
 }
 
+static int put_zeros(char **out, size_t *remaining, int n) {
+    if (n < 0 || (size_t)n >= *remaining) return 0;
+    memset(*out, '0', (size_t)n);
+    *out += n;
+    *remaining -= (size_t)n;
+    **out = '\0';
+    return 1;
+}
+
 /* Rebuild objects in lexicographic key order, recursively, matching SheraCanonicalJSON. */
 static struct json_object *canonical_copy(struct json_object *value) {
     enum json_type type = json_object_get_type(value);
@@ -108,11 +117,18 @@ static struct json_object *canonical_copy(struct json_object *value) {
                              exponent < 0 ? -exponent : exponent);
                 if (n < 0 || (size_t)n >= remaining) return NULL;
             } else if (decimal_point <= 0) {
-                n = snprintf(out, remaining, "0.%0*d%s", -decimal_point, 0, digits);
+                n = snprintf(out, remaining, "0.");
+                if (n < 0 || (size_t)n >= remaining) return NULL;
+                out += n; remaining -= (size_t)n;
+                if (!put_zeros(&out, &remaining, -decimal_point)) return NULL;
+                n = snprintf(out, remaining, "%s", digits);
                 if (n < 0 || (size_t)n >= remaining) return NULL;
             } else if (decimal_point >= digit_count) {
-                n = snprintf(out, remaining, "%s%0*d.0", digits,
-                             decimal_point - digit_count, 0);
+                n = snprintf(out, remaining, "%s", digits);
+                if (n < 0 || (size_t)n >= remaining) return NULL;
+                out += n; remaining -= (size_t)n;
+                if (!put_zeros(&out, &remaining, decimal_point - digit_count)) return NULL;
+                n = snprintf(out, remaining, ".0");
                 if (n < 0 || (size_t)n >= remaining) return NULL;
             } else {
                 n = snprintf(out, remaining, "%.*s.%s", decimal_point,
