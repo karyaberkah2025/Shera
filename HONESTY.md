@@ -49,9 +49,9 @@ UNKNOWN is never equivalent to PROVEN. A BREACH verdict is not overridden by a p
 
 ### Execution and concurrency
 
-The current language/runtime execution model is synchronous and single-threaded. There is no production task scheduler, thread runtime, async executor, actor runtime, cancellation protocol, or channel implementation.
+Cooperative SPSC concurrency with linear ownership transfer is implemented and natively executable (Phase 1). The admitted native subset uses a deterministic cooperative scheduler, bounded channels, runtime endpoint-owner claims, and explicit sender-slot invalidation after successful bond transfer. Native full-channel sends and invalid states use defined nonzero exit codes rather than queue overwrite. This is a restricted Proof of Execution, not a production-complete concurrency runtime.
 
-The concurrency vocabulary **spawn** and **channel<T>** appears in the v0.2.0 RFC draft only. It is not part of the active v0.1.2 contract and cannot be used as an implemented language feature. The current realm is a module/verification boundary, not a runtime actor or memory sandbox. Current bond checking is sequential ownership analysis; it does not establish concurrent data-race freedom.
+Deadlock freedom, starvation freedom, MPMC, general continuation/cancellation semantics, and arbitrary FFI alias revocation remain OPEN. The security boundary and exact claims are recorded in [SECURITY-GUARANTEE.md](docs/concurrency/SECURITY-GUARANTEE.md).
 
 ### Native, WebAssembly, and foreign interfaces
 
