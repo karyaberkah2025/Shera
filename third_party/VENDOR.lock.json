@@ -16,15 +16,15 @@
     },
     {
       "name": "OpenSSL libcrypto",
-      "version": "3.0.13",
+      "version": "3.5.5",
       "upstream": "https://github.com/openssl/openssl",
-      "ref": "openssl-3.0.13",
-      "commit": "85cf92f55d9e2ac5aacf92bedd33fb890b9f8b4c",
-      "source_archive": "https://www.openssl.org/source/openssl-3.0.13.tar.gz",
-      "source_archive_sha256": "88525753f79d3bec27d2fa7c66aa0b92b3aa9498dafd93d7cfa4b3780cdae313",
+      "ref": "openssl-3.5.5",
+      "commit": "67b5686b4419b4cb8caa502711c41815f5279751",
+      "source_archive": "https://github.com/openssl/openssl/releases/download/openssl-3.5.5/openssl-3.5.5.tar.gz",
+      "source_archive_sha256": "b28c91532a8b65a1f983b4c28b7488174e4a01008e29ce8e69bd789f28bc2a89",
       "license": "Apache-2.0",
       "license_file": "third_party/openssl/LICENSE.txt",
-      "build": "Link the pinned OpenSSL 3.0.13 libcrypto.a statically; do not link libssl or a shared library."
+      "build": "Link the pinned OpenSSL 3.5.5 libcrypto.a statically; do not link libssl or a shared library."
     }
   ]
 }

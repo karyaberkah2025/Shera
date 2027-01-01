@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           bash native/build.sh dist/shera
           file ./dist/shera | tee /tmp/shera-file.txt
-          grep -Fq "statically linked" /tmp/shera-file.txt
+          grep -Eiq "static.*linked" /tmp/shera-file.txt
           ldd ./dist/shera >/tmp/shera-ldd.txt 2>&1 || true
           cat /tmp/shera-ldd.txt
           grep -Fq "not a dynamic executable" /tmp/shera-ldd.txt

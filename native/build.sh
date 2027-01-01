@@ -22,9 +22,9 @@ if [[ ! -f "$CRYPTO_ARCHIVE" || "$CRYPTO_ARCHIVE" == "libcrypto.a" ]]; then
 fi
 OPENSSL_VERSION="$(openssl version 2>/dev/null | awk '{print $2}')"
 case "$OPENSSL_VERSION" in
-  3.0.13*) ;;
+  3.5.5*) ;;
   *)
-    echo "expected pinned OpenSSL 3.0.13; found ${OPENSSL_VERSION:-unknown}" >&2
+    echo "expected pinned OpenSSL 3.5.5; found ${OPENSSL_VERSION:-unknown}" >&2
     exit 1
     ;;
 esac
