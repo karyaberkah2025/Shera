@@ -1,7 +1,7 @@
 # Package Manager Progress — Jalur B
 
 **Last updated:** 2027-01-01  
-**Phase:** B3 — Native CLI + Ed25519 hardening  
+**Phase:** B4 — Strict Manifest Canonicalization & Build Gate  
 **Branch:** b3-native-package-verify-ed25519-cli
 **Phase:** B2 — Native Trust Verification Binary PoC  
 **Branch:** b2-native-package-verify-poc  
@@ -81,3 +81,14 @@ This B3 implementation proves Ed25519 authentication of the canonical manifest p
 - E2E harness: `NATIVE PACKAGE VERIFY E2E: 4/4 cases passed (including tampered signature)`.
 - Native `.sx` policy suite: `Summary: 5/5 passed; 0 failed.`
 - Runner #863: https://github.com/karyaberkah2025/Shera/actions/runs/53156473149 (API conclusion SUCCESS; full `validate` job and M2 archival diagnostics both succeeded).
+
+
+## B4 — Strict manifest canonicalization, source hash, and build gate
+
+- Native `native/shera_pkg_verify.c` scans original JSON bytes recursively before trust evaluation and rejects duplicate object keys, including escaped-equivalent key strings, with `TRUST REJECTED: duplicate keys in manifest`.
+- The native verifier accepts an optional third argument containing the package source file. It computes SHA-256 over source bytes and compares the digest with the signed `source_hash`; mismatch fails closed with `TRUST REJECTED: source_hash mismatch`.
+- `shera pkg verify` exposes `--source` and passes it directly to the native binary. Python remains a process launcher only; duplicate-key and source-digest decisions occur in C.
+- `shera build` accepts repeated `--dependency-manifest` inputs and verifies each through `cmd_pkg_verify` before loading or compiling project source. It requires `--package-public-key` or `SHERA_PACKAGE_TRUST_PUBLIC_KEY`; any verifier failure aborts with `Build aborted: dependency failed strict trust verification`.
+- No registry, downloader, or DSA solver/proof-logic changes are part of B4.
+- The hard gate applies to local dependency manifests explicitly supplied to `shera build`; automatic registry discovery/resolution remains out of scope.
+- B4 CI evidence will be recorded only after GitHub Actions reports the final validation workflow conclusion as `success`.

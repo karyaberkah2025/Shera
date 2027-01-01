@@ -29,6 +29,9 @@ def main():
             serialization.Encoding.Raw, serialization.PublicFormat.Raw
         )
         key_path = work / "public_key.pem"
+        source_path = work / "dependency.sx"
+        source_bytes = b"realm demo.dependency\\nact run() -> Int { give 1 }\\n"
+        source_path.write_bytes(source_bytes)
         key_path.write_bytes(public.public_bytes(
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
         ))
@@ -38,6 +41,7 @@ def main():
             payload.pop("signature", None)
             if mutate:
                 mutate(payload)
+            payload["source_hash"] = hashlib.sha256(source_bytes).hexdigest()
             signature = private.sign(canonical(payload))
             payload["signature"] = {
                 "algorithm": "Ed25519",
@@ -55,9 +59,19 @@ def main():
         tampered_data = json.loads(tampered.read_text(encoding="utf-8"))
         tampered_data["mutation_score"] = 0.99
         tampered.write_text(json.dumps(tampered_data), encoding="utf-8")
+        mismatch = signed_fixture("valid.json", "source-mismatch.json")
+        mismatch_data = json.loads(mismatch.read_text(encoding="utf-8"))
+        mismatch_data["source_hash"] = "0" * 64
+        mismatch_payload = {k: v for k, v in mismatch_data.items() if k != "signature"}
+        mismatch_data["signature"]["value"] = base64.b64encode(private.sign(canonical(mismatch_payload))).decode("ascii")
+        mismatch.write_text(json.dumps(mismatch_data), encoding="utf-8")
+        duplicate = work / "duplicate_key.json"
+        duplicate.write_text(valid.read_text(encoding="utf-8").replace('"mutation_score": 0.95', '"mutation_score": 0.95, "mutation_score": 0.96', 1), encoding="utf-8")
 
         cases = (
             (valid, 0, "TRUST ACCEPTED"),
+            (duplicate, 1, "TRUST REJECTED: duplicate keys in manifest"),
+            (mismatch, 1, "TRUST REJECTED: source_hash mismatch"),
             (low, 1, "mutation_score"),
             (unknown, 1, "UNKNOWN obligation"),
             (tampered, 1, "TRUST REJECTED: invalid signature"),
@@ -65,7 +79,7 @@ def main():
         for manifest, expected, expected_text in cases:
             command = [
                 sys.executable, "-m", "src.cli.main", "pkg", "verify",
-                str(manifest), "--public-key", str(key_path),
+                str(manifest), "--public-key", str(key_path), "--source", str(source_path),
             ]
             result = subprocess.run(command, cwd=ROOT, text=True,
                                     capture_output=True, check=False)
@@ -75,7 +89,16 @@ def main():
                     f"FAIL {manifest.name}: expected exit={expected}, got={result.returncode}\n{output}"
                 )
             print(f"PASS CLI/native {manifest.name}: exit={result.returncode}; {output.strip()}")
-        print("NATIVE PACKAGE VERIFY E2E: 4/4 cases passed (including tampered signature)")
+        build = subprocess.run([
+            sys.executable, "-m", "src.cli.main", "build",
+            "--dependency-manifest", str(duplicate), "--dependency-source", str(source_path),
+            "--package-public-key", str(key_path),
+        ], cwd=ROOT, text=True, capture_output=True, check=False)
+        build_output = build.stdout + build.stderr
+        if build.returncode == 0 or "Build aborted: dependency failed strict trust verification" not in build_output:
+            raise SystemExit(f"FAIL build dependency gate: exit={build.returncode}\\n{build_output}")
+        print(f"PASS build dependency gate: exit={build.returncode}; Build aborted: dependency failed strict trust verification")
+        print("NATIVE PACKAGE VERIFY E2E: 6/6 cases passed (duplicate keys, source hash, trust, signature, build gate)")
 
 
 if __name__ == "__main__":
