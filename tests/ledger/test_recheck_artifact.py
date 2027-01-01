@@ -233,6 +233,7 @@ class RecheckArtifactTests(unittest.TestCase):
         encoder.backend = backend
         encoder.ctx = context
         encoder.timeout_ms = 5000
+        encoder.text_order_constraints = []
         try:
             impossible_path = backend.mk_false(context)
             self.assertEqual(
