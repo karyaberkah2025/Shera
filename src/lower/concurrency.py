@@ -159,8 +159,12 @@ class _Emitter:
                     f"channel<{payload}> bond send requires a direct owned binding"
                 )
             name = _safe_c_identifier(expr.value)
+            status = f"_shera_send_status_{self.send_counter}"
+            self.send_counter += 1
             return [
-                f"    if (shera_channel_send({channel_ref}, &{name}, sizeof({name}), {actor_id}) != SHERA_CHANNEL_READY) shera_native_fail(SHERA_EXIT_CHANNEL_FULL);",
+                f"    int {status} = shera_channel_send({channel_ref}, &{name}, sizeof({name}), {actor_id});",
+                f"    if ({status} == SHERA_CHANNEL_PENDING) shera_native_fail(SHERA_EXIT_CHANNEL_FULL);",
+                f"    if ({status} != SHERA_CHANNEL_READY) shera_native_fail(SHERA_EXIT_INVALID_STATE);",
                 f"    memset(&{name}, 0, sizeof({name}));",
             ]
         if payload not in _SCALAR_PAYLOADS:
@@ -172,11 +176,14 @@ class _Emitter:
             )
         value = _emit_expr(expr, env, payload)
         temporary = f"_shera_send_{self.send_counter}"
+        status = f"_shera_send_status_{self.send_counter}"
         self.send_counter += 1
         ctype = self._ctype(payload)
         return [
             f"    {ctype} {temporary} = {value};",
-            f"    if (shera_channel_send({channel_ref}, &{temporary}, sizeof({temporary}), {actor_id}) != SHERA_CHANNEL_READY) shera_native_fail(SHERA_EXIT_CHANNEL_FULL);",
+            f"    int {status} = shera_channel_send({channel_ref}, &{temporary}, sizeof({temporary}), {actor_id});",
+            f"    if ({status} == SHERA_CHANNEL_PENDING) shera_native_fail(SHERA_EXIT_CHANNEL_FULL);",
+            f"    if ({status} != SHERA_CHANNEL_READY) shera_native_fail(SHERA_EXIT_INVALID_STATE);",
         ]
 
     def _emit_child(self, stmt: Stmt, index: int) -> tuple[str, str]:
