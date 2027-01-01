@@ -768,6 +768,40 @@ def lower_native_act(
     if target not in ("native", "wasm32"):
         raise NativeLoweringError(f"unsupported native target: {target}")
 
+    def contains_concurrency_expr(expr):
+        if expr is None:
+            return False
+        return expr.kind in {"channel", "send", "receive", "await"} or any(
+            contains_concurrency_expr(child) for child in expr.children
+        )
+
+    def contains_concurrency_block(statements):
+        for stmt in statements:
+            if stmt.kind == "spawn" or contains_concurrency_expr(stmt.expr):
+                return True
+            if contains_concurrency_block(stmt.body):
+                return True
+            for _, arm in stmt.arms:
+                if isinstance(arm, Expr) and contains_concurrency_expr(arm):
+                    return True
+                if isinstance(arm, list) and contains_concurrency_block(arm):
+                    return True
+        return False
+
+    if contains_concurrency_block(act.body):
+        if program is None:
+            raise NativeLoweringError("A4 concurrency lowering requires the complete Program context")
+        from src.lower.parity import lower_native_parity_act
+        return lower_native_parity_act(
+            act, program,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+            range_proof=range_proof,
+            semantic_proof=semantic_proof,
+            elide_guards=elide_guards,
+            target=target,
+        )
+
     direct_text = any(str(param.type) == "Text" for param in act.params) or str(act.return_type) == "Text"
     if direct_text:
         if semantic_proof is not None or elide_guards:

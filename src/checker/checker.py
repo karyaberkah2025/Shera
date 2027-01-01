@@ -506,7 +506,7 @@ class Checker:
             elif s.kind=="spawn":
                 child_env={}
                 for name,value_type in local.items():
-                    if self._is_deep_immutable(TypeRef(value_type)):
+                    if self._is_deep_immutable(TypeRef(value_type)) or self._channel_payload(value_type) is not None:
                         child_env[name]=value_type
                 for moved_name in s.moves:
                     if moved_name in local:
@@ -674,7 +674,7 @@ class Checker:
                 elif stmt.kind == "spawn":
                     child_types={
                         name:value_type for name,value_type in types.items()
-                        if self._is_deep_immutable(TypeRef(value_type))
+                        if self._is_deep_immutable(TypeRef(value_type)) or self._channel_payload(value_type) is not None
                     }
                     child_live=set()
                     for moved_name in stmt.moves:
@@ -775,6 +775,27 @@ class Checker:
             self._bond_check_reads(value_expr,live,types,act)
             return
         actual=self.infer(value_expr,types)
+        if actual == "Int" and payload in ("Int8","Int16","Int32","Int64"):
+            literal = None
+            if value_expr.kind == "number":
+                literal = int(value_expr.value)
+            elif (
+                value_expr.kind == "unary" and value_expr.value == "-"
+                and len(value_expr.children) == 1
+                and value_expr.children[0].kind == "number"
+            ):
+                literal = -int(value_expr.children[0].value)
+            if literal is not None:
+                width = int(payload[3:])
+                minimum = -(1 << (width - 1))
+                maximum = (1 << (width - 1)) - 1
+                if minimum <= literal <= maximum:
+                    actual = payload
+                else:
+                    self.error(
+                        f"E-CONC-SEND-RANGE: {act}: integer literal {literal} is outside {payload}"
+                    )
+                    return
         if not compatible(actual,payload):
             self.error(f"E-CONC-SEND-TYPE: {act}: channel expects {payload}, got {actual}")
             return

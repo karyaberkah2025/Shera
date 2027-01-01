@@ -1,0 +1,34 @@
+realm tests.concurrency.e2e_actor_transfer
+
+bond Handle {
+    fd ~ Int32
+}
+
+act main [] give Int32 {
+    hold input ~ channel<Int32> = channel<Int32>
+    hold output ~ channel<Int32> = channel<Int32>
+
+    spawn [workers.double] {
+        hold received ~ Int32 = await receive[input]
+        hold doubled ~ Int32 = received + received
+        send[output, doubled]
+    }
+
+    send[input, 21]
+    hold answer ~ Int32 = await receive[output]
+    give answer
+}
+
+act main_bond [h ~ Handle] give Handle {
+    hold output ~ channel<Handle> = channel<Handle>
+    hold ready ~ channel<Int32> = channel<Int32>
+
+    spawn [workers.return_handle] move [h] {
+        send[output, h]
+        send[ready, 1]
+    }
+
+    hold ready_value ~ Int32 = await receive[ready]
+    hold returned ~ Handle = receive[output]
+    give returned
+}
