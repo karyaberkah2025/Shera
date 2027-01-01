@@ -901,7 +901,7 @@ def _foreign_boundary_record(act):
 
 
 
-def _native_exe_wrapper(act):
+def _native_exe_wrapper(act, *, runtime_guard=True):
     """Emit scalar argv parsing and scalar/Result JSON output; pact failures map to exit 6."""
     from src.lower.lower import NativeLoweringError
 
@@ -969,21 +969,27 @@ def _native_exe_wrapper(act):
         output = '    printf("{\\"result\\":%lld}\\n", (long long)shera_result);'
     lines = [
         "#include <stdio.h>", "#include <string.h>", "#include <errno.h>",
-        "#include <setjmp.h>",
-        "int main(int argc, char **argv) {",
-        f'    if (argc != {len(act.params) + 1}) {{ fprintf(stderr, "expected {len(act.params)} scalar argument(s)\\n"); return 64; }}',
-        *declarations, *parsing,
-        "    if (setjmp(shera_native_guard_env) != 0) {",
-        "        shera_native_guard_env_active = 0;",
-        '        fprintf(stderr, "runtime guard failure\\n"); return 6;',
-        "    }",
-        "    shera_native_guard_env_active = 1;",
-        f"    {result_type} shera_result = {call};",
-        "    shera_native_guard_env_active = 0;",
-        output,
-        "    return 0;",
-        "}",
     ]
+    if runtime_guard:
+        lines.append("#include <setjmp.h>")
+    lines.append("int main(int argc, char **argv) {")
+    lines.append(
+        f'    if (argc != {len(act.params) + 1}) {{ fprintf(stderr, "expected {len(act.params)} scalar argument(s)\\n"); return 64; }}'
+    )
+    lines.extend(declarations)
+    lines.extend(parsing)
+    if runtime_guard:
+        lines.extend([
+            "    if (setjmp(shera_native_guard_env) != 0) {",
+            "        shera_native_guard_env_active = 0;",
+            '        fprintf(stderr, "runtime guard failure\\n"); return 6;',
+            "    }",
+            "    shera_native_guard_env_active = 1;",
+        ])
+    lines.append(f"    {result_type} shera_result = {call};")
+    if runtime_guard:
+        lines.append("    shera_native_guard_env_active = 0;")
+    lines.extend([output, "    return 0;", "}"])
     return "\n" + "\n".join(lines) + "\n"
 
 
@@ -1411,7 +1417,10 @@ def cmd_build_native(args):
                     target=target,
                 )
                 if exe_mode:
-                    c_source += _native_exe_wrapper(act)
+                    # Concurrency lowering exits explicitly on invalid state/full
+                    # channels and does not export the scalar runtime's setjmp guard.
+                    guard_runtime = "static jmp_buf shera_native_guard_env;" in c_source
+                    c_source += _native_exe_wrapper(act, runtime_guard=guard_runtime)
             except NativeLoweringError as exc:
                 return reject("REJECTED", act.name, str(exc), EXIT["type"])
 
