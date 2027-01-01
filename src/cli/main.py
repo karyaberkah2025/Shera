@@ -1269,6 +1269,14 @@ def cmd_build_native(args):
 
     def reject(status, act_name, reason, exit_code):
         ledger["status"] = status
+        ledger["artifact_emitted"] = False
+        # A rejected build must never publish compiled binaries or a manifest.
+        # Keep only the diagnostic ledger in the output directory.
+        for generated in list(temporary.iterdir()):
+            if generated.is_dir():
+                shutil.rmtree(generated)
+            else:
+                generated.unlink()
         rejection = {"act": act_name, "reason": reason}
         candidate = next(
             (act for _, source_program in loaded for act in source_program.acts if act.name == act_name),
@@ -1297,6 +1305,23 @@ def cmd_build_native(args):
     else:
         # Direct internal callers used by backend unit tests have no CLI policy context.
         capability_policy={}
+
+    if strict_policy:
+        # This is the same policy object consumed by check() below. Strict
+        # native builds must not silently run with UNKNOWN allowed or without
+        # the critical-realm policy boundary.
+        if capability_policy.get("reject_unknown") is not True:
+            return reject(
+                "REJECTED", "strict-policy",
+                "strict native policy must set reject_unknown=true",
+                EXIT["audit"],
+            )
+        if not isinstance(capability_policy.get("critical_realms"), list):
+            return reject(
+                "REJECTED", "strict-policy",
+                "strict native policy must define critical_realms as a list",
+                EXIT["audit"],
+            )
 
     for path, source_program in sorted(loaded, key=lambda item: item[0].as_posix()):
         program = source_program
@@ -1509,6 +1534,77 @@ def cmd_build_native(args):
         native_acts=ledger["acts"],
     )
     obligation_queries = audit_chain.pop("obligation_queries", [])
+    if strict_policy:
+        obligations = audit_chain.get("obligations")
+        if not isinstance(obligations, list) or not obligations:
+            return reject(
+                "REJECTED", "obligation-query-capture",
+                "strict native build has no audit-chain obligations to re-check",
+                EXIT["audit"],
+            )
+        if not isinstance(obligation_queries, list):
+            return reject(
+                "REJECTED", "obligation-query-capture",
+                "strict native build could not capture an obligation_queries array",
+                EXIT["audit"],
+            )
+
+        query_index = {}
+        duplicate_queries = []
+        malformed_queries = []
+        for query in obligation_queries:
+            if not isinstance(query, dict):
+                malformed_queries.append("non-object query record")
+                continue
+            identity = (query.get("id"), query.get("realm"), query.get("act"))
+            if any(not isinstance(part, str) or not part for part in identity):
+                malformed_queries.append("query has a malformed identity")
+                continue
+            if identity in query_index:
+                duplicate_queries.append("::".join(identity))
+                continue
+            query_index[identity] = query
+
+        missing_queries = []
+        mismatched_verdicts = []
+        for obligation in obligations:
+            if not isinstance(obligation, dict):
+                malformed_queries.append("non-object audit obligation")
+                continue
+            verdict = obligation.get("verdict")
+            if verdict not in ("PROVEN", "UNKNOWN"):
+                continue
+            identity = (obligation.get("id"), obligation.get("realm"), obligation.get("act"))
+            if any(not isinstance(part, str) or not part for part in identity):
+                malformed_queries.append("obligation has a malformed identity")
+                continue
+            query = query_index.get(identity)
+            if query is None:
+                missing_queries.append("::".join(identity))
+                continue
+            settings = query.get("solver_settings")
+            if (
+                not isinstance(query.get("smt2"), str)
+                or not query["smt2"].strip()
+                or not isinstance(settings, dict)
+                or settings.get("producer_verdict") != verdict
+            ):
+                mismatched_verdicts.append("::".join(identity))
+
+        if duplicate_queries or malformed_queries or missing_queries or mismatched_verdicts:
+            details = {
+                "duplicate_queries": duplicate_queries,
+                "malformed_records": malformed_queries,
+                "missing_queries": missing_queries,
+                "producer_verdict_mismatches": mismatched_verdicts,
+            }
+            return reject(
+                "REJECTED", "obligation-query-capture",
+                "strict policy requires an authenticated SMT-LIB2 query for every "
+                "PROVEN and producer-UNKNOWN obligation: " + json.dumps(details, sort_keys=True),
+                EXIT["audit"],
+            )
+
     manifest = {
         "schema_version": 2,
         "artifact_kind": "wasm-module" if target == "wasm32" else ("standalone-executable" if exe_mode else "shared-object"),

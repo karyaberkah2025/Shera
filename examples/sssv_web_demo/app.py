@@ -123,10 +123,6 @@ def main(argv=None):
     parser.add_argument("--artifact", required=True, help="signed WASM module emitted by shera build-native")
     parser.add_argument("--trust-key", required=True, help="external Ed25519 public trust key")
     parser.add_argument("--act", default="main")
-    parser.add_argument(
-        "--deep-recheck", action="store_true",
-        help="re-solve signed PROVEN obligations during startup (8 second budget)",
-    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--initial-balance", type=int, default=417)
@@ -135,7 +131,7 @@ def main(argv=None):
     # Trust Boot runs before the WSGI app or listening socket is created.
     validator = SSSVHostValidator(
         args.artifact, args.trust_key, act_name=args.act,
-        deep_recheck=args.deep_recheck,
+        deep_recheck=True,
     )
     state = {"balance": args.initial_balance}
     application = make_application(validator, state)

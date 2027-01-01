@@ -1953,7 +1953,13 @@ def verify_act(program,act,tier=2,essence=None,_validated=False,export_query=Fal
         try:
             report=enc.verify(program.realm,tier,essence)
             if export_query:
-                report.smt2=enc.backend.export_counterexample_query(enc.ctx)
+                try:
+                    report.smt2=enc.backend.export_counterexample_query(enc.ctx)
+                except Exception:
+                    # Query serialization is optional evidence in development.
+                    # Strict native builds enforce coverage at manifest creation;
+                    # do not rewrite the DSA solver's actual verdict here.
+                    report.smt2=None
             if report.smt2 is not None:
                 report.solver_settings={
                     "engine":"Z3","timeout_ms":timeout_ms,

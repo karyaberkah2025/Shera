@@ -260,7 +260,12 @@ def verify_int_range(
         else:
             proof = None
         if export_query:
-            report.smt2 = enc.backend.export_counterexample_query(enc.ctx)
+            try:
+                report.smt2 = enc.backend.export_counterexample_query(enc.ctx)
+            except Exception:
+                # Preserve the independently computed range verdict. Strict
+                # native builds reject the missing query in their coverage gate.
+                report.smt2 = None
         if report.smt2 is not None:
             report.solver_settings = {
                 "engine": "Z3", "timeout_ms": 30000, "expected": "UNSAT",
