@@ -81,3 +81,19 @@ The layer-by-layer native/Python inventory, B6 roadmap, v1.0 self-hosting/bootst
 - The canonical corpus includes integer-looking floats, exponent boundaries, subnormal, DBL_MAX, escaping, Unicode, nested containers, and null in object and array positions. Python and native output are compared byte-for-byte and checked against SHA-256.
 - Signed payload bytes come from native `--canonicalize`; jq does not define the bytes being signed.
 - B6 completion is recorded only against a successful Actions run for the exact final commit. Static linking / vendored crypto remains OPEN; the toolchain is not zero-Python and is not self-hosting.
+
+
+## B6 — final implementation evidence
+
+**Implementation commit:** `81f68c1dfa3f318ec8c21942f22ad9158b338878`  
+**Runner #908:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53173203109) — API `conclusion=success`, `head_sha=81f68c1dfa3f318ec8c21942f22ad9158b338878`.
+
+- **Canonical corpus:** every JSON fixture in `tests/fixtures/canonical_json/` is an object-shaped manifest. Duplicate-key rejection is isolated at `tests/fixtures/canonical_json/rejection/duplicate-key.json`. The object corpus covers integral floats, exponent boundaries, subnormal, DBL_MAX, positive/negative zero, null in object and array positions, nested containers, escaping, Unicode, and key order.
+- **Python/native parity:** the Python producer's canonical bytes match the committed expected byte vector and SHA-256; the native `--canonicalize` output matches the same bytes. The null-containing nested corpus passed byte-for-byte comparison.
+- **Collision control:** canonical integer `1` is `{"value":1}`; floating-point `1.0` is `{"value":1.0}`. The native Ed25519 test signs the integer payload and rejects the float-mutated manifest with `TRUST REJECTED: Ed25519 signature mismatch`.
+- **Null-safe copy:** `canonical_copy(value, out)` returns an explicit status. Success may set `*out=NULL` for JSON null; recursive object/array paths and signature/canonicalization callers use the status and do not treat the NULL value as allocation failure.
+- **Native acceptance:** `shera_acceptance_runner.c` compiled under `-Wall -Wextra -Werror`; Runner output: `PASS native-case-01 exit=0`, `PASS native-case-02 exit=1`, `NATIVE ACCEPTANCE: 2 passed, 0 failed, 2 total`. The duplicate-key suite control was rejected.
+- **Differential fuzz:** fixed seed `0xB6C0FFEE`, 512 finite random doubles plus explicit numeric edge vectors; syntax acceptance compared against Python's strict JSON parser, and duplicate policy checked raw and decoded-equivalent keys including nested objects. The test's five-second upper bound passed.
+- **Shell-only CI:** the B6 native acceptance/conformance step runs after B5 and invokes no Python. The unified v0.1.1 acceptance pack reported `Ran 652 tests` and `OK` twice on Runner #908. The full validate job and non-blocking M2 diagnostics job both completed successfully.
+
+**Scope boundary:** static linking / vendored crypto remains OPEN. Shera is not a zero-Python toolchain and is not self-hosting. No registry/downloader, DSA, checker, lowering, or SSSV fixture changes were made for B6.

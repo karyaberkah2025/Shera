@@ -57,3 +57,15 @@ The B6 CI layout retains a shell-only native acceptance step after B5 and a sepa
 ## B5 evidence boundary
 
 Runner #873 compiled `native/shera_pkg_verify.c` using `-std=c11 -O2 -Wall -Wextra -Werror`, then ran five direct native cases from a shell-only step. The shell step did not invoke Python. The full validation workflow also completed successfully, including the 649-test acceptance suite run twice. See [Runner #873](https://github.com/karyaberkah2025/Shera/actions/runs/53164069871).
+
+
+## B6 evidence — canonical JSON and native acceptance
+
+**Implementation commit:** `81f68c1dfa3f318ec8c21942f22ad9158b338878`  
+**Runner #908:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53173203109) — `conclusion=success`; the run's `head_sha` exactly matches the implementation commit.
+
+The native verifier preserves the Python `canonical_native_json` contract (UTF-8, sorted keys, compact separators, non-ASCII preserved, non-finite values rejected). Its double formatter retains `put_zeros`, Python's `decpt <= -4 || decpt > 16` notation boundary, explicit `0.0/-0.0`, and fail-closed `isfinite` handling. `canonical_copy` has an explicit status/out-parameter contract so JSON null is valid data, not an allocation failure.
+
+The canonical manifest corpus is object-shaped; duplicate-key rejection is kept in a separate `rejection/` fixture. Native canonical bytes equal the Python expected bytes and SHA-256, including nested object/array nulls. The integer-versus-float Ed25519 collision control rejects signature transfer. The native runner reports 2/2 cases passed, and deterministic differential fuzz passes its under-five-second bound. Runner #908's shell-only B6 step passed after B5; the unified acceptance pack passed 652 tests twice.
+
+Static linking / vendored crypto remains OPEN. The package verifier's direct native path does not make the overall CLI, parser, checker, DSA, or lowering zero-Python, and Shera is not self-hosting.
