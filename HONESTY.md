@@ -1960,3 +1960,11 @@ OK
 
 - Design document: `docs/CONCURRENCY-DESIGN.md`. Documentation only; no concurrency compiler, checker, runtime, host adapter, tests, or CI implementation was added. Current `bond` remains a sequential direct-binding ownership check; `realm` remains a verification/module boundary; current host FFI remains synchronous. No zero-data-race, deadlock-freedom, or async-I/O implementation claim is made.
 - Design commit: `b98fa25a4f868206cd25284a0dbbe7a9c04f1c56`; Runner #784 (run ID `53121203121`) tested that exact commit. GitHub Actions API: `status=completed`, `conclusion=success`; validate job: 61 successful steps, zero failed steps. Full regression discovery: `Ran 618 tests in 41.978s — OK` and a second full discovery: `Ran 618 tests in 41.023s — OK`.
+
+
+## 2027-01-01 — Safe Concurrency Semantics v0.2.0 draft (specification only)
+
+- Added the proposed concurrency contract at `spec/drafts/SHERA-SPEC-v0.2.0-draft.md`; `spec/SHERA-SPEC-v0.1.2.md` remains the sole canonical specification. `CHANGELOG-SPEC.md` records the scope and preserves the first validation failure.
+- Exact spec/changelog commit validated: `d7dea9f5b4c8086c5368c2abc39812bb016953c9`; [Runner #789](https://github.com/karyaberkah2025/Shera/actions/runs/53123469723) completed with API conclusion `success`: validate 61/61 steps, zero failures, and the full 618-test regression suite passed twice (35.002s and 33.057s).
+- [Runner #787](https://github.com/karyaberkah2025/Shera/actions/runs/53123285378) remains RED in the record: the draft was initially placed in the top-level canonical-spec directory, violating the repository's single-canonical-spec invariant. The draft was moved to `spec/drafts/`; the correction was independently validated by Runner #789.
+- Scope remained documentation-only: no product code, tests, or `.github/workflows/ci.yml` changes. No concurrency implementation or data-race-freedom claim is made.
