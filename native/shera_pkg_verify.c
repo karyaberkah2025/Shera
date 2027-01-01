@@ -445,8 +445,58 @@ static int verify_manifest(struct json_object *root) {
     puts("TRUST ACCEPTED: Ed25519 signature and native trust budget passed"); return 0;
 }
 
+static int canonicalize_manifest(const char *path) {
+    char *input = NULL;
+    size_t length = 0U, parsed;
+    struct json_tokener *tokener;
+    struct json_object *root = NULL, *payload = NULL, *ordered = NULL;
+    enum json_tokener_error error;
+    const char *serialized;
+    int result = 1;
+    if (!read_file(path, &input, &length)) return 2;
+    tokener = json_tokener_new();
+    if (!tokener) { free(input); return 2; }
+    json_tokener_set_flags(tokener, JSON_TOKENER_STRICT);
+    root = json_tokener_parse_ex(tokener, input, (int)length);
+    error = json_tokener_get_error(tokener);
+    parsed = json_tokener_get_parse_end(tokener);
+    while (parsed < length && (input[parsed] == ' ' || input[parsed] == '\\n' ||
+           input[parsed] == '\\r' || input[parsed] == '\\t')) ++parsed;
+    if (error != json_tokener_success || !root || parsed != length ||
+        !reject_duplicate_keys(input)) goto done;
+    if (!json_object_is_type(root, json_type_object)) goto done;
+    payload = json_object_new_object();
+    if (!payload) goto done;
+    json_object_object_foreach(root, key, value) {
+        if (strcmp(key, "signature") != 0) {
+            struct json_object *copy = json_object_get(value);
+            if (json_object_object_add(payload, key, copy) != 0) {
+                json_object_put(copy);
+                goto done;
+            }
+        }
+    }
+    ordered = canonical_copy(payload);
+    if (!ordered) goto done;
+    serialized = json_object_to_json_string_ext(
+        ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
+    if (!serialized) goto done;
+    if (fwrite(serialized, 1U, strlen(serialized), stdout) != strlen(serialized) ||
+        fputc('\\n', stdout) == EOF) goto done;
+    result = 0;
+done:
+    if (ordered) json_object_put(ordered);
+    if (payload) json_object_put(payload);
+    if (root) json_object_put(root);
+    json_tokener_free(tokener);
+    free(input);
+    return result;
+}
+
 int main(int argc, char **argv) {
     if (!setlocale(LC_NUMERIC, "C")) { fprintf(stderr, "cannot set C numeric locale\\n"); return 2; }
+    if (argc == 3 && strcmp(argv[1], "--canonicalize") == 0)
+        return canonicalize_manifest(argv[2]);
     char *manifest = NULL; size_t length = 0U; struct json_tokener *tokener;
     struct json_object *root; enum json_tokener_error error; size_t parsed; int result;
     if (argc != 3 && argc != 4) { fprintf(stderr, "usage: %s Shera.pkg.json public_key.pem [source_file]\n", argv[0]); return 2; }
