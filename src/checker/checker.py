@@ -880,8 +880,9 @@ class Checker:
         if k=="await":
             if not e.children: return "Unknown"
             operation=e.children[0]
-            if operation.kind=="receive":
-                return self._bond_receive_type(e,set(),env,"expression")
+            if operation.kind=="receive" and len(operation.children)==1:
+                channel_type=self.infer(operation.children[0],env,allow_result,allow_old)
+                return self._channel_payload(channel_type) or "Unknown"
             return self.infer(operation,env,allow_result,allow_old)
         if k=="ident":
             if e.value in env: return env[e.value]
