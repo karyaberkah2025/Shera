@@ -57,7 +57,8 @@ static struct json_object *canonical_copy(struct json_object *value) {
         for (i = 0U; i < count; ++i) {
             if (!json_object_object_get_ex(value, keys[i], &child)) { free(keys); json_object_put(copy); return NULL; }
             struct json_object *nested = canonical_copy(child);
-            if (!nested || json_object_object_add(copy, keys[i], nested) != 0) {
+            if ((!nested && json_object_get_type(child) != json_type_null) ||
+                json_object_object_add(copy, keys[i], nested) != 0) {
                 if (nested) json_object_put(nested);
                 free(keys);
                 json_object_put(copy);
@@ -143,8 +144,10 @@ static struct json_object *canonical_copy(struct json_object *value) {
         struct json_object *copy = json_object_new_array();
         if (!copy) return NULL;
         for (i = 0U; i < count; ++i) {
-            struct json_object *nested = canonical_copy(json_object_array_get_idx(value, i));
-            if (!nested || json_object_array_add(copy, nested) != 0) {
+            struct json_object *item = json_object_array_get_idx(value, i);
+            struct json_object *nested = canonical_copy(item);
+            if ((!nested && json_object_get_type(item) != json_type_null) ||
+                json_object_array_add(copy, nested) != 0) {
                 if (nested) json_object_put(nested);
                 json_object_put(copy);
                 return NULL;
