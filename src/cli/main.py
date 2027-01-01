@@ -2714,28 +2714,42 @@ def cmd_test(args):
 
 
 
-def cmd_pkg_verify(args):
-    """Dispatch verification to the compiled native verifier; Python makes no trust decision."""
-    root = Path(__file__).resolve().parents[2]
+def _native_package_verifier_path(root):
     source = root / "native" / "shera_pkg_verify.c"
-    compiler = os.environ.get("CC", "cc")
-    with tempfile.TemporaryDirectory(prefix="shera-pkg-verify-") as temporary:
-        binary = Path(temporary) / "shera-pkg-verify"
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    cache_dir = root / ".shera" / "cache" / "native"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return source, cache_dir / f"shera-pkg-verify-{source_hash}"
+
+
+def cmd_pkg_verify(args):
+    """Run the cached native verifier; Python only hashes, builds on cache miss, and dispatches."""
+    root = Path(__file__).resolve().parents[2]
+    source, binary = _native_package_verifier_path(root)
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        compiler = os.environ.get("CC", "cc")
+        temporary_binary = binary.with_name(f"{binary.name}.tmp-{os.getpid()}")
         compile_command = [
-            compiler, "-std=c11", "-O2", "-Wall", "-Wextra",
-            str(source), "-o", str(binary), "-ljson-c", "-lcrypto", "-lm",
+            compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+            str(source), "-o", str(temporary_binary), "-ljson-c", "-lcrypto", "-lm",
         ]
-        built = subprocess.run(compile_command, cwd=root, check=False)
-        if built.returncode != 0:
-            print("package verifier native compilation failed", file=sys.stderr)
-            return built.returncode or 1
-        executed = subprocess.run(
-            [str(binary), str(Path(args.manifest).expanduser()),
-             str(Path(args.public_key).expanduser())] +
-            ([str(Path(args.source).expanduser())] if getattr(args, "source", None) else []),
-            cwd=root, check=False,
+        built = subprocess.run(
+            compile_command, cwd=root, check=False, capture_output=True, text=True
         )
-        return executed.returncode
+        if built.returncode != 0:
+            temporary_binary.unlink(missing_ok=True)
+            detail = (built.stderr or built.stdout or "native compiler failed").strip()
+            print(f"package verifier native compilation failed: {detail}", file=sys.stderr)
+            return built.returncode or 1
+        os.chmod(temporary_binary, 0o755)
+        os.replace(temporary_binary, binary)
+    executed = subprocess.run(
+        [str(binary), str(Path(args.manifest).expanduser()),
+         str(Path(args.public_key).expanduser())] +
+        ([str(Path(args.source).expanduser())] if getattr(args, "source", None) else []),
+        cwd=root, check=False,
+    )
+    return executed.returncode
 
 
 def cmd_mutate(args):
