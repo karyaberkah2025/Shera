@@ -71,6 +71,34 @@ The query is not currently restricted to quantifier-free linear integer arithmet
 | Text ordering | An uninterpreted `shera_text_ge` function over two byte sequences, with reflexivity and totality constraints (`solver.py:325-340,831-838`) | This is an abstraction, not a byte-lexicographic ordering definition. A proof checker can validate the encoded abstraction, not strengthen its semantics. |
 | Records, shapes, `Option`, `Result`, branching | Field-wise terms, integer tags, equality, Boolean connectives and `ite` (`solver.py:442-506,576-598,627-635,732-783`) | Additional Boolean/EUF-style structure and combinations of the underlying field theories. |
 
+Selected encoder excerpts make the representation concrete:
+
+```python
+self.int_sort=self.backend.mk_int_sort(ctx); self.bool_sort=self.backend.mk_bool_sort(ctx)
+self.text_byte_sort=self.backend.mk_bv_sort(ctx,8)
+self.text_seq_sort=self.backend.mk_seq_sort(ctx,self.text_byte_sort)
+self.int_array_sort=self.backend.mk_array_sort(ctx,self.int_sort,self.int_sort)
+```
+
+**Source:** `src/dsa/solver.py:323-326`.
+
+The arithmetic and sequence dispatch includes:
+
+```python
+if typ=="Text":
+    if op=="+": return self.args(b.mk_seq_concat,[a,d])
+    if op==">=": return self._text_ge(a,d)
+is_bv=typ.startswith("Int") and typ!="Int"
+if op=="*": return b.mk_bvmul(c,a,d) if is_bv else self.args(b.mk_mul,[a,d])
+if op=="/": return self.trunc_div(a,d,typ)
+if op=="%":
+    if is_bv: return b.mk_bvsrem(c,a,d)
+    q=self.trunc_div(a,d,typ); prod=self.args(b.mk_mul,[q,d])
+    return self.args(b.mk_sub,[a,prod])
+```
+
+**Source:** `src/dsa/solver.py:831-854`. This is why the actual encoder fragment cannot be summarized as QF_LIA: type selection and operator dispatch include bit-vectors and sequences, while mathematical Int multiplication/division/remainder are also emitted.
+
 For the P8.1 SSSV candidate, the checked-in Phase 3 fixtures are narrower. `examples/sssv_phase3/main.sx` and `strict_ledger.sx` use Int/Bool inputs, integer bounds, addition, and a tagged `Result<Int,Int>`. `examples/sssv_phase3/validator.sx` uses Int/Bool fields, addition/subtraction, comparisons, and conditional expressions. These fixtures do not exercise Text, List/Array, bit-vectors, or variable-by-variable multiplication. This is a plausible bounded integer/Boolean spike target, **not** evidence that the complete DSA fragment is QF_LIA.
 
 ### A3. Current TCB inventory

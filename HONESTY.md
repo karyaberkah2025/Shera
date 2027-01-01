@@ -1950,3 +1950,9 @@ OK
 - Strict foreign-boundary UNKNOWN is rejected because no SMT query can independently recheck the external implementation. Development builds retain optional query capture and explicit runtime assumptions.
 - The reference WSGI server is still single-threaded and uses process-local state. Concurrency, GC/lifetime stress and durable transactional state remain OPEN.
 - The mandate does not claim general production certification or recheck support for arbitrary programs/ABIs. It validates the checked-in Shera native build/SSSV integration path.
+
+## P8 — Proof-Object Checker Design (2027-01-01)
+
+- Design document: `docs/PROOF-OBJECT-CHECKER-DESIGN.md`. This is a design proposal only; no proof extraction or checker implementation was added. Z3 remains in the TCB.
+- Design commit: `c237dbd0b98f2b2727f759480996ffef8e18f8f5`; Runner #781 (run ID `53118068894`) tested that exact commit. GitHub Actions API: `status=completed`, `conclusion=success`. Full discovery: `Ran 618 tests in 37.364s — OK`.
+
