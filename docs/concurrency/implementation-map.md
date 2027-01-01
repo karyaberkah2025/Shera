@@ -1,6 +1,6 @@
 # Shera Concurrency Implementation Map — A1/A2
 
-**Status:** future implementation map only. No product implementation is authorized or included in this change.  
+**Status:** A3 parser and static ownership-checker extension implemented; runtime and lowering remain future work.  
 **Base:** current `main`, canonical `spec/SHERA-SPEC-v0.1.2.md`, and `docs/concurrency/actor-model.md`.  
 **Companion contract:** `docs/concurrency/semantics-spec.md`.  
 **Scope:** identifies likely source modules for later A3–A5 and records hard exclusions.
@@ -13,14 +13,14 @@ The current AST in `src/ast/nodes.py` contains generic `Expr` and `Stmt` nodes p
 
 These observations are the current baseline, not a claim that the modules cannot evolve.
 
-## 2. Future source mapping (A3–A5)
+## 2. Source mapping and delivery status (A3–A5)
 
 | Source path | Future responsibility | Planned change class |
 |---|---|---|
-| `src/lexer/lexer.py` | Recognize concurrency keywords and channel/type punctuation after grammar approval. | Lexer extension |
-| `src/ast/nodes.py` | Add explicit AST representation for spawn, channel construction/endpoints, send, receive, await, task handles, and move captures. | AST extension |
-| `src/parser/parser.py` | Parse approved syntax and enforce structural constraints; preserve realm/import boundaries. | Parser extension |
-| `src/checker/checker.py` | Extend path-sensitive ownership/data-flow state across actor creation, moved captures, channel messages, endpoint lifecycle, task handles, await, and every branch/exit. Emit stable E-CONC diagnostics. | Primary safety implementation |
+| `src/lexer/lexer.py` | Recognizes `spawn`, `channel`, `send`, `receive`, `await`, `move`, and `on_cancel`. | **A3 implemented** |
+| `src/ast/nodes.py` | Statement nodes carry explicit spawn move sets; expression nodes distinguish channel construction, send, receive, and await. | **A3 implemented** |
+| `src/parser/parser.py` | Parses spawn/move blocks, `channel<T>`, `send[ch, value]`, `receive[ch]`, `await`, and `on_cancel` blocks. | **A3 implemented** |
+| `src/checker/checker.py` | Validates channel payload transferability recursively; consumes direct bond bindings at send/spawn; rejects use-after-send; validates receive ownership and bond-channel cancellation fallback. | **A3 implemented (bounded scope)** |
 | `src/interp/interpreter.py` | Later interpreter semantics for actor/task operations, suspension, continuation resumption, and parity with the formal rules. | Interpreter integration |
 | `src/runtime/scheduler.py` *(new)* | Shera-owned deterministic ready queue, actor identities, task lifecycle, continuation scheduling, and event ingestion. | New runtime module |
 | `src/runtime/channels.py` *(new)* | Bounded SPSC channel state, in-transit payload ownership, single-delivery receive, close/back-pressure outcomes. | New runtime module |
@@ -34,9 +34,9 @@ These observations are the current baseline, not a claim that the modules cannot
 
 New files listed as `(new)` do not exist in the current source tree. Their names are proposed module boundaries, not existing implementation claims.
 
-## 3. Mandatory checker model
+## 3. A3 delivered checker rules and remaining obligations
 
-The future checker must model each bond payload as exactly one of:
+A3 now models direct bond movement at send and spawn and received bond bindings. The complete future checker must model each bond payload as exactly one of:
 
 [
 ActorOwned(actor,bond) \mid ChannelOwned(channel,message,bond)
@@ -65,11 +65,11 @@ The FFI boundary may receive immutable copied values, opaque capabilities, or ex
 
 ## 5. Hard exclusions and compatibility constraints
 
-### Explicitly not to be changed in A1/A2
+### Explicitly not changed in A3
 
 - `src/dsa/solver.py`: **must not be modified** in Phase 1. The first concurrency safety gate is a dedicated linear ownership/data-flow checker, not an SMT proof of new state properties.
 - `spec/SHERA-SPEC-v0.1.2.md`: canonical v0.1.2 remains byte-for-byte unchanged. This document is additive only.
-- Any compiler, parser, checker, interpreter, runtime, host, native, or WASM product code: no implementation in this docs-only phase.
+- `src/interp/`, `src/runtime/`, `src/host/`, `src/lower/`, native/WASM backend code: no implementation in A3.
 - Any tests, fixtures, golden files, benchmarks, generated artifacts, or dependency manifests.
 - `.github/workflows/ci.yml`: must remain unchanged. The existing full validation workflow is the gate; this PR adds no special reduced workflow and no test bypass.
 
@@ -84,8 +84,8 @@ The FFI boundary may receive immutable copied values, opaque capabilities, or ex
 
 ## 6. Future acceptance map (not executed in A1/A2)
 
-A3: lexer/parser/AST acceptance for valid syntax and malformed forms.  
-A4: checker positive/negative matrix for move, alias, use-after-move, duplicate receive, closed endpoint, non-transferable payload, branch joins, loops, cancellation, and task lifecycle.  
+A3: **implemented** lexer/parser/AST support and static checks for direct bond transfer, use-after-send, deep-immutable channel payloads, spawn move sets, receive ownership, and cancellation fallback. Positive/negative source fixtures are under `tests/concurrency/`.  
+A4: remaining checker matrix: duplicate receive, closed endpoint, endpoint/task linearity, branch joins, loops, cancellation resource resolution, and all exceptional exits.  
 A5: runtime/native/WASM acceptance for actual scheduling, SPSC delivery, suspension without host-thread blocking, event replay, closure/back-pressure, and FFI alias prevention.
 
 The existing full CI suite must remain green on every docs-only PR. A successful docs-only run proves regression compatibility for the existing suite; it does not prove the future concurrency implementation or the zero-data-race theorem.
