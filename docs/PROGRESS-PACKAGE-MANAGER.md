@@ -41,3 +41,7 @@ There is an important boundary: the current shera test command still uses the Py
 - No production shera pkg verify command or build-blocking package-manager integration is claimed yet.
 - The Python reference gate checks Ed25519 envelope shape only; cryptographic authentication remains a required caller precondition and must be implemented in the native package path before end-to-end release.
 - src/dsa/solver.py, DSA proof logic, checker rules, and mutation engine are unchanged.
+
+## Native acceptance boundary
+
+The five native suite cases pass real generated standalone executables, but their inputs are deliberately reduced policy values (mutation score in basis points; critical UNKNOWN count plus explicit allow flag). They prove the native decision-table branches and fail/pass outcomes—not JSON parsing, source-hash recomputation, obligation-summary aggregation, or Ed25519 signature verification. Those remain required components of the future native `shera pkg verify` path. The current result is therefore a native policy-semantics proof, not an end-to-end package-authentication proof.
