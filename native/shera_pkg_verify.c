@@ -48,10 +48,24 @@ static struct json_object *canonical_copy(struct json_object *value) {
             if (!json_object_object_get_ex(value, keys[i], &child)) { free(keys); json_object_put(copy); return NULL; }
             struct json_object *nested = canonical_copy(child);
             if (!nested || json_object_object_add(copy, keys[i], nested) != 0) {
-                if (nested) json_object_put(nested); free(keys); json_object_put(copy); return NULL;
+                if (nested) json_object_put(nested);
+                free(keys);
+                json_object_put(copy);
+                return NULL;
             }
         }
         free(keys); return copy;
+    }
+    if (type == json_type_double) {
+        char number[64]; int precision;
+        double original = json_object_get_double(value);
+        for (precision = 1; precision <= 17; ++precision) {
+            char *end = NULL; double roundtrip;
+            snprintf(number, sizeof(number), "%.*g", precision, original);
+            roundtrip = strtod(number, &end);
+            if (end && *end == '\0' && roundtrip == original) break;
+        }
+        return json_object_new_double_s(original, number);
     }
     if (type == json_type_array) {
         size_t i, count = json_object_array_length(value);
@@ -60,7 +74,9 @@ static struct json_object *canonical_copy(struct json_object *value) {
         for (i = 0U; i < count; ++i) {
             struct json_object *nested = canonical_copy(json_object_array_get_idx(value, i));
             if (!nested || json_object_array_add(copy, nested) != 0) {
-                if (nested) json_object_put(nested); json_object_put(copy); return NULL;
+                if (nested) json_object_put(nested);
+                json_object_put(copy);
+                return NULL;
             }
         }
         return copy;
@@ -197,7 +213,10 @@ int main(int argc, char **argv) {
     while (parsed < length && (manifest[parsed] == ' ' || manifest[parsed] == '\n' || manifest[parsed] == '\r' || manifest[parsed] == '\t')) ++parsed;
     if (error != json_tokener_success || !root || parsed != length) {
         fprintf(stderr, "invalid JSON manifest: %s\n", json_tokener_error_desc(error));
-        if (root) json_object_put(root); json_tokener_free(tokener); free(manifest); return 1;
+        if (root) json_object_put(root);
+        json_tokener_free(tokener);
+        free(manifest);
+        return 1;
     }
     /* Authenticate before reading or trusting any policy-bearing manifest field. */
     if (!verify_ed25519(root, argv[2])) result = 1;
