@@ -65,19 +65,17 @@ jobs:
         run: python -m unittest tests.test_e1a_text -v
       - name: E2-A pure-Shera pact test pack
         run: shera test suite
-      - name: B2 native package manifest verifier PoC
-        run: python tests/native_package_trust/run_native_poc.py
       - name: B5 prebuilt native verifier zero-Python package path
         run: |
           set -euo pipefail
-          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify_compat_main.c native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
           chmod +x ./shera-pkg-verify
           tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
       - name: B6 native acceptance orchestration and canonical conformance (shell-only)
         run: |
           set -euo pipefail
           cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
-          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_acceptance_runner.c -o ./shera-acceptance-runner -ljson-c
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_acceptance_runner_compat_main.c native/shera_acceptance_runner.c -o ./shera-acceptance-runner -ljson-c
           chmod +x ./shera-pkg-verify ./shera-acceptance-runner
           ./shera-acceptance-runner tests/fixtures/canonical_json/acceptance-suite.json
           printf '{"cases":[],"cases":[]}\\n' > /tmp/shera-duplicate-suite.json
@@ -123,15 +121,17 @@ jobs:
             fi
           done
           ./dist/shera version
-          ./dist/shera test tests/fixtures/canonical_json/acceptance-suite.json
+          ./dist/shera test tests/fixtures/canonical_json/standalone-acceptance-suite.json
           printf '{"cases":[],"cases":[]}\\n' > /tmp/shera-duplicate-suite.json
           if ./dist/shera test /tmp/shera-duplicate-suite.json 2>/tmp/shera-duplicate-suite.log; then
             echo "duplicate suite keys were accepted" >&2
             exit 1
           fi
           grep -Fq "duplicate or invalid keys" /tmp/shera-duplicate-suite.log
-          bash tests/native_package_trust/run_native_shell.sh "$PWD/dist/shera"
+          bash tests/native_package_trust/run_native_shell.sh "$PWD/dist/shera" standalone
           echo "B7 STANDALONE STATIC NATIVE ACCEPTANCE: PASS (binary-only; no Python/compiler available)"
+      - name: B2 native package manifest verifier PoC
+        run: python tests/native_package_trust/run_native_poc.py
       - name: B1 package trust policy native executable acceptance
         run: shera test tests/native_package_trust
       - name: E2-A runner internals and negative-control acceptance
