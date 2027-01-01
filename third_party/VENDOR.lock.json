@@ -25,6 +25,19 @@
       "license": "Apache-2.0",
       "license_file": "third_party/openssl/LICENSE.txt",
       "build": "Link the pinned OpenSSL 3.5.5 libcrypto.a statically; do not link libssl or a shared library."
+    },
+    {
+      "name": "jitterentropy-library (static link support for distribution OpenSSL libcrypto.a)",
+      "version": "runner package version recorded by CI",
+      "upstream": "https://github.com/smuellerDD/jitterentropy-library",
+      "ref": "Ubuntu 26.04 libjitterentropy-dev package",
+      "commit": "distribution package source; see Ubuntu resolute source package metadata",
+      "source_archive": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/jitterentropy/3.5.0-1/jitterentropy_3.5.0.orig.tar.gz",
+      "source_archive_sha256": "not pinned: distribution package archive is supplied by runner; must be replaced by source-vendored build before claiming fully vendored crypto closure",
+      "license": "BSD-3-Clause",
+      "license_file": "third_party/jitterentropy/LICENSE",
+      "vendored_source": "not vendored",
+      "build": "Static link helper required by Ubuntu's OpenSSL 3.5.5 libcrypto.a when JITTERENTROPY provider support is enabled."
     }
   ]
 }

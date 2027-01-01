@@ -49,7 +49,7 @@ done
   "$ROOT/native/shera_pkg_verify.c" \
   "$ROOT/native/shera_acceptance_runner.c" \
   "${JSON_OBJECTS[@]}" \
-  -o "$BUILD_DIR/shera" -static -Wl,--gc-sections -lcrypto -lz -lzstd -ldl -pthread -lm
+  -o "$BUILD_DIR/shera" -static -Wl,--gc-sections -lcrypto -ljitterentropy -lz -lzstd -ldl -pthread -lm
 
 if command -v strip >/dev/null 2>&1; then
   strip --strip-all "$BUILD_DIR/shera"
