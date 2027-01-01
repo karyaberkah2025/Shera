@@ -4,6 +4,7 @@
  */
 #include <errno.h>
 #include <math.h>
+#include <locale.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/sha.h>
@@ -57,15 +58,69 @@ static struct json_object *canonical_copy(struct json_object *value) {
         free(keys); return copy;
     }
     if (type == json_type_double) {
-        char number[64]; int precision;
+        char scientific[64], digits[32], canonical[128];
         double original = json_object_get_double(value);
-        for (precision = 1; precision <= 17; ++precision) {
-            char *end = NULL; double roundtrip;
-            snprintf(number, sizeof(number), "%.*g", precision, original);
-            roundtrip = strtod(number, &end);
-            if (end && *end == '\0' && roundtrip == original) break;
+        int precision, exponent = 0, digit_count = 0, decimal_point;
+        const char *cursor;
+        char *end = NULL;
+        if (!isfinite(original)) return NULL;
+        if (original == 0.0) {
+            const char *zero = signbit(original) ? "-0.0" : "0.0";
+            return json_object_new_double_s(original, zero);
         }
-        return json_object_new_double_s(original, number);
+        for (precision = 1; precision <= 17; ++precision) {
+            double roundtrip;
+            int written = snprintf(scientific, sizeof(scientific), "%.*e",
+                                   precision - 1, original);
+            if (written <= 0 || (size_t)written >= sizeof(scientific)) return NULL;
+            roundtrip = strtod(scientific, &end);
+            if (!end || *end != '\0') return NULL;
+            if (roundtrip == original) break;
+        }
+        if (precision > 17) return NULL;
+        cursor = scientific;
+        if (*cursor == '-' || *cursor == '+') ++cursor;
+        for (; *cursor && *cursor != 'e' && *cursor != 'E'; ++cursor) {
+            if (*cursor >= '0' && *cursor <= '9') {
+                if (digit_count >= (int)sizeof(digits) - 1) return NULL;
+                digits[digit_count++] = *cursor;
+            }
+        }
+        if (!digit_count || (*cursor != 'e' && *cursor != 'E')) return NULL;
+        exponent = (int)strtol(cursor + 1, &end, 10);
+        if (!end || *end != '\0') return NULL;
+        while (digit_count > 1 && digits[digit_count - 1] == '0') --digit_count;
+        digits[digit_count] = '\0';
+        decimal_point = exponent + 1;
+        {
+            char *out = canonical;
+            size_t remaining = sizeof(canonical);
+            int n;
+            if (signbit(original)) { *out++ = '-'; --remaining; }
+            if (decimal_point <= -4 || decimal_point > 16) {
+                *out++ = digits[0]; --remaining;
+                if (digit_count > 1) {
+                    n = snprintf(out, remaining, ".%.*s", digit_count - 1, digits + 1);
+                    if (n < 0 || (size_t)n >= remaining) return NULL;
+                    out += n; remaining -= (size_t)n;
+                }
+                n = snprintf(out, remaining, "e%c%02d", exponent < 0 ? '-' : '+',
+                             exponent < 0 ? -exponent : exponent);
+                if (n < 0 || (size_t)n >= remaining) return NULL;
+            } else if (decimal_point <= 0) {
+                n = snprintf(out, remaining, "0.%0*d%s", -decimal_point, 0, digits);
+                if (n < 0 || (size_t)n >= remaining) return NULL;
+            } else if (decimal_point >= digit_count) {
+                n = snprintf(out, remaining, "%s%0*d.0", digits,
+                             decimal_point - digit_count, 0);
+                if (n < 0 || (size_t)n >= remaining) return NULL;
+            } else {
+                n = snprintf(out, remaining, "%.*s.%s", decimal_point,
+                             digits, digits + decimal_point);
+                if (n < 0 || (size_t)n >= remaining) return NULL;
+            }
+        }
+        return json_object_new_double_s(original, canonical);
     }
     if (type == json_type_array) {
         size_t i, count = json_object_array_length(value);
@@ -375,6 +430,7 @@ static int verify_manifest(struct json_object *root) {
 }
 
 int main(int argc, char **argv) {
+    if (!setlocale(LC_NUMERIC, "C")) { fprintf(stderr, "cannot set C numeric locale\\n"); return 2; }
     char *manifest = NULL; size_t length = 0U; struct json_tokener *tokener;
     struct json_object *root; enum json_tokener_error error; size_t parsed; int result;
     if (argc != 3 && argc != 4) { fprintf(stderr, "usage: %s Shera.pkg.json public_key.pem [source_file]\n", argv[0]); return 2; }
