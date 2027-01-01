@@ -1641,6 +1641,13 @@ def cmd_build_native(args):
         "file_domains": file_domains,
         "acts": ledger["acts"],
     }
+    # Native proof hashing and signing serialize the complete manifest, not only
+    # the DSA audit-chain. Normalize every embedded compiler/verifier record at
+    # this boundary so AST TypeRef objects cannot escape through native ABI,
+    # range-proof, module-ledger, or solver metadata.
+    manifest = _native_json_safe(manifest)
+    ledger = _native_json_safe(ledger)
+
     from src.ledger.native_auth import proof_manifest_fields
     try:
         manifest.update(proof_manifest_fields(
