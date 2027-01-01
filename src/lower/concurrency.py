@@ -489,6 +489,7 @@ class _Emitter:
 enum { SHERA_EXIT_CHANNEL_FULL = 70, SHERA_EXIT_INVALID_STATE = 71, SHERA_EXIT_DEADLOCK = 72 };
 enum { SHERA_CHANNEL_INVALID = -1, SHERA_CHANNEL_PENDING = 0, SHERA_CHANNEL_READY = 1 };
 static void shera_native_fail(int code) { exit(code); }
+static void shera_native_panic(void) { shera_native_fail(SHERA_EXIT_INVALID_STATE); }
 
 #define SHERA_CHANNEL_CAPACITY 8
 #define SHERA_CHANNEL_VALUE_BYTES 64
