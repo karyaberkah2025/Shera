@@ -34,7 +34,7 @@ Validasi tanda tangan dan manifest mengikat artefak pada kunci yang dipercaya, t
 
 The E4 bounded-generic runtime acceptance path includes native standalone-executable cases driven by \`shera test\`. For each native case, the runner creates an ephemeral Ed25519 private key, invokes \`build-native --exe\`, and launches the emitted executable with \`subprocess.run(shell=False)\` under a timeout. Exit code 0 is checked against the exact JSON scalar result; an expected exit code 6 is accepted only when the native runtime reports its guard failure diagnostic. Other exit codes, missing diagnostics, timeouts, build failures, or result mismatches fail the suite.
 
-This native path currently covers the bounded E4 integer specialization and a runtime guard negative control. Text generic specialization remains covered by the existing WASM/interpreter acceptance path; the standalone executable argv wrapper does not claim Text ABI support. Compiler-internal and verifier tests remain Python-based.
+This native path currently covers the bounded E4 integer specialization and a runtime guard negative control. The negative control exercises an ask guard: a statically established vow BREACH is rejected by the native build before an executable is emitted (exit 4), so this phase does not claim a runtime vow-failure control. Text generic specialization remains covered by the existing WASM/interpreter acceptance path; the standalone executable argv wrapper does not claim Text ABI support. Compiler-internal and verifier tests remain Python-based.
 
 
 ## Current technical boundaries
