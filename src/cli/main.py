@@ -987,17 +987,6 @@ def _native_exe_wrapper(act):
     return "\n" + "\n".join(lines) + "\n"
 
 
-def _native_json_safe(value):
-    """Normalize verifier-side AST/type objects at the signed JSON artifact boundary."""
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, dict):
-        return {str(key): _native_json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_native_json_safe(item) for item in value]
-    return str(value)
-
-
 def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2, native_acts=None):
     """Rebuild project audit evidence from the source programs used by native lowering."""
     audit_acts = []
@@ -1096,20 +1085,20 @@ def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2, native_acts
             "module_artifact_sha256": item["ledger"]["module_artifact_sha256"],
             "import_chains": item["import_chains"],
         })
-    return _native_json_safe({
+    return {
         "dsa_semantics": DSA_SEMANTICS,
         "source_files_hash": source_hash,
-        "artifact_hash": sha256_payload(_native_json_safe({
+        "artifact_hash": sha256_payload({
             "source_files_hash": source_hash,
             "acts": audit_acts,
             "obligations": audit_obligations,
-        })),
+        }),
         "compiler_version": COMPILER_VERSION,
         "acts": audit_acts,
         "obligations": audit_obligations,
         "obligation_queries": obligation_queries,
         "module_ledgers": module_summary,
-    })
+    }
 
 
 def cmd_build_native(args):
@@ -1641,13 +1630,6 @@ def cmd_build_native(args):
         "file_domains": file_domains,
         "acts": ledger["acts"],
     }
-    # Native proof hashing and signing serialize the complete manifest, not only
-    # the DSA audit-chain. Normalize every embedded compiler/verifier record at
-    # this boundary so AST TypeRef objects cannot escape through native ABI,
-    # range-proof, module-ledger, or solver metadata.
-    manifest = _native_json_safe(manifest)
-    ledger = _native_json_safe(ledger)
-
     from src.ledger.native_auth import proof_manifest_fields
     try:
         manifest.update(proof_manifest_fields(
