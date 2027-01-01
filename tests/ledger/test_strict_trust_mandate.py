@@ -57,10 +57,12 @@ class StrictTrustMandateTests(unittest.TestCase):
             raise unittest.SkipTest("P7 requires clang-18")
         cls.temp = tempfile.TemporaryDirectory(prefix="shera-p7-strict-trust-")
         cls.root = Path(cls.temp.name)
+        cls.key_temp = tempfile.TemporaryDirectory(prefix="shera-p7-external-keys-")
+        cls.key_root = Path(cls.key_temp.name)
 
         key = Ed25519PrivateKey.generate()
-        cls.private_path = cls.root / "p7-signing-private.pem"
-        cls.public_path = cls.root / "p7-trust-public.pem"
+        cls.private_path = cls.key_root / "p7-signing-private.pem"
+        cls.public_path = cls.key_root / "p7-trust-public.pem"
         cls.private_path.write_bytes(key.private_bytes(
             encoding=serialization.Encoding.PEM,
             format=serialization.PrivateFormat.PKCS8,
@@ -114,6 +116,8 @@ class StrictTrustMandateTests(unittest.TestCase):
     def tearDownClass(cls):
         if hasattr(cls, "temp"):
             cls.temp.cleanup()
+        if hasattr(cls, "key_temp"):
+            cls.key_temp.cleanup()
 
     @classmethod
     def _build_strict(cls, output):
@@ -199,7 +203,7 @@ class StrictTrustMandateTests(unittest.TestCase):
         source.write_text(
             """realm p7.capture_failure
 
-act increment [value ~ Int] give Int
+act increment [value ~ Int32] give Int32
     pact
         ask value >= 0 && value <= 1000
         vow result == value + 1
@@ -229,7 +233,11 @@ act increment [value ~ Int] give Int
             ) as exporter:
                 with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                     status = cli_main(command)
-            self.assertTrue(exporter.called, "test must exercise the real query exporter")
+            self.assertTrue(
+                exporter.called,
+                "test must exercise the real query exporter; "
+                f"status={status}, stdout={stdout.getvalue()}, stderr={stderr.getvalue()}",
+            )
             return status, stdout.getvalue(), stderr.getvalue()
 
         strict_status, strict_stdout, strict_stderr = run_build("strict", strict_output)
