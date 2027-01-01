@@ -94,3 +94,12 @@ Strict canonical JSON (duplicate keys rejected) and source_hash verification are
 - No registry, downloader, or DSA solver/proof-logic changes are part of B4.
 - The hard gate applies to local dependency manifests explicitly supplied to `shera build`; automatic registry discovery/resolution remains out of scope.
 - B4 CI evidence will be recorded only after GitHub Actions reports the final validation workflow conclusion as `success`.
+
+
+## B5 — Prebuilt native verifier and zero-Python package path
+
+The B5 implementation commit is recorded in Git history; its GitHub Actions run is the acceptance authority. The CLI hashes `native/shera_pkg_verify.c` and caches the executable at `.shera/cache/native/shera-pkg-verify-<sha256>`. A second invocation reuses the executable without starting the compiler. Native compilation uses `-Wall -Wextra -Werror`.
+
+The dedicated B5 shell acceptance step compiles the executable once and invokes it directly as `./shera-pkg-verify manifest public-key [source]` for valid signature, duplicate-key rejection, low mutation score, tampered signature, and source-hash mismatch. The step uses shell, jq, OpenSSL, and the native executable; it does not invoke Python.
+
+**Claim boundary:** zero-Python package verification path only. The Shera CLI and broader toolchain remain Python-orchestrated. This is not self-hosting and is not a zero-Python toolchain.

@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+VERIFIER="$(realpath "$1")"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+PRIVATE="$WORK/private.pem"
+PUBLIC="$WORK/public.pem"
+SOURCE="$WORK/dependency.sx"
+printf 'realm demo.dependency\nact run() -> Int { give 1 }\n' > "$SOURCE"
+SOURCE_HASH="$(sha256sum "$SOURCE" | cut -d ' ' -f1)"
+openssl genpkey -algorithm ED25519 -out "$PRIVATE" >/dev/null 2>&1
+openssl pkey -in "$PRIVATE" -pubout -out "$PUBLIC" >/dev/null 2>&1
+KEY_ID="$(openssl pkey -pubin -in "$PUBLIC" -outform DER | tail -c 32 | sha256sum | cut -d ' ' -f1)"
+sign_fixture() {
+    local input="$1" output="$2" source_hash="$3"
+    jq -S -c --arg hash "$source_hash" '.source_hash = $hash | del(.signature)' "$input" > "$WORK/payload.json"
+    openssl pkeyutl -sign -rawin -inkey "$PRIVATE" -in "$WORK/payload.json" -out "$WORK/signature.bin"
+    local encoded
+    encoded="$(base64 -w0 "$WORK/signature.bin")"
+    jq -S -c --arg key_id "$KEY_ID" --arg signature "$encoded" \
+      '. + {signature:{algorithm:"Ed25519",key_id:$key_id,value:$signature}}' \
+      "$WORK/payload.json" > "$output"
+}
+expect_ok() {
+    local manifest="$1" output
+    output="$("$VERIFIER" "$manifest" "$PUBLIC" "$SOURCE" 2>&1)" || {
+        printf 'FAIL expected acceptance: %s\n%s\n' "$manifest" "$output" >&2
+        exit 1
+    }
+    printf '%s\n' "$output" | grep -Fq 'TRUST ACCEPTED'
+    printf 'PASS direct-native %s exit=0\n' "$(basename "$manifest")"
+}
+expect_reject() {
+    local manifest="$1" expected="$2" output status
+    set +e
+    output="$("$VERIFIER" "$manifest" "$PUBLIC" "$SOURCE" 2>&1)"
+    status=$?
+    set -e
+    if [[ "$status" -eq 0 ]] || ! printf '%s\n' "$output" | grep -Fq "$expected"; then
+        printf 'FAIL expected rejection: %s exit=%s\n%s\n' "$manifest" "$status" "$output" >&2
+        exit 1
+    fi
+    printf 'PASS direct-native %s exit=%s (%s)\n' "$(basename "$manifest")" "$status" "$expected"
+}
+FIXTURES="tests/native_package_trust/fixtures"
+sign_fixture "$FIXTURES/valid.json" "$WORK/valid.json" "$SOURCE_HASH"
+sign_fixture "$FIXTURES/low_mutation.json" "$WORK/low-mutation.json" "$SOURCE_HASH"
+sign_fixture "$FIXTURES/valid.json" "$WORK/source-mismatch.json" "$(printf '0%.0s' {1..64})"
+sign_fixture "$FIXTURES/valid.json" "$WORK/tampered.json" "$SOURCE_HASH"
+jq -S -c '.mutation_score = 0.99' "$WORK/tampered.json" > "$WORK/tampered.tmp"
+mv "$WORK/tampered.tmp" "$WORK/tampered.json"
+sed 's/"mutation_score":0.95/"mutation_score":0.95,"mutation_score":0.96/' \
+  "$WORK/valid.json" > "$WORK/duplicate-key.json"
+expect_ok "$WORK/valid.json"
+expect_reject "$WORK/duplicate-key.json" 'TRUST REJECTED: duplicate keys in manifest'
+expect_reject "$WORK/low-mutation.json" 'mutation_score'
+expect_reject "$WORK/tampered.json" 'TRUST REJECTED: invalid signature'
+expect_reject "$WORK/source-mismatch.json" 'TRUST REJECTED: source_hash mismatch'
+printf 'B5 ZERO-PYTHON PACKAGE VERIFICATION: 5/5 cases passed\n'
