@@ -27,6 +27,8 @@ Shera is in an early core-implementation phase. It is a real, executable languag
 
 Mekanisme integritas ini mendeteksi inkonsistensi antara sumber daya dan artefak yang tercatat.
 
+Validasi tanda tangan dan manifest mengikat artefak pada kunci yang dipercaya, tetapi tidak membuktikan identitas pembuat. Pemeriksaan deteksi saja dapat melaporkan inkonsistensi tanpa memperbarui ledger.
+
 ## Current technical boundaries
 
 ### Verification and trusted computing base
