@@ -16,7 +16,7 @@ sign_fixture() {
     jq --arg hash "$source_hash" --argjson score "$score" \
       '.source_hash = $hash | .mutation_score = $score | del(.signature)' \
       "$input" > "$WORK/unsigned.json"
-    "$VERIFIER" --canonicalize "$WORK/unsigned.json" > "$WORK/payload.json"
+    "$VERIFIER" pkg canonicalize "$WORK/unsigned.json" > "$WORK/payload.json"
     openssl pkeyutl -sign -rawin -inkey "$PRIVATE" -in "$WORK/payload.json" -out "$WORK/signature.bin"
     openssl pkeyutl -verify -pubin -inkey "$PUBLIC" -rawin -in "$WORK/payload.json" \
       -sigfile "$WORK/signature.bin" >/dev/null 2>&1
@@ -29,7 +29,7 @@ sign_fixture() {
 }
 expect_ok() {
     local manifest="$1" output
-    output="$("$VERIFIER" "$manifest" "$PUBLIC" "$SOURCE" 2>&1)" || {
+    output="$("$VERIFIER" pkg verify "$manifest" "$PUBLIC" "$SOURCE" 2>&1)" || {
         printf 'FAIL expected acceptance: %s\n%s\n' "$manifest" "$output" >&2
         exit 1
     }
@@ -39,7 +39,7 @@ expect_ok() {
 expect_reject() {
     local manifest="$1" expected="$2" output status
     set +e
-    output="$("$VERIFIER" "$manifest" "$PUBLIC" "$SOURCE" 2>&1)"
+    output="$("$VERIFIER" pkg verify "$manifest" "$PUBLIC" "$SOURCE" 2>&1)"
     status=$?
     set -e
     if [[ "$status" -eq 0 ]] || ! printf '%s\n' "$output" | grep -Fq "$expected"; then
@@ -50,7 +50,7 @@ expect_reject() {
 }
 FIXTURES="tests/native_package_trust/fixtures"
 CANONICAL="tests/fixtures/canonical_json"
-if ! "$VERIFIER" --canonicalize "$CANONICAL/cases.input.json" > "$WORK/canonical.actual.json"; then
+if ! "$VERIFIER" pkg canonicalize "$CANONICAL/cases.input.json" > "$WORK/canonical.actual.json"; then
     echo "FAIL native canonicalize rejected canonical corpus" >&2
     exit 1
 fi
@@ -80,7 +80,7 @@ expect_reject "$WORK/tampered.json" 'TRUST REJECTED: invalid signature'
 expect_reject "$WORK/source-mismatch.json" 'TRUST REJECTED: source_hash mismatch'
 # A signature over integer 1 must not authenticate floating-point 1.0.
 jq '.mutation_score = 1' "$FIXTURES/valid.json" > "$WORK/int-one.json"
-"$VERIFIER" --canonicalize "$WORK/int-one.json" > "$WORK/int-one.payload"
+"$VERIFIER" pkg canonicalize "$WORK/int-one.json" > "$WORK/int-one.payload"
 openssl pkeyutl -sign -rawin -inkey "$PRIVATE" -in "$WORK/int-one.payload" -out "$WORK/int-one.sig"
 INT_SIG="$(base64 -w0 "$WORK/int-one.sig")"
 jq --arg key_id "$KEY_ID" --arg signature "$INT_SIG" \
@@ -89,4 +89,4 @@ jq --arg key_id "$KEY_ID" --arg signature "$INT_SIG" \
 jq '.mutation_score = 1.0' "$WORK/int-signed.json" > "$WORK/float-one-mutated.json"
 expect_reject "$WORK/float-one-mutated.json" 'TRUST REJECTED: Ed25519 signature mismatch'
 printf 'PASS collision int 1 vs float 1.0: distinct canonical bytes; signature non-transferable\\n'
-printf 'B6 native package verification: base B5 cases plus canonical corpus and collision passed\\n'
+printf 'B7 standalone static native package verification: B5 cases plus B6 canonical corpus and collision passed\\n'

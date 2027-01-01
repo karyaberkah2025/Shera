@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -89,6 +89,49 @@ jobs:
           tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
       - name: B6 seeded canonical differential fuzz
         run: python -m unittest tests.test_b6_canonical_json tests.test_b6_canonical_fuzz -v
+      - name: B7 build standalone static native binary
+        run: |
+          set -euo pipefail
+          bash native/build.sh dist/shera
+          file ./dist/shera | tee /tmp/shera-file.txt
+          grep -Fq "statically linked" /tmp/shera-file.txt
+          ldd ./dist/shera >/tmp/shera-ldd.txt 2>&1 || true
+          cat /tmp/shera-ldd.txt
+          grep -Fq "not a dynamic executable" /tmp/shera-ldd.txt
+          size="$(stat -c %s ./dist/shera)"
+          echo "SHERA_BINARY_SIZE_BYTES=$size"
+          if [ "$size" -le 3145728 ]; then
+            echo "SHERA_BINARY_BUDGET=PASS (<= 3 MiB)"
+          else
+            echo "SHERA_BINARY_BUDGET=OVER (measured size retained; see standalone-binary.md)"
+          fi
+          python -m unittest tests.test_b7_prebuilt_cli -v
+      - name: B7 standalone binary acceptance (no Python or compiler in PATH)
+        run: |
+          set -euo pipefail
+          tools="$(mktemp -d)"
+          trap 'rm -rf "$tools"' EXIT
+          for tool in bash env realpath mktemp sha256sum cut openssl jq base64 tail sed grep cmp diff rm mv basename cat; do
+            target="$(command -v "$tool")"
+            ln -s "$target" "$tools/$tool"
+          done
+          export PATH="$tools"
+          for forbidden in python python3 cc gcc clang clang-18 cmake make; do
+            if command -v "$forbidden" >/dev/null 2>&1; then
+              echo "forbidden tool present in acceptance PATH: $forbidden" >&2
+              exit 1
+            fi
+          done
+          ./dist/shera version
+          ./dist/shera test tests/fixtures/canonical_json/acceptance-suite.json
+          printf '{"cases":[],"cases":[]}\\n' > /tmp/shera-duplicate-suite.json
+          if ./dist/shera test /tmp/shera-duplicate-suite.json 2>/tmp/shera-duplicate-suite.log; then
+            echo "duplicate suite keys were accepted" >&2
+            exit 1
+          fi
+          grep -Fq "duplicate or invalid keys" /tmp/shera-duplicate-suite.log
+          bash tests/native_package_trust/run_native_shell.sh "$PWD/dist/shera"
+          echo "B7 STANDALONE STATIC NATIVE ACCEPTANCE: PASS (binary-only; no Python/compiler available)"
       - name: B1 package trust policy native executable acceptance
         run: shera test tests/native_package_trust
       - name: E2-A runner internals and negative-control acceptance

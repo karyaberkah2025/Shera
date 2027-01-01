@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "dependencies": [
+    {
+      "name": "json-c",
+      "version": "0.18",
+      "upstream": "https://github.com/json-c/json-c",
+      "ref": "json-c-0.18-20240915",
+      "commit": "41a55cfcedb54d9c1874f2f0eb07b504091d7e37",
+      "source_archive": "https://s3.amazonaws.com/json-c_releases/releases/json-c-0.18.tar.gz",
+      "source_archive_sha256": "876ab046479166b869afc6896d288183bbc0e5843f141200c677b3e8dfb11724",
+      "license": "MIT",
+      "license_file": "third_party/json-c/COPYING",
+      "vendored_source": "third_party/json-c/",
+      "build": "Vendored json-c 0.18 C sources compiled into the standalone executable."
+    },
+    {
+      "name": "OpenSSL libcrypto",
+      "version": "3.0.13",
+      "upstream": "https://github.com/openssl/openssl",
+      "ref": "openssl-3.0.13",
+      "commit": "85cf92f55d9e2ac5aacf92bedd33fb890b9f8b4c",
+      "source_archive": "https://www.openssl.org/source/openssl-3.0.13.tar.gz",
+      "source_archive_sha256": "88525753f79d3bec27d2fa7c66aa0b92b3aa9498dafd93d7cfa4b3780cdae313",
+      "license": "Apache-2.0",
+      "license_file": "third_party/openssl/LICENSE.txt",
+      "build": "Link the pinned OpenSSL 3.0.13 libcrypto.a statically; do not link libssl or a shared library."
+    }
+  ]
+}

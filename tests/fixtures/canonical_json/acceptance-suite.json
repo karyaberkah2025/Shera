@@ -1,15 +1,15 @@
 {
   "cases": [
     {
-      "binary": "./shera-pkg-verify",
-      "args": ["--canonicalize", "tests/fixtures/canonical_json/cases.input.json"],
+      "binary": "./dist/shera",
+      "args": ["pkg", "canonicalize", "tests/fixtures/canonical_json/cases.input.json"],
       "expect_exit": 0,
       "expect_stderr_substring": "",
       "timeout_ms": 2000
     },
     {
-      "binary": "./shera-pkg-verify",
-      "args": ["--canonicalize", "tests/fixtures/canonical_json/rejection/duplicate-key.json"],
+      "binary": "./dist/shera",
+      "args": ["pkg", "canonicalize", "tests/fixtures/canonical_json/rejection/duplicate-key.json"],
       "expect_exit": 1,
       "expect_stderr_substring": "duplicate keys",
       "timeout_ms": 2000

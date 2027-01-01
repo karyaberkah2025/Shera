@@ -178,7 +178,7 @@ done:
     free(argv);
     return ok;
 }
-int main(int argc, char **argv) {
+int shera_acceptance_runner_main(int argc, char **argv) {
     FILE *f; long n; char *data; struct json_tokener *t;
     struct json_object *root, *cases; size_t i; int passed = 0, failed = 0;
     if (argc != 2) { fprintf(stderr, "usage: %s suite.json\n", argv[0]); return 2; }
