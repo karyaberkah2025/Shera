@@ -41,6 +41,7 @@ class Stmt:
     body: list["Stmt"] = field(default_factory=list)
     arms: list[tuple[Expr | str, Any]] = field(default_factory=list)
     line: int = 0
+    moves: list[str] = field(default_factory=list)
 
 @dataclass
 class GenericParam:
