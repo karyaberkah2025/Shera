@@ -4,14 +4,14 @@ VERIFIER="$(realpath "$1")"
 MODE="${2:-legacy}"
 run_verify() {
     if [[ "$MODE" == "standalone" ]]; then
-        run_verify "$@"
+        "$VERIFIER" pkg verify "$@"
     else
         "$VERIFIER" "$@"
     fi
 }
 run_canonicalize() {
     if [[ "$MODE" == "standalone" ]]; then
-        run_canonicalize "$1"
+        "$VERIFIER" pkg canonicalize "$1"
     else
         "$VERIFIER" --canonicalize "$1"
     fi
@@ -104,4 +104,4 @@ jq --arg key_id "$KEY_ID" --arg signature "$INT_SIG" \
 jq '.mutation_score = 1.0' "$WORK/int-signed.json" > "$WORK/float-one-mutated.json"
 expect_reject "$WORK/float-one-mutated.json" 'TRUST REJECTED: Ed25519 signature mismatch'
 printf 'PASS collision int 1 vs float 1.0: distinct canonical bytes; signature non-transferable\\n'
-printf 'B7 standalone static native package verification: B5 cases plus B6 canonical corpus and collision passed\\n'
+printf 'B5/B6 native package verification: package cases, canonical corpus and collision passed\\n'
