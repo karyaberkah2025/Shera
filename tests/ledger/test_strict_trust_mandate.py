@@ -319,6 +319,40 @@ act increment [value ~ Int] give Int
         self.assertNotIn(str(self.private_path), serialized)
         self.assertNotIn(str(self.artifact), serialized)
 
+    def test_s6_strict_build_rejects_foreign_unknown_without_recheckable_query(self):
+        source = self.root / "foreign_unknown.sx"
+        source.write_text(
+            """realm p7.foreign_unknown
+
+act host_add [left ~ Int32, right ~ Int32] give Int32
+    pact
+        ask left < 0
+        vow result > 0
+    foreign "shera_host_add"
+{
+}
+""",
+            encoding="utf-8",
+        )
+        output = self.root / "strict-foreign-unknown"
+        command = [
+            *cli_prefix(), "build-native", str(source),
+            "--target", "wasm32", "--cc", self.clang,
+            "--policy", "strict", "--policy-file", str(STRICT_POLICY),
+            "--signing-key", str(self.private_path),
+            "--output", str(output),
+        ]
+        result = subprocess.run(
+            command, cwd=self.root, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertFalse((output / "manifest.json").exists())
+        self.assertFalse(list(output.glob("*.wasm")))
+        self.assertTrue((output / "ledger.json").is_file())
+        ledger = json.loads((output / "ledger.json").read_text(encoding="utf-8"))
+        self.assertEqual(ledger["status"], "UNKNOWN")
+        self.assertFalse(ledger["artifact_emitted"])
+
     def test_s5_strict_rebuild_queries_and_proof_root_are_deterministic(self):
         second_manifest = json.loads(
             (self.strict_second_output / "manifest.json").read_text(encoding="utf-8")

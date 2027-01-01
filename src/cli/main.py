@@ -1351,9 +1351,7 @@ def cmd_build_native(args):
                 getattr(args, "strict", False)
                 or getattr(args, "policy", "development") == "strict"
             )
-            if strict_policy and semantic.get("verdict") != "PROVEN" and not (
-                target == "wasm32" and act.foreign and semantic.get("verdict") == "UNKNOWN"
-            ):
+            if strict_policy and semantic.get("verdict") != "PROVEN":
                 return reject("UNKNOWN", act.name, semantic.get("explanation") or "strict native build requires PROVEN", EXIT["unknown"])
             if any(stmt.kind == "loop" for stmt in act.body):
                 return reject(
