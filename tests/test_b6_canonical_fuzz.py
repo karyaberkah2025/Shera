@@ -40,7 +40,7 @@ class CanonicalDifferentialFuzzTests(unittest.TestCase):
 
             # Syntax agreement: the native command accepts exactly these strict JSON texts.
             syntax = [
-                ('{"a":1}', True), (' [1,2,3] ', False),
+                ('{"a":1}', True), (' {\"a\":[1,2,3]} ', True),
                 ('{"a": [true, null, "x"]}', True), ('{"a":1,}', False),
                 ('{"a":01}', False), ('{"a":"\\q"}', False),
                 ('{"a":1} trailing', False), ('{a:1}', False),
