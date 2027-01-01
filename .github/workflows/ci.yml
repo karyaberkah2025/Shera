@@ -81,6 +81,8 @@ jobs:
           chmod +x ./shera-pkg-verify ./shera-acceptance-runner
           ./shera-acceptance-runner tests/fixtures/canonical_json/acceptance-suite.json
           tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
+      - name: B6 seeded canonical differential fuzz
+        run: python -m unittest tests.test_b6_canonical_json tests.test_b6_canonical_fuzz -v
       - name: B1 package trust policy native executable acceptance
         run: shera test tests/native_package_trust
       - name: E2-A runner internals and negative-control acceptance
