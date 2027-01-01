@@ -30,10 +30,13 @@ class CanonicalDifferentialFuzzTests(unittest.TestCase):
         })
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "shera-pkg-verify"
-            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            str(repo_root / "native" / "shera_pkg_verify.c"),
-                            "-o", str(binary), "-ljson-c", "-lcrypto", "-lm"],
-                           cwd=repo_root, check=True, capture_output=True, timeout=4)
+            compiled = subprocess.run(
+                ["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                 str(repo_root / "native" / "shera_pkg_verify.c"),
+                 "-o", str(binary), "-ljson-c", "-lcrypto", "-lm"],
+                cwd=repo_root, capture_output=True, text=True, timeout=4,
+            )
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
             source = Path(directory) / "numbers.json"
             source.write_text(json.dumps({"values": values}, allow_nan=False), encoding="utf-8")
             actual = subprocess.run(
