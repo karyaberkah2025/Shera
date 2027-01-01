@@ -17,49 +17,49 @@ The existing §8.3 `bond` rules remain the base rule: direct bond bindings are l
 
 Let:
 
-- \\(A\\) be the set of actor identities;
-- \\(R\\) be the set of source realms;
-- \\(B\\) be the set of runtime bond resources;
-- \\(C\\) be the set of channel identities;
-- \\(M\\) be the set of messages;
-- \\(Loc\\) be the set of mutable memory locations.
+- \(A\) be the set of actor identities;
+- \(R\) be the set of source realms;
+- \(B\) be the set of runtime bond resources;
+- \(C\) be the set of channel identities;
+- \(M\) be the set of messages;
+- \(Loc\) be the set of mutable memory locations.
 
 For every live mutable bond resource (b \in B), its ownership state is exactly one of:
 
-\\[
+\[
 Own(b) \in Actor(a) \mid InTransit(c,m) \mid HostOwned(h) \mid Destroyed
-\\]
+\]
 
 The first three states are mutually exclusive. A bond must never have two owners. A value in `InTransit` is owned by the channel runtime, not by the sender or receiver. A message can be delivered at most once.
 
 For each source program state \(\sigma\), define \(Live_a(\sigma)\) as the direct bond bindings owned by actor \(a\). The linearity invariant is:
 
-\\[
+\[
 \forall b \in B:\quad
 \#\{a \in A \mid b \in Live_a(\sigma)\}
 + \mathbf{1}[Own(b)=InTransit(c,m)]
 + \mathbf{1}[Own(b)=HostOwned(h)]
 \leq 1
-\\]
+\]
 
 A live, non-destroyed bond must additionally have exactly one ownership location. No actor may read or mutate a bond unless it is the unique owner. Host-owned capability bonds governed by §8.3.1 are a separate authority class and do not become transferable message payloads by implication.
 
 ## 3. Transferability and channel type rule
 
-Define the Phase 1 transferability predicate \\(Transferable(T)\\):
+Define the Phase 1 transferability predicate \(Transferable(T)\):
 
-\\[
+\[
 Transferable(T) \iff DeepImmutable(T) \lor DirectBond(T)
-\\]
+\]
 
 where:
 
-- \\(DeepImmutable(T)\\) means every value and every transitively reachable component is immutable, contains no mutable reference, pointer, mutable closure capture, or host alias, and can therefore be copied without creating shared mutable state;
-- \\(DirectBond(T)\\) means \\(T\\) is one declared bond type represented as a direct payload, not hidden in a user aggregate or generic container.
+- \(DeepImmutable(T)\) means every value and every transitively reachable component is immutable, contains no mutable reference, pointer, mutable closure capture, or host alias, and can therefore be copied without creating shared mutable state;
+- \(DirectBond(T)\) means \(T\) is one declared bond type represented as a direct payload, not hidden in a user aggregate or generic container.
 
 The typing rule for channel construction is:
 
-\\[
+\[
 \frac{Transferable(T) \quad Capacity(n) \quad n \geq 1}
 {\Gamma \vdash channel<T,n> : Sender<T> \times Receiver<T>}
 \]
@@ -82,11 +82,11 @@ An aggregate containing a bond is not transferable in Phase 1. The v0.1.2 aggreg
 
 A spawn operation creates a fresh actor identity (a_{new}\), with:
 
-\\[
+\[
 State_0(a_{new}) =
 \langle id=a_{new}, realm=r, heap=\varnothing,
 mailbox=\varnothing, continuation=entry, status=Runnable \rangle
-\\]
+\]
 
 The initial actor state is not a clone of the parent's stack, heap, local environment, or mutable references. In particular, lexical closure capture is not an implicit transfer mechanism.
 
@@ -109,7 +109,7 @@ The target `realm` names the module namespace containing the actor entry/body. I
 
 ### 4.2 Spawn typing and lifecycle
 
-\\[
+\[
 \frac{
   r \in R \quad Entry(r) \quad
   MoveSet=\{b_1,\ldots,b_n\} \quad
@@ -119,7 +119,7 @@ The target `realm` names the module namespace containing the actor entry/body. I
   \quad\text{and}\quad
   \Gamma' = \Gamma \setminus MoveSet
 }
-\\]
+\]
 
 A task handle is a single-use linear resource. It cannot be copied, silently discarded, or awaited more than once. Phase 1 uses structured concurrency: a parent scope must join or explicitly cancel every child task before that scope exits. Detached tasks are excluded.
 
@@ -127,7 +127,7 @@ A task handle is a single-use linear resource. It cannot be copied, silently dis
 
 Let `ch` be the uniquely owned open sender endpoint and `value` be a live payload of channel type (T). Sending is a move, never a copy.
 
-\\[
+\[
 \frac{
   OwnEndpoint(ch,a) \quad Open(ch) \quad
   \Gamma(a)(x)=T \quad Transferable(T) \quad x\in Live_a
@@ -137,7 +137,7 @@ Let `ch` be the uniquely owned open sender endpoint and `value` be a live payloa
   \langle \Gamma\setminus\{x\},
   ChannelOwns(ch,x) \rangle
 }
-\\]
+\]
 
 **Linearization point:** ownership is revoked from the sender atomically when the send operation is accepted by the channel runtime (or placed in its scheduler-managed pending-send slot while back-pressure is applied). From that point onward the sender cannot read, mutate, alias, return, or send the original binding. The sender's binding is marked moved.
 
@@ -149,7 +149,7 @@ The send operation is awaitable. If bounded capacity is exhausted, the sender co
 
 A successful receive removes exactly one message from the channel and creates exactly one owned binding in the receiving actor:
 
-\\[
+\[
 \frac{
   OwnEndpoint(ch,a_r) \quad Queue(ch)=m::Q \quad Payload(m)=x:T
 }{
@@ -157,13 +157,13 @@ A successful receive removes exactly one message from the channel and creates ex
   \longrightarrow
   \langle \Gamma[x\mapsto T], Queue(ch)=Q \rangle
 }
-\\]
+\]
 
 The channel relinquishes ownership at the receive linearization point. The receiving actor becomes the sole owner. For every message identifier (m):
 
-\\[
+\[
 SuccessfulReceiveCount(m) \leq 1
-\\]
+\]
 
 A second receive cannot return the same message. If the queue is empty, receive produces a pending awaitable and suspends the actor continuation; it does not block the scheduler thread. If the sender has closed and the queue is empty, receive completes with an end-of-stream result. A received bond must itself be consumed exactly once on every exit path under the ordinary linearity rule.
 
@@ -171,7 +171,7 @@ A second receive cannot return the same message. If the queue is empty, receive 
 
 `await` consumes one awaitable/task handle exactly once. It does **not** consume the sender or receiver endpoint from which an operation was initiated.
 
-\\[
+\[
 \frac{
   \Gamma \vdash e : Task<T> \;\text{or}\; Future<T>
   \quad UniqueOwned(\Gamma,e)
@@ -180,7 +180,7 @@ A second receive cannot return the same message. If the queue is empty, receive 
   \quad\text{and}\quad
   \Gamma' = \Gamma \setminus \{e\}
 }
-\\]
+\]
 
 If the operation is not ready, the current actor continuation is recorded as suspended. The Shera scheduler runs another runnable actor or waits for a host event; it does not synchronously block the host thread/event loop on behalf of the suspended actor. On completion, the scheduler resumes the continuation and transfers the result's ownership to the awaiting actor. A bond returned by a task or send-error result is introduced as a new linear binding and must be consumed exactly once.
 
