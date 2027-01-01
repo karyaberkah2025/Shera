@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "src/native_pkg_verify.c"
+SOURCE = ROOT / "native/shera_pkg_verify.c"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
