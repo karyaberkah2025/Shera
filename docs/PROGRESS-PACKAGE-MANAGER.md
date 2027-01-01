@@ -47,12 +47,12 @@ The native C binary is the trust-decision engine in this PoC. Python is used onl
 
 ## Security boundary
 
-This PoC proves native JSON reading and the two specified trust-budget rejection predicates only. It does not yet prove package authenticity. Until Ed25519 verification, canonical payload binding, source-hash recomputation, strict duplicate-key handling, and authenticated policy selection are implemented, a successful PoC result is not sufficient to authorize a production build.
+This B3 implementation proves Ed25519 authentication of the canonical manifest payload before native trust-budget evaluation. It does not yet recompute source_hash, fully enforce the closed schema and aggregate/per-realm count consistency, reject duplicate JSON keys, or load a separately authenticated policy. Those gaps mean this is not yet a production package-build gate.
 
 
 ## B3 — CLI integration and Ed25519 hardening
 
-### Implemented in the B3 branch; pending Runner verification
+### Implemented and verified by Runner #863
 
 - `shera pkg verify <manifest> --public-key <key.pem>` dispatches directly to a compiled C verifier. The Python CLI wrapper only compiles and launches the executable, then returns its exit status; it does not inspect trust fields or decide acceptance.
 - `native/shera_pkg_verify.c` uses OpenSSL EVP Ed25519 verification and PEM public-key loading. It checks the public-key `key_id` as SHA-256 of the raw 32-byte Ed25519 key.
@@ -65,8 +65,19 @@ This PoC proves native JSON reading and the two specified trust-budget rejection
 - This implementation authenticates the Ed25519 signature and checks trust-budget predicates. It does not yet recompute `source_hash`, fully enforce the closed manifest schema/count consistency, reject duplicate JSON keys, or load a separately authenticated policy file. All realms continue to be treated as critical (fail-closed).
 - Canonical JSON interoperability must remain covered by cross-implementation fixtures. JSON number formatting and Unicode escaping must match SheraCanonicalJSON; do not call this production-ready until those edge cases and malformed-input cases are tested.
 - The public key is an external trust anchor supplied by the caller. No registry, downloader, or dependency resolver is included.
-- Full suite and tampered-signature acceptance are not claimed GREEN until the GitHub Actions run for this branch reports `conclusion: success`.
+- Runner #863 (run ID `53156473149`) completed with API conclusion `success`; both `validate` and the non-blocking M2 archival diagnostics jobs succeeded.
 
 ### Path to Zero Python
 
 `shera pkg verify` invokes the native executable directly after compiling it when needed. Python is only CLI process orchestration and a temporary E2E fixture/harness tool; it is not the verifier. The next step is to make `shera test` execute native package-verifier fixtures itself (or add a C/WASM acceptance runner), then remove Python from this feature's test path. The production verification decision remains in C/OpenSSL EVP.
+
+
+### Runner #863 executable evidence
+
+- Native CLI valid signed manifest: exit 0 — `TRUST ACCEPTED: Ed25519 signature and native trust budget passed`.
+- Signed low-mutation manifest: exit 1 — `TRUST REJECTED: mutation_score 0.420000 is below 0.80`.
+- Signed critical-UNKNOWN manifest: exit 1 — `TRUST REJECTED: UNKNOWN obligation in realm 'demo.unknown'`.
+- Tampered signed manifest: exit 1 — `TRUST REJECTED: invalid signature`.
+- E2E harness: `NATIVE PACKAGE VERIFY E2E: 4/4 cases passed (including tampered signature)`.
+- Native `.sx` policy suite: `Summary: 5/5 passed; 0 failed.`
+- Runner #863: https://github.com/karyaberkah2025/Shera/actions/runs/53156473149 (API conclusion SUCCESS; full `validate` job and M2 archival diagnostics both succeeded).
