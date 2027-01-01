@@ -199,7 +199,9 @@ class StrictTrustMandateTests(unittest.TestCase):
         self.assertEqual(result["execution"], "NOT_PERFORMED")
 
     def test_s2_capture_failure_rejects_strict_but_remains_optional_in_development(self):
-        source = self.root / "capture_failure.sx"
+        capture_project = self.root / "capture-project"
+        capture_project.mkdir()
+        source = capture_project / "capture_failure.sx"
         source.write_text(
             """realm p7.capture_failure
 
@@ -220,19 +222,24 @@ act increment [value ~ Int32] give Int32
             stdout = __import__("io").StringIO()
             stderr = __import__("io").StringIO()
             command = [
-                "build-native", str(source),
+                "build-native", source.name,
                 "--policy", policy,
                 "--policy-file", str(STRICT_POLICY),
                 "--signing-key", str(self.private_path),
                 "--output", str(output),
             ]
-            with patch.object(
-                Z3Ctypes,
-                "export_counterexample_query",
-                side_effect=RuntimeError("P7 forced query exporter failure"),
-            ) as exporter:
-                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                    status = cli_main(command)
+            previous = Path.cwd()
+            try:
+                os.chdir(capture_project)
+                with patch.object(
+                    Z3Ctypes,
+                    "export_counterexample_query",
+                    side_effect=RuntimeError("P7 forced query exporter failure"),
+                ) as exporter:
+                    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                        status = cli_main(command)
+            finally:
+                os.chdir(previous)
             self.assertTrue(
                 exporter.called,
                 "test must exercise the real query exporter; "
