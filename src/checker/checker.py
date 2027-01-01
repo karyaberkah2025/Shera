@@ -252,6 +252,8 @@ class Checker:
         seen=set() if seen is None else set(seen)
         if not isinstance(type_ref,TypeRef):
             return False
+        if type_ref.name=="channel":
+            return False
         if type_ref.name in self.bonds:
             return True
         if any(self._type_carries_bond(arg,seen) for arg in type_ref.args):
@@ -313,6 +315,8 @@ class Checker:
         name=str(type_name or "").strip()
         if name in self.bonds:
             return True
+        if name.startswith("channel<") and name.endswith(">"):
+            return False
         if name in self.forms or name in self.shapes:
             return self._type_carries_bond(TypeRef(name),seen)
         if "<" not in name or not name.endswith(">"):
@@ -349,7 +353,7 @@ class Checker:
             )
         for x in a.params:
             self._validate_type(x.type,f"{a.name} parameter {x.name}")
-            if self._type_carries_bond(x.type) and str(x.type) not in self.bonds:
+            if self._type_carries_bond(x.type) and str(x.type) not in self.bonds and x.type.name!="channel":
                 self.error(
                     f"{a.name}: parameter {x.name} cannot hide a bond inside an aggregate or generic container"
                 )
@@ -499,6 +503,15 @@ class Checker:
                     self.error(f"{act}: local binding {s.name} cannot shadow a reserved built-in constructor or function")
                 local[s.name]=typ or "Unknown"
                 mutable.add(s.name)
+            elif s.kind=="spawn":
+                child_env={}
+                for name,value_type in local.items():
+                    if self._is_deep_immutable(TypeRef(value_type)):
+                        child_env[name]=value_type
+                for moved_name in s.moves:
+                    if moved_name in local:
+                        child_env[moved_name]=local[moved_name]
+                self.check_block(s.body,child_env,act,set(child_env))
             elif s.kind=="assign":
                 if s.name not in local:
                     self.error(f"{act}: assignment to unknown variable {s.name}")
@@ -634,7 +647,7 @@ class Checker:
                             else:
                                 self.error(f"{act}: bond {stmt.name} must be initialized by an act returning {typ}")
                     else:
-                        if self._type_name_carries_bond(typ):
+                        if self._type_name_carries_bond(typ) and self._channel_payload(typ) is None:
                             self.error(
                                 f"{act}: local {stmt.name} cannot hide a bond inside aggregate or generic type {typ}"
                             )
@@ -842,7 +855,13 @@ class Checker:
             self.error(f"E-CAP-001: {act}: capability {expr.value} may only be passed directly to a matching capability parameter")
             return
         if expr.kind == "ident" and types.get(expr.value) in self.bonds:
-            if expr.value not in live: self.error(f"{act}: bond {expr.value} used after move")
+            if expr.value not in live:
+                if types.get(f"__shera_sent__{expr.value}"):
+                    self.error(
+                        f"E-CONC-USE-AFTER-MOVE: {act}: use of moved bond {expr.value} after send"
+                    )
+                else:
+                    self.error(f"{act}: bond {expr.value} used after move")
             return
         for child in expr.children: self._bond_check_reads(child, live, types, act)
     def infer(self,e,env,allow_result=False,allow_old=False):
