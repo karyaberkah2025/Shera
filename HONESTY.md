@@ -1628,3 +1628,157 @@ The final run's full v0.1.1 unit suite reported `Ran 607 tests in 36.355s` and `
 The reference web app uses the standard-library WSGI server and process-local in-memory state; it is single-threaded. It does not prove durable transactions, multi-process concurrency, HTTP caller authentication/authorization, deployment hardening, or GC/lifetime safety. Concurrency and GC/lifetime stress remain OPEN. The demonstration covers the checked-in Phase 3 integer/boolean SSSV fixture and existing `Result<Int,Int>` WASM ABI, not arbitrary Shera applications or all WASM ABI types. It is an end-to-end reference integration milestone, not a production-readiness certification.
 
 No assertions, mutation gates, trust budgets, broker behavior, compiler/DSA/lowering behavior, or SSSV source fixtures were weakened or changed. RED #760 remains preserved above with its exact trust-gate rejection and measured correction.
+
+## P6 — SSSV Startup Trust Boot
+
+**Scope:** add load-time trust verification to the P5 SSSV host adapter and reference WSGI demo. Changes are confined to the host adapter, shared P4.0 recheck helper/CLI wrapper, WSGI demo, tests, CI and these documents. No compiler, DSA, lowering, broker or SSSV source fixture was changed.
+
+### Implemented behavior
+
+- `SSSVHostValidator.__init__(..., deep_recheck: bool = False)` performs Trust Boot before exposing a validator.
+- Artifact and sibling manifest are read through no-follow file descriptors, `fstat` regular-file checks and `pread`; SHA-256 is computed over the opened artifact bytes.
+- `verify_native_manifest` authenticates the Ed25519-signed manifest/proof evidence and binds the requested artifact name and actual digest. The requested WASM act must be uniquely identified and cannot be a signed `BREACH` or `UNKNOWN` without retained guards.
+- `deep_recheck=False` records `verified` after manifest/digest/proof authentication. `deep_recheck=True` calls the extracted P4.0 helper, re-solving every embedded query for a signed `PROVEN` obligation with the existing total 8-second wall-clock budget. Producer UNKNOWN is never promoted; any SAT, UNKNOWN, timeout, unavailable solver, malformed evidence or authentication failure raises `TrustBootError`.
+- `TrustBootError` is a startup/product signal, not a new runtime verdict or EXIT taxonomy entry. The WSGI app requires a successful validator before it can be created; startup failure occurs before the listening server starts.
+- `GET /healthz` returns only `{"status":"ok","trust":"verified"}` or `{"status":"ok","trust":"deep-verified"}`. It does not expose key or artifact paths.
+- The per-request `execute_authenticated_wasm_fd` authentication is retained, so replacing files after startup is still detected at request time.
+- P4.0 CLI output and EXIT behavior were retained. The absolute 8-second deadline still begins before file/key reads and manifest authentication.
+
+### A1–A2 micro-audit evidence
+
+Pre-P6 A1 constructor (the previous constructor had no startup trust operation):
+
+```python
+def __init__(
+    self,
+    artifact_path: str | Path,
+    trust_key_path: str | Path,
+    *,
+    act_name: str = "main",
+):
+    self.artifact_path = Path(artifact_path)
+    self.trust_key_path = Path(trust_key_path)
+    self.act_name = act_name
+    if not isinstance(act_name, str) or not act_name:
+        raise ValueError("SSSV act name must be non-empty text")
+```
+
+A2 P4.0 original recheck entry and timing (the re-solve body was moved to a shared helper; CLI calls it after the same fd-safe authentication):
+
+```python
+def cmd_recheck_artifact(args):
+    """Deeply re-solve signed PROVEN obligation queries without executing the artifact."""
+    from src.ledger.native_auth import verify_native_manifest
+    from src.dsa.solver import Z3Ctypes, SolverUnavailable
+
+    try:
+        deadline = time.monotonic() + 8.0
+        trust_key = _external_key_path(args.trust_key, "Ed25519 public trust anchor")
+        artifact_bytes = _read_regular_file_bytes(args.artifact, "artifact")
+        artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
+        artifact_path = Path(args.artifact)
+        manifest_path = artifact_path.parent / "manifest.json"
+        manifest = json.loads(
+            _read_regular_file_bytes(manifest_path, "manifest").decode("utf-8")
+        )
+        payload = verify_native_manifest(
+            manifest, trust_key, artifact_path.name, artifact_hash
+        )
+```
+
+The shared helper does not open, instantiate, or execute the artifact. The recheck is over the authenticated SMT-LIB2 queries. `UNKNOWN` remains UNKNOWN. CLI outputs and exit-code mapping remain unchanged; the helper maps internal outcome labels to the same CLI exits (SAT/BREACH 4, UNKNOWN/timeout/unavailable solver 5, audit/input/evidence error 8, successful recheck 0).
+
+### P6 RED history (preserved)
+
+#### Runner #764 — incomplete Git tree in first P6 push
+
+- Run ID: `53107782457`; tested head: `036c03d0b7815393914f1f54e0861d6c3e6808c6`; API conclusion: `failure`.
+- Raw log excerpt:
+
+```text
+ImportError: cannot import name 'TrustBootError' from 'src.host.sssv_adapter'
+ModuleNotFoundError: No module named 'src.ledger.native_recheck'
+Ran 608 tests in 27.128s
+FAILED (errors=6)
+```
+
+- Diagnosis: my first Git tree assembly included the CLI, test and CI changes but omitted the new Trust Boot adapter/helper/WSGI blobs. The source imports correctly reflected the intended change, but the committed tree did not contain those files.
+- Measured fix: added `src/host/sssv_adapter.py`, `src/ledger/native_recheck.py` and `examples/sssv_web_demo/app.py` to the branch tree. Fix commit: `e9b4a4458102631536e332087817e13100f7b1c3`.
+
+#### Runner #765 — CLI success label and UNKNOWN fixture act
+
+- Run ID: `53107843523`; tested head: `e9b4a4458102631536e332087817e13100f7b1c3`; API conclusion: `failure`.
+- Raw log excerpts:
+
+```text
+KeyError: 'ok'
+AssertionError: "UNKNOWN" does not match "Trust Boot rejected the signed artifact: signed manifest does not identify exactly one requested WASM act"
+Ran 612 tests in 24.123s
+FAILED (failures=1, errors=3)
+```
+
+- Diagnosis: the shared helper's successful result label `ok` was incorrectly passed to `EXIT[...]`, which has no `ok` entry; the UNKNOWN fixture act is `uncertain`, not the default `main`. The P5 tampered-WASM test also still expected authentication to happen at request time rather than construction time.
+- Measured fix: map helper `ok` to CLI exit `0`; set the UNKNOWN test's `act_name="uncertain"`. Follow-on compatibility fix moved the P5 tamper assertion to constructor-time `TrustBootError`, without reducing its requirement that Wasmtime module construction never happens. Initial correction commit: `f42b977dc08bf0f0664f39f44cf1bb503f1f7119`; P5 timing test correction commit: `726bd42be3d44b327e2b8adf02667f51460c4bad`.
+
+#### Runner #766 — P5 tamper test still expected request-time failure
+
+- Run ID: `53107969884`; tested head: `f42b977dc08bf0f0664f39f44cf1bb503f1f7119`; API conclusion: `failure`.
+- Raw log excerpt:
+
+```text
+ERROR: test_tampered_signed_wasm_is_rejected_before_wasmtime_module_creation
+TrustBootError: Trust Boot rejected the signed artifact: native binary SHA-256 mismatch
+Ran 612 tests in 28.312s
+FAILED (errors=1)
+```
+
+- Diagnosis: the P5 regression test constructed the validator outside its `assertRaises`, so the new required startup check correctly raised before the old request-time assertion was entered.
+- Measured fix: assert `TrustBootError` around `SSSVHostValidator(...)` construction; retain the assertion that `wasmtime.Module` was not called. Commit: `726bd42be3d44b327e2b8adf02667f51460c4bad`.
+
+#### Runner #768 — source-generation newline defect
+
+- Run ID: `53108206183`; tested head: `01938178ab0c425929728ca679b5add072ce0327`; API conclusion: `failure`.
+- Raw log excerpt:
+
+```text
+SyntaxError: unexpected character after line continuation character
+Ran 593 tests in 30.821s
+FAILED (errors=10)
+```
+
+- Diagnosis: my generated `native_recheck.py` source contained literal backslash-n characters in the function signature and deadline initialization instead of actual line breaks, preventing imports across P4/P5/P6 dependent tests.
+- Measured fix: correct the source layout and preserve an absolute deadline passed by the CLI, so the 8-second budget still includes key/file reads and manifest verification. Commit: `623af76b4a9fc6e7036f5ef8b8d1371e4f68f68f`.
+
+### Subsequent GREEN evidence
+
+- Runner #767 (run ID `53108087310`) completed/success on commit `726bd42be3d44b327e2b8adf02667f51460c4bad`; P4.0, P5, P6 and the 612-test suite passed. This was an intermediate green before the deadline helper syntax correction.
+- Runner #769 (run ID `53108373731`) completed/success on commit `623af76b4a9fc6e7036f5ef8b8d1371e4f68f68f`; the full validate job and both P4.0/P5/P6 steps passed.
+- Final code Runner #770 (run ID `53108536472`) completed/success on exact code head `9b59c966deeff00b1b5079e027d920f4d52bf8c7`. GitHub Actions API reported `status=completed`, `conclusion=success`; `validate` and the non-blocking archival diagnostics job both succeeded. Unified v0.1.1, P4.0, P5 and P6 steps were each `completed/success`.
+
+P6 dedicated unittest log from Runner #770:
+
+```text
+test_binary_or_manifest_tamper_rejects_boot_before_app_can_serve (tests.host.test_sssv_trust_boot.TrustBootTests.test_binary_or_manifest_tamper_rejects_boot_before_app_can_serve) ... ok
+test_deep_recheck_refuses_original_unknown_and_never_promotes_it (tests.host.test_sssv_trust_boot.TrustBootTests.test_deep_recheck_refuses_original_unknown_and_never_promotes_it) ... ok
+test_deep_verified_boot_rechecks_without_loading_or_executing_artifact (tests.host.test_sssv_trust_boot.TrustBootTests.test_deep_verified_boot_rechecks_without_loading_or_executing_artifact) ... ok
+test_tampered_embedded_query_is_rejected_before_solver_helper (tests.host.test_sssv_trust_boot.TrustBootTests.test_tampered_embedded_query_is_rejected_before_solver_helper) ... ok
+test_valid_artifact_boots_and_healthz_reports_only_trust_status (tests.host.test_sssv_trust_boot.TrustBootTests.test_valid_artifact_boots_and_healthz_reports_only_trust_status) ... ok
+
+Ran 5 tests in 0.646s
+OK
+```
+
+Full unit suite on Runner #770:
+
+```text
+Ran 612 tests in 25.852s
+OK
+```
+
+### Explicit limits
+
+- The default `verified` mode authenticates the signed manifest/proof chain and actual artifact digest at startup; it does not independently re-solve obligations. `deep-verified` means the signed PROVEN obligation queries were re-solved successfully within the 8-second total budget.
+- Z3 remains in the trusted computing base; this implementation is not an LFSC proof-object checker and does not independently re-derive the SMT query/source correspondence.
+- The WSGI reference server remains single-threaded and uses process-local in-memory state. Durable state/transactions and concurrency or multi-process consistency remain OPEN.
+- GC/lifetime stress remains OPEN. The adapter and demo cover only the checked-in SSSV Phase 3 integer/boolean fixture and its existing `Result<Int,Int>` ABI. No general arbitrary-program or all-ABI claim is made.
+- No compiler, DSA, lowering, broker, or SSSV fixture was changed. No assertion, mutation gate, trust budget, or UNKNOWN/PROVEN rule was weakened.

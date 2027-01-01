@@ -169,3 +169,89 @@ It does **not** establish blanket production readiness. Specifically:
 - Z3, the compiler/toolchain, the signed manifest and trust-key handling retain their previously documented trust boundaries; P5 does not expand the formal claims of P3/P3.1/P4.0.
 
 Use this package as a reference integration pattern and a testable milestone answering when Shera can be used as an application component—not as a production certification.
+
+## 7. P6 — Startup Trust Boot
+
+**Status:** implemented and validated on the P6 branch. This is a startup trust check for the checked-in SSSV integration, not a blanket production certification.
+
+### Baseline audit (A1–A2)
+
+Before P6, `SSSVHostValidator.__init__` only recorded the input paths and act name:
+
+```python
+def __init__(
+    self,
+    artifact_path: str | Path,
+    trust_key_path: str | Path,
+    *,
+    act_name: str = "main",
+):
+    self.artifact_path = Path(artifact_path)
+    self.trust_key_path = Path(trust_key_path)
+    self.act_name = act_name
+    if not isinstance(act_name, str) or not act_name:
+        raise ValueError("SSSV act name must be non-empty text")
+```
+
+Manifest signature and artifact digest authentication therefore happened only when `validate()` called the authenticated executor. P6 adds an explicit constructor-time check before the validator can be passed to the WSGI application.
+
+The P4.0 `cmd_recheck_artifact` already authenticated the manifest and re-solved every signed `PROVEN` obligation query without loading or executing the artifact. P6 extracted that re-solve logic into `src/ledger/native_recheck.py::recheck_authenticated_obligations`; the CLI remains a wrapper around the same authentication and recheck operations. Its JSON output, stderr classifications, `EXIT` mapping, and 8-second wall-clock deadline semantics are retained. The deadline still starts before trust-key/artifact/manifest reads and signature verification.
+
+### Startup sequence
+
+`SSSVHostValidator(artifact_path, trust_key_path, act_name="main", deep_recheck=False)` now performs Trust Boot during construction:
+
+1. Read the artifact and sibling `manifest.json` through no-follow file descriptors. Each opened descriptor must refer to a regular file; the bytes are read from that descriptor.
+2. Hash the artifact bytes and call `verify_native_manifest` with the external Ed25519 public trust key, binary name, and actual SHA-256 digest. This checks the signed manifest/proof-carrying evidence and the artifact digest. The requested WASM act is also required to resolve uniquely and is rejected for a signed `BREACH` or `UNKNOWN` without retained runtime guards.
+3. With `deep_recheck=False`, successful startup records `trust_status="verified"`. The signed manifest/proof chain and artifact digest are verified, but no independent Z3 re-solve is claimed.
+4. With `deep_recheck=True`, the shared P4.0 recheck helper re-solves the embedded queries for every obligation whose signed verdict is `PROVEN`, under the existing total 8-second budget. Only a complete recheck with no preserved producer `UNKNOWN` returns `trust_status="deep-verified"`.
+
+Any signature/digest/authentication error, malformed evidence, SAT/BREACH result, solver UNKNOWN, producer UNKNOWN, timeout, or unavailable solver causes construction to raise `TrustBootError`. This is a product startup signal, deliberately separate from the runtime EXIT/error taxonomy. The WSGI application is not created and the listening server is not opened when Trust Boot fails.
+
+Per-request authentication remains in place: `validate()` still invokes `execute_authenticated_wasm_fd`. Thus the startup check is not used as a substitute for authenticating the exact artifact bytes that a later request will use; post-startup artifact replacement is still checked by the existing request executor.
+
+### WSGI health endpoint
+
+The demo runs the validator constructor before constructing the WSGI application or opening a socket. `make_application` also refuses a validator that does not carry a successful `verified` or `deep-verified` state. `GET /healthz` returns only one of these non-sensitive payloads:
+
+```json
+{"status":"ok","trust":"verified"}
+```
+
+or
+
+```json
+{"status":"ok","trust":"deep-verified"}
+```
+
+No trust-key value, key path, artifact path, or manifest path is returned. The demo exposes `--deep-recheck` to select the stronger startup re-solve mode.
+
+### P6 acceptance evidence
+
+Runner #770 (run ID `53108536472`, tested head `9b59c966deeff00b1b5079e027d920f4d52bf8c7`) completed with GitHub Actions API status `completed` and conclusion `success`. Both `validate` and the non-blocking archival diagnostics job completed successfully. The P4.0, P5, and P6 dedicated steps were `completed/success`.
+
+Dedicated P6 step (`python -m unittest tests.host.test_sssv_trust_boot -v`):
+
+```text
+test_binary_or_manifest_tamper_rejects_boot_before_app_can_serve (tests.host.test_sssv_trust_boot.TrustBootTests.test_binary_or_manifest_tamper_rejects_boot_before_app_can_serve) ... ok
+test_deep_recheck_refuses_original_unknown_and_never_promotes_it (tests.host.test_sssv_trust_boot.TrustBootTests.test_deep_recheck_refuses_original_unknown_and_never_promotes_it) ... ok
+test_deep_verified_boot_rechecks_without_loading_or_executing_artifact (tests.host.test_sssv_trust_boot.TrustBootTests.test_deep_verified_boot_rechecks_without_loading_or_executing_artifact) ... ok
+test_tampered_embedded_query_is_rejected_before_solver_helper (tests.host.test_sssv_trust_boot.TrustBootTests.test_tampered_embedded_query_is_rejected_before_solver_helper) ... ok
+test_valid_artifact_boots_and_healthz_reports_only_trust_status (tests.host.test_sssv_trust_boot.TrustBootTests.test_valid_artifact_boots_and_healthz_reports_only_trust_status) ... ok
+
+Ran 5 tests in 0.646s
+OK
+```
+
+Full unit-suite result from the same Runner:
+
+```text
+Ran 612 tests in 25.852s
+OK
+```
+
+### P6 limits
+
+`verified` means the signed manifest/proof evidence and artifact digest were authenticated; it does not mean every embedded obligation was independently re-solved. Use `deep_recheck=True` when startup must also re-solve all signed `PROVEN` obligations. Z3 remains in the trusted computing base; this is not an LFSC proof-object checker.
+
+The reference WSGI server remains single-threaded and state remains process-local/in-memory. Durable transactional state, concurrent/multi-process coordination, and GC/lifetime stress remain OPEN. The P6 result validates the checked-in SSSV Phase 3 integration path only; it is not blanket production certification.
