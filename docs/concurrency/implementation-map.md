@@ -7,9 +7,9 @@
 
 ## 1. Current source facts
 
-The current checker registers bond declarations and calls `check_bond_ownership(act)` once for each act. That pass initializes a per-act `live` set from direct, non-capability bond parameters and walks the act's body. Calls to bond-typed act parameters remove the corresponding caller binding from that set. It rejects alias/copy, use-after-move, duplicate transfer, and live bonds at exits. It has no actor identity, task state, channel state, message queue, or inter-actor ownership graph.
+The baseline checker registered bond declarations and called `check_bond_ownership(act)` once per act. A3 extends that pass with explicit spawn move sets, send-time bond consumption, receive-time bond binding, recursive channel payload transferability, and a cancellation fallback check for awaited bond receives. It still does not model runtime actor identity, channel endpoint lifecycle, task state, message queues, or a complete inter-actor ownership graph.
 
-The current AST in `src/ast/nodes.py` contains generic `Expr` and `Stmt` nodes plus `Program(realm, ...)`; it has no dedicated spawn/channel/send/receive/await nodes. The parser in `src/parser/parser.py` reads the current realm and declarations; the lexer in `src/lexer/lexer.py` tokenizes the current keyword set. The interpreter in `src/interp/interpreter.py` executes acts synchronously and has no actor scheduler. Existing `src/runtime/wasm_host.py` and `src/runtime/capabilities.py` implement synchronous host capability boundaries, not an async event protocol.
+The AST retains the existing generic `Expr` and `Stmt` representation but now distinguishes concurrency operations by expression/statement kind and records explicit spawn move names. The lexer and parser recognize the A3 concurrency syntax. The interpreter in `src/interp/interpreter.py` executes acts synchronously and has no actor scheduler. Existing `src/runtime/wasm_host.py` and `src/runtime/capabilities.py` implement synchronous host capability boundaries, not an async event protocol.
 
 These observations are the current baseline, not a claim that the modules cannot evolve.
 
@@ -70,7 +70,7 @@ The FFI boundary may receive immutable copied values, opaque capabilities, or ex
 - `src/dsa/solver.py`: **must not be modified** in Phase 1. The first concurrency safety gate is a dedicated linear ownership/data-flow checker, not an SMT proof of new state properties.
 - `spec/SHERA-SPEC-v0.1.2.md`: canonical v0.1.2 remains byte-for-byte unchanged. This document is additive only.
 - `src/interp/`, `src/runtime/`, `src/host/`, `src/lower/`, native/WASM backend code: no implementation in A3.
-- Any tests, fixtures, golden files, benchmarks, generated artifacts, or dependency manifests.
+- Tests/fixtures beyond the A3-specific `tests/concurrency/` acceptance module and `.sx` fixture; existing tests and fixtures remain unchanged.
 - `.github/workflows/ci.yml`: must remain unchanged. The existing full validation workflow is the gate; this PR adds no special reduced workflow and no test bypass.
 
 ### Future implementation guardrails
@@ -82,10 +82,10 @@ The FFI boundary may receive immutable copied values, opaque capabilities, or ex
 - Do not claim zero data races until the complete transfer proof and runtime/FFI invariants pass adversarial acceptance.
 - Do not claim deadlock freedom in Phase 1.
 
-## 6. Future acceptance map (not executed in A1/A2)
+## 6. Phase acceptance map
 
-A3: **implemented** lexer/parser/AST support and static checks for direct bond transfer, use-after-send, deep-immutable channel payloads, spawn move sets, receive ownership, and cancellation fallback. Positive/negative source fixtures are under `tests/concurrency/`.  
-A4: remaining checker matrix: duplicate receive, closed endpoint, endpoint/task linearity, branch joins, loops, cancellation resource resolution, and all exceptional exits.  
+A3: **implemented in this branch**: lexer/parser/AST support and static checks for direct bond transfer, use-after-send, recursive immutable channel payloads, spawn move sets, receive ownership, and a cancellation fallback that returns the channel endpoint. Positive/negative fixtures and unit tests are under `tests/concurrency/`.  
+A4: remaining checker matrix: duplicate receive, closed endpoint, channel endpoint/task linearity, branch joins, loops, cancellation resource resolution, and all exceptional exits. A3 does not yet prove endpoint linearity or runtime closure safety.  
 A5: runtime/native/WASM acceptance for actual scheduling, SPSC delivery, suspension without host-thread blocking, event replay, closure/back-pressure, and FFI alias prevention.
 
-The existing full CI suite must remain green on every docs-only PR. A successful docs-only run proves regression compatibility for the existing suite; it does not prove the future concurrency implementation or the zero-data-race theorem.
+The existing full CI suite must remain green on this implementation PR. A green run proves regression compatibility and the added static checks only; it does not prove runtime concurrency, complete endpoint linearity, or the zero-data-race theorem.
