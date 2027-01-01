@@ -71,3 +71,13 @@ The layer-by-layer native/Python inventory, B6 roadmap, v1.0 self-hosting/bootst
 - Differential fuzzing between the raw-byte duplicate-key scanner and json-c remains OPEN.
 - No registry, downloader, or dependency resolver was added.
 - No DSA, lowering, checker, or SSSV fixture changes were part of B5.
+
+
+## B6 — Canonical JSON and native acceptance
+
+- The Python `canonical_native_json` producer remains authoritative; the C verifier must reproduce its exact UTF-8 bytes.
+- `canonical_copy` returns an explicit success status and writes the copied value through an output pointer. JSON null may therefore be represented by a NULL json-c pointer without being confused with allocation failure; object and array recursion, signature verification, and canonicalization use the status result.
+- The raw scanner validates JSON number grammar and rejects duplicate decoded keys before canonicalization. The deterministic differential suite compares numeric output and parser acceptance, including the `1.` regression.
+- The canonical corpus includes integer-looking floats, exponent boundaries, subnormal, DBL_MAX, escaping, Unicode, nested containers, and null in object and array positions. Python and native output are compared byte-for-byte and checked against SHA-256.
+- Signed payload bytes come from native `--canonicalize`; jq does not define the bytes being signed.
+- B6 completion is recorded only against a successful Actions run for the exact final commit. Static linking / vendored crypto remains OPEN; the toolchain is not zero-Python and is not self-hosting.

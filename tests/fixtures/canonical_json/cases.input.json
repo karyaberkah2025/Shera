@@ -14,20 +14,23 @@
     "dbL_max": 1.7976931348623157e+308,
     "positive_zero": 0.0,
     "negative_zero": -0.0,
-    "hundred": 100.0
+    "hundred": 100.0,
+    "null_value": null
   },
   "escaped": "quote:\" slash:/ backslash:\\ newline:\n tab:\t control:\u0001",
   "unicode": "Shera — bahasa aman 日本語 café",
   "nested": [
     {
       "z": 2.0,
-      "a": 1.0
+      "a": 1.0,
+      "null_value": null
     },
     {
       "inner": {
         "β": "λ",
         "alpha": 0.9
-      }
+      },
+      "null_array": [null, true, "x"]
     }
   ],
   "keys": {

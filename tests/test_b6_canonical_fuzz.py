@@ -27,6 +27,7 @@ class CanonicalDifferentialFuzzTests(unittest.TestCase):
             "positive_zero": 0.0, "negative_zero": -0.0,
             "e15": 1e15, "e16": 1e16, "subnormal": 5e-324,
             "max": float.fromhex("0x1.fffffffffffffp+1023"),
+            "null_object": None,
         })
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "shera-pkg-verify"

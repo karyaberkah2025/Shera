@@ -25,9 +25,11 @@ This inventory describes the current implementation, not the intended end-state.
 
 ## Roadmap
 
-### B6 — Native test orchestrator
+### B6 — Native acceptance and canonical JSON parity
 
-Move package-verifier and native acceptance orchestration out of the Python test harness into a native Shera test orchestrator or a small native acceptance runner. Preserve exact exit-code assertions, fixture provenance, and the same fail-closed trust behavior. This phase does not imply that the parser, checker, or DSA solver has already been ported.
+The B6 branch adds a native fork/exec acceptance runner with per-case expected exit code, expected stderr substring, timeout, and aggregate exit status. Canonical output is checked byte-for-byte against the authoritative Python producer, including JSON null in nested objects and arrays, numeric edge classes, escaping, Unicode, and key ordering. A deterministic differential suite checks parser acceptance, decoded duplicate-key policy, and numeric canonicalization. The verifier's canonical deep-copy API uses an explicit success status so json-c's NULL representation for JSON null is not confused with allocation failure. The raw scanner validates JSON number grammar and duplicate decoded keys before canonicalization.
+
+B6 is not complete until GitHub Actions reports success for the exact final branch head. Static linking / vendored crypto remains OPEN; this work does not make the parser, checker, DSA solver, or CLI self-hosted and does not claim a zero-Python toolchain.
 
 ### v1.0 — Self-hosting
 
@@ -47,6 +49,10 @@ This is a roadmap only. Shera is **not self-hosting** today.
 - **Differential parser fuzzing:** the custom raw-byte duplicate-key scanner and json-c parser must be fuzzed together. Escaped-key equivalence, malformed nesting, Unicode, truncation, and parser disagreement remain OPEN.
 - **Python orchestration:** CLI, parser, checker, DSA, lowering, and much of the test orchestration remain Python. B5 does not claim a zero-Python toolchain.
 - **Registry / downloader:** not implemented and not part of B5.
+
+## B6 evidence boundary
+
+The B6 CI layout retains a shell-only native acceptance step after B5 and a separate seeded Python differential test. The shell-only step compiles and invokes the native verifier and acceptance runner without Python. The complete workflow must also pass the existing unified acceptance pack.
 
 ## B5 evidence boundary
 

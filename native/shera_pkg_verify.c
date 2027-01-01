@@ -249,6 +249,32 @@ invalid:
     free_json_keys(keys, count);
     return 0;
 }
+static int scan_json_number(const char **p) {
+    const char *q = *p;
+    if (*q == '-') ++q;
+    if (*q == '0') {
+        ++q;
+        if (*q >= '0' && *q <= '9') return 0;
+    } else {
+        if (*q < '1' || *q > '9') return 0;
+        while (*q >= '0' && *q <= '9') ++q;
+    }
+    if (*q == '.') {
+        ++q;
+        if (*q < '0' || *q > '9') return 0;
+        while (*q >= '0' && *q <= '9') ++q;
+    }
+    if (*q == 'e' || *q == 'E') {
+        ++q;
+        if (*q == '+' || *q == '-') ++q;
+        if (*q < '0' || *q > '9') return 0;
+        while (*q >= '0' && *q <= '9') ++q;
+    }
+    if (*q && *q != ',' && *q != ']' && *q != '}' &&
+        *q != ' ' && *q != '\n' && *q != '\r' && *q != '\t') return 0;
+    *p = q;
+    return 1;
+}
 static int scan_json_value(const char **p) {
     skip_json_ws(p);
     if (**p == '{') return scan_json_object(p);
@@ -270,13 +296,20 @@ static int scan_json_value(const char **p) {
         *p = end;
         return 1;
     }
-    while (**p && **p != ',' && **p != ']' && **p != '}' &&
-           **p != ' ' && **p != '\n' && **p != '\r' && **p != '\t') ++(*p);
-    return 1;
+    if (**p == 't' && strncmp(*p, "true", 4) == 0) *p += 4;
+    else if (**p == 'f' && strncmp(*p, "false", 5) == 0) *p += 5;
+    else if (**p == 'n' && strncmp(*p, "null", 4) == 0) *p += 4;
+    else if (**p == '-' || (**p >= '0' && **p <= '9')) {
+        if (!scan_json_number(p)) return 0;
+    } else return 0;
+    return !(**p && **p != ',' && **p != ']' && **p != '}' &&
+             **p != ' ' && **p != '\n' && **p != '\r' && **p != '\t');
 }
 static int reject_duplicate_keys(const char *json) {
     const char *p = json;
-    return scan_json_value(&p);
+    int ok = scan_json_value(&p);
+    skip_json_ws(&p);
+    return ok && *p == '\0';
 }
 static int verify_source_hash(struct json_object *root, const char *source_path) {
     struct json_object *field = NULL;
