@@ -191,7 +191,10 @@ int main(int argc, char **argv) {
         !json_object_object_get_ex(root, "cases", &cases) ||
         !json_object_is_type(cases, json_type_array)) {
         fprintf(stderr, "invalid acceptance suite\n");
-        if (root) json_object_put(root);\n        json_tokener_free(t);\n        free(data);\n        return 2;
+        if (root) json_object_put(root);
+        json_tokener_free(t);
+        free(data);
+        return 2;
     }
     for (i = 0; i < json_object_array_length(cases); ++i) {
         if (run_case(json_object_array_get_idx(cases, i), (int)i + 1)) ++passed;
