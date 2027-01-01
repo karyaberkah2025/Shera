@@ -21,7 +21,6 @@ jobs:
             .github/workflows/ci.yml
       - name: Install native and WASM system dependencies
         run: |
-          sudo apt-get update
           sudo apt-get install -y --no-install-recommends libz3-4 clang-18 lld-18 libjson-c-dev libssl-dev jq
       - name: Install pinned WASM toolchain
         run: |
@@ -130,6 +129,13 @@ jobs:
           grep -Fq "duplicate or invalid keys" /tmp/shera-duplicate-suite.log
           bash tests/native_package_trust/run_native_shell.sh "$PWD/dist/shera" standalone
           echo "B7 STANDALONE STATIC NATIVE ACCEPTANCE: PASS (binary-only; no Python/compiler available)"
+      - name: Publish standalone static native binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: shera-b7-linux-x86_64-static
+          path: dist/shera
+          if-no-files-found: error
+          retention-days: 30
       - name: B2 native package manifest verifier PoC
         run: python tests/native_package_trust/run_native_poc.py
       - name: B1 package trust policy native executable acceptance
