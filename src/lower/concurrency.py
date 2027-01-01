@@ -369,9 +369,9 @@ class _Emitter:
                     else:
                         receive_status = f"_shera_receive_status_{len(self.env)}"
                         receive_code = (
-                            f"    {self._ctype(typ)} {temporary} = {{0}};\\n"
+                            f"    {self._ctype(typ)} {temporary} = {{0}};\n"
                             f"    int {receive_status} = shera_channel_receive(&{channel_name}, "
-                            f"&{temporary}, sizeof({temporary}), 0);\\n"
+                            f"&{temporary}, sizeof({temporary}), 0);\n"
                             f"    if ({receive_status} != SHERA_CHANNEL_READY) "
                             "shera_native_fail(SHERA_EXIT_INVALID_STATE);"
                         )
