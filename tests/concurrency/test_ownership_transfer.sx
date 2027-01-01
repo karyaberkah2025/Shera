@@ -1,0 +1,52 @@
+realm tests.concurrency.ownership
+
+bond Handle {
+    fd ~ Int
+}
+
+act relay_handle [h ~ Handle] give Handle {
+    give h
+}
+
+act close_handle [h ~ Handle] give Int
+foreign "native.close_handle"
+{
+    give 0
+}
+
+act sender [ch ~ channel<Handle>, h ~ Handle] give Int {
+    send[ch, h]
+    give 0
+}
+
+act receiver [ch ~ channel<Handle>] give Handle {
+    hold h ~ Handle = receive[ch]
+    give relay_handle[h]
+}
+
+act spawned_owner [h ~ Handle] give Int {
+    spawn [workers.child] move [h] {
+        close_handle[h]
+    }
+    give 0
+}
+
+-- Negative control: the bond is consumed by send and cannot be read afterward.
+act use_after_send [ch ~ channel<Handle>, h ~ Handle] give Int {
+    send[ch, h]
+    hold fd ~ Int = h.fd
+    give fd
+}
+
+-- Cancellation of a bond-bearing receive must return the endpoint on fallback.
+act cancel_unsafe [ch ~ channel<Handle>] give Handle {
+    hold h ~ Handle = await receive[ch]
+    give h
+}
+
+act cancel_safe [ch ~ channel<Handle>] give Handle {
+    hold h ~ Handle = await receive[ch] on_cancel {
+        give ch
+    }
+    give h
+}

@@ -5,6 +5,7 @@ KEYWORDS = {
     "realm", "bring", "form", "shape", "act", "hold", "give", "flow",
     "then", "else", "pact", "ask", "vow", "bond", "touch", "seal",
     "proof", "budget", "bounds", "assumed", "foreign", "assert", "implies",
+    "spawn", "channel", "send", "receive", "await", "move", "on_cancel",
     "true", "false", "result", "old",
 }
 

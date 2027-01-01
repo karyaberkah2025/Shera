@@ -225,6 +225,17 @@ class Checker:
                 )
             for index,arg in enumerate(type_ref.args,1):
                 self._validate_type(arg,f"{context} argument {index}")
+        elif type_ref.name == "channel":
+            if len(type_ref.args)!=1:
+                self.error(f"{context}: channel expects exactly one payload type")
+            else:
+                payload=type_ref.args[0]
+                self._validate_type(payload,f"{context} channel payload")
+                if str(payload) not in self.bonds and not self._is_deep_immutable(payload):
+                    self.error(
+                        f"{context}: channel payload {payload} is not transferable; "
+                        "expected a direct bond or deeply immutable type"
+                    )
         elif type_ref.name in getattr(self,"generic_type_names",set()):
             if type_ref.args:
                 self.error(f"{context}: generic type variable {type_ref.name} does not take type arguments")
@@ -240,6 +251,8 @@ class Checker:
         """Return true for a direct or transitively nested linear bond type."""
         seen=set() if seen is None else set(seen)
         if not isinstance(type_ref,TypeRef):
+            return False
+        if type_ref.name=="channel":
             return False
         if type_ref.name in self.bonds:
             return True
@@ -259,11 +272,51 @@ class Checker:
                 )
         return False
 
+    def _is_deep_immutable(self,type_ref,seen=None):
+        """Return true only when the complete reachable value graph is immutable and bond-free."""
+        if not isinstance(type_ref,TypeRef):
+            return False
+        if type_ref.name in PRIMITIVES:
+            return not type_ref.args
+        if type_ref.name in self.bonds:
+            return False
+        seen=set() if seen is None else set(seen)
+        if type_ref.name in seen:
+            return False
+        seen.add(type_ref.name)
+        if type_ref.name in ("Option","Result"):
+            expected=1 if type_ref.name=="Option" else 2
+            return len(type_ref.args)==expected and all(
+                self._is_deep_immutable(arg,seen) for arg in type_ref.args
+            )
+        if type_ref.name=="List":
+            return False
+        if type_ref.args:
+            return False
+        for declaration in self.p.forms:
+            if declaration.name==type_ref.name:
+                return all(self._is_deep_immutable(field.type,seen) for field in declaration.fields)
+        for declaration in self.p.shapes:
+            if declaration.name==type_ref.name:
+                return all(
+                    self._is_deep_immutable(field.type,seen)
+                    for _,fields in declaration.variants for field in fields
+                )
+        return False
+
+    def _channel_payload(self,type_name):
+        parsed=split_generic_type(type_name or "")
+        if parsed is None or parsed[0]!="channel" or len(parsed[1])!=1:
+            return None
+        return parsed[1][0]
+
     def _type_name_carries_bond(self,type_name,seen=None):
         """Inspect inferred type strings so expression results cannot hide a bond."""
         name=str(type_name or "").strip()
         if name in self.bonds:
             return True
+        if name.startswith("channel<") and name.endswith(">"):
+            return False
         if name in self.forms or name in self.shapes:
             return self._type_carries_bond(TypeRef(name),seen)
         if "<" not in name or not name.endswith(">"):
@@ -300,7 +353,7 @@ class Checker:
             )
         for x in a.params:
             self._validate_type(x.type,f"{a.name} parameter {x.name}")
-            if self._type_carries_bond(x.type) and str(x.type) not in self.bonds:
+            if self._type_carries_bond(x.type) and str(x.type) not in self.bonds and x.type.name!="channel":
                 self.error(
                     f"{a.name}: parameter {x.name} cannot hide a bond inside an aggregate or generic container"
                 )
@@ -450,6 +503,15 @@ class Checker:
                     self.error(f"{act}: local binding {s.name} cannot shadow a reserved built-in constructor or function")
                 local[s.name]=typ or "Unknown"
                 mutable.add(s.name)
+            elif s.kind=="spawn":
+                child_env={}
+                for name,value_type in local.items():
+                    if self._is_deep_immutable(TypeRef(value_type)):
+                        child_env[name]=value_type
+                for moved_name in s.moves:
+                    if moved_name in local:
+                        child_env[moved_name]=local[moved_name]
+                self.check_block(s.body,child_env,act,set(child_env))
             elif s.kind=="assign":
                 if s.name not in local:
                     self.error(f"{act}: assignment to unknown variable {s.name}")
@@ -572,13 +634,20 @@ class Checker:
                             self._bond_consume_call(stmt.expr, live, types, act)
                             types[stmt.name] = typ
                             live.add(stmt.name)
+                        elif stmt.expr and stmt.expr.kind in ("receive","await"):
+                            received=self._bond_receive_type(stmt.expr,live,types,act)
+                            if received==typ:
+                                types[stmt.name]=typ
+                                live.add(stmt.name)
+                            else:
+                                self.error(f"{act}: received bond type {received}, expected {typ}")
                         else:
                             if stmt.expr and stmt.expr.kind == "ident" and stmt.expr.value in bond_types:
                                 self.error(f"{act}: bond alias/copy is forbidden: {stmt.expr.value}")
                             else:
                                 self.error(f"{act}: bond {stmt.name} must be initialized by an act returning {typ}")
                     else:
-                        if self._type_name_carries_bond(typ):
+                        if self._type_name_carries_bond(typ) and self._channel_payload(typ) is None:
                             self.error(
                                 f"{act}: local {stmt.name} cannot hide a bond inside aggregate or generic type {typ}"
                             )
@@ -602,6 +671,34 @@ class Checker:
                         self._bond_check_reads(stmt.expr, live, types, act)
                     if live: self.error(f"{act}: live bond(s) at exit: {', '.join(sorted(live))}")
                     terminated = True
+                elif stmt.kind == "spawn":
+                    child_types={
+                        name:value_type for name,value_type in types.items()
+                        if self._is_deep_immutable(TypeRef(value_type))
+                    }
+                    child_live=set()
+                    for moved_name in stmt.moves:
+                        moved_type=types.get(moved_name)
+                        if moved_type not in bond_types:
+                            self.error(
+                                f"E-CONC-NOT-TRANSFERABLE: {act}: spawn move {moved_name} "
+                                "must be a direct bond binding"
+                            )
+                        elif moved_name not in live:
+                            self.error(f"E-CONC-USE-AFTER-MOVE: {act}: bond {moved_name} used after move")
+                        else:
+                            live.remove(moved_name)
+                            child_live.add(moved_name)
+                            child_types[moved_name]=moved_type
+                    child_outcomes=self._bond_analyze_block(
+                        stmt.body,[child_live],child_types,act,report=report
+                    )
+                    for child_state in child_outcomes:
+                        if child_state:
+                            self.error(
+                                f"E-CONC-UNCONSUMED: {act}: spawned actor leaves bond(s) live: "
+                                +", ".join(sorted(child_state))
+                            )
                 elif stmt.kind == "assign":
                     if types.get(stmt.name) in bond_types:
                         self.error(f"{act}: assignment to bond {stmt.name} is forbidden; use explicit act transfer")
@@ -649,6 +746,8 @@ class Checker:
                             self._bond_check_reads(arm,live,arm_types,act)
                             next_paths.append(set(live))
                     if not exhaustive: next_paths.append(set(live))
+                elif stmt.kind in ("expr", "flow_expr") and stmt.expr and stmt.expr.kind == "send":
+                    self._bond_send(stmt.expr,live,types,act)
                 elif stmt.kind in ("expr", "flow_expr") and stmt.expr and stmt.expr.kind == "call":
                     returned = self._bond_consume_call(stmt.expr, live, types, act)
                     if self._type_name_carries_bond(returned):
@@ -663,6 +762,65 @@ class Checker:
                 if stmt.kind != "match" and not terminated: next_paths.append(live)
             paths = next_paths
         return paths
+
+    def _bond_send(self,expr,live,types,act):
+        if len(expr.children)!=2:
+            self.error(f"E-CONC-SEND-ARITY: {act}: send expects channel and value")
+            return
+        channel_expr,value_expr=expr.children
+        channel_type=self.infer(channel_expr,types)
+        payload=self._channel_payload(channel_type)
+        if payload is None:
+            self.error(f"E-CONC-CHANNEL-TYPE: {act}: send requires channel<T>, got {channel_type}")
+            self._bond_check_reads(value_expr,live,types,act)
+            return
+        actual=self.infer(value_expr,types)
+        if not compatible(actual,payload):
+            self.error(f"E-CONC-SEND-TYPE: {act}: channel expects {payload}, got {actual}")
+            return
+        if payload in self.bonds:
+            if value_expr.kind!="ident" or types.get(value_expr.value)!=payload:
+                self.error(f"E-CONC-MOVE-REQUIRED: {act}: bond payload must be a direct owned binding")
+            elif value_expr.value not in live:
+                self.error(f"E-CONC-USE-AFTER-MOVE: {act}: bond {value_expr.value} used after move")
+            else:
+                live.remove(value_expr.value)
+                types[f"__shera_sent__{value_expr.value}"]=True
+        else:
+            self._bond_check_reads(value_expr,live,types,act)
+
+    def _bond_receive_type(self,expr,live,types,act):
+        operation=expr
+        if expr.kind=="await":
+            if not expr.children:
+                self.error(f"E-CONC-AWAIT-ARITY: {act}: await requires one operation")
+                return "Unknown"
+            operation=expr.children[0]
+        if operation.kind!="receive" or len(operation.children)!=1:
+            self._bond_check_reads(expr,live,types,act)
+            return self.infer(expr,types)
+        channel_type=self.infer(operation.children[0],types)
+        payload=self._channel_payload(channel_type)
+        if payload is None:
+            self.error(f"E-CONC-CHANNEL-TYPE: {act}: receive requires channel<T>, got {channel_type}")
+            return "Unknown"
+        if expr.kind=="await" and payload in self.bonds:
+            cancel_body=expr.value
+            channel_name=operation.children[0].value if operation.children[0].kind=="ident" else None
+            returns_channel=bool(cancel_body) and any(
+                stmt.kind=="give" and stmt.expr and stmt.expr.kind=="ident"
+                and stmt.expr.value==channel_name for stmt in cancel_body
+            )
+            if not returns_channel:
+                self.error(
+                    f"E-CONC-CANCEL-BOND: {act}: await receive on channel<{payload}> "
+                    "requires on_cancel fallback that returns the channel endpoint"
+                )
+            for stmt in cancel_body or []:
+                if stmt.kind=="give" and stmt.expr and stmt.expr.kind=="ident":
+                    continue
+                self._bond_check_reads(stmt.expr,live,types,act)
+        return payload
 
     def _bond_consume_call(self, expr, live, types, act):
         if not expr.children or expr.children[0].kind != "ident" or expr.children[0].value not in self.acts:
@@ -687,6 +845,14 @@ class Checker:
 
     def _bond_check_reads(self, expr, live, types, act):
         if expr is None: return
+        if expr.kind=="send":
+            self._bond_send(expr,live,types,act)
+            return
+        if expr.kind in ("receive","await"):
+            payload=self._bond_receive_type(expr,live,types,act)
+            if payload in self.bonds:
+                self.error(f"{act}: bond-bearing receive result {payload} must be bound and consumed")
+            return
         if expr.kind == "call":
             self._bond_consume_call(expr, live, types, act)
             return
@@ -694,7 +860,13 @@ class Checker:
             self.error(f"E-CAP-001: {act}: capability {expr.value} may only be passed directly to a matching capability parameter")
             return
         if expr.kind == "ident" and types.get(expr.value) in self.bonds:
-            if expr.value not in live: self.error(f"{act}: bond {expr.value} used after move")
+            if expr.value not in live:
+                if types.get(f"__shera_sent__{expr.value}"):
+                    self.error(
+                        f"E-CONC-USE-AFTER-MOVE: {act}: use of moved bond {expr.value} after send"
+                    )
+                else:
+                    self.error(f"{act}: bond {expr.value} used after move")
             return
         for child in expr.children: self._bond_check_reads(child, live, types, act)
     def infer(self,e,env,allow_result=False,allow_old=False):
@@ -703,6 +875,20 @@ class Checker:
         if k=="number": return "Int"
         if k=="text": return "Text"
         if k=="bool": return "Bool"
+        if k=="channel": return f"channel<{e.value}>"
+        if k=="send":
+            return "Bool"
+        if k=="receive":
+            if len(e.children)!=1: return "Unknown"
+            payload=self._channel_payload(self.infer(e.children[0],env,allow_result,allow_old))
+            return payload or "Unknown"
+        if k=="await":
+            if not e.children: return "Unknown"
+            operation=e.children[0]
+            if operation.kind=="receive" and len(operation.children)==1:
+                channel_type=self.infer(operation.children[0],env,allow_result,allow_old)
+                return self._channel_payload(channel_type) or "Unknown"
+            return self.infer(operation,env,allow_result,allow_old)
         if k=="ident":
             if e.value in env: return env[e.value]
             if e.value=="OptionNone": return "Option<Unknown>"
