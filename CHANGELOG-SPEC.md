@@ -232,3 +232,12 @@ Historical audit notes above remain as dated records and are superseded where th
 - Defined read-use as non-moving direct argument passing for the same registered capability type, while aliasing, assignment, storage, and return remain forbidden.
 - Bound capability types to one effect, operation allow-list, and scope in host policy; unregistered bonds retain the v0.1.2 strict linear semantics.
 - Specified host-broker path canonicalization and runtime scope-violation exit code 6. No EBNF changes.
+
+
+## 2027-01-01 — v0.2.0 draft: safe concurrency semantics
+
+- Added `spec/SHERA-SPEC-v0.2.0-draft.md` as a proposed normative extension over canonical v0.1.2; v0.1.2 remains canonical until explicit review and promotion.
+- Audited and quoted the existing `bond`, `touch`, and `realm` contracts before extending them. Clarified that current `bond` checks are sequential ownership checks, `touch` is effect declaration/propagation, and `realm` is a verification boundary—not an actor or runtime memory sandbox.
+- Specified proposed `spawn [realm]`, `channel<T>`, FIFO `send`/awaitable `receive`, `await`, and `flow async` semantics; direct bond capture is forbidden and cross-actor bond transfer is channel-only.
+- Added flow-sensitive ownership obligations, structured task lifetime, cooperative cancellation with bond cleanup, scheduler-owned host event resumption, FFI restrictions, deterministic event-trace semantics, deadlock/performance limits, EBNF delta, and explicit OPEN items.
+- Specification-only: no product code, tests, or CI workflow changes. No concurrency implementation or data-race-freedom claim is made.
