@@ -8,17 +8,12 @@ act max[T ~ Ord] [a ~ T, b ~ T] give T
     give flow a >= b then a else b
 }
 
-act max_int_test [a ~ Int, b ~ Int] give Int
-    pact
-        vow result >= a
-        vow result >= b
-{
-    give max[Int][a, b]
-}
+seal sample_int ~ Int = max[Int][7, 3]
 
-act increment_guard [x ~ Int8] give Int8
+act positive_guard [x ~ Int8] give Int8
     pact
-        vow result > x
+        ask x > 0
+        vow result == x
 {
-    give x + 1
+    give x
 }
