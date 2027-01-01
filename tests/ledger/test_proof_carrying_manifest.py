@@ -92,6 +92,7 @@ class ProofCarryingManifestTests(unittest.TestCase):
             self.manifest["audit_chain"],
             self.manifest["module_ledgers"],
             self.manifest["acts"],
+            self.manifest.get("obligation_queries"),
         )
         self.assertEqual(self.manifest["proof_leaves"], expected["proof_leaves"])
         self.assertEqual(
@@ -120,6 +121,7 @@ class ProofCarryingManifestTests(unittest.TestCase):
             self.manifest["audit_chain"],
             [module_record],
             self.manifest["acts"],
+            self.manifest.get("obligation_queries"),
         )
         module_leaf = next(
             item for item in fields["proof_leaves"]
@@ -148,7 +150,8 @@ class ProofCarryingManifestTests(unittest.TestCase):
             "import_chains": ["app -> transitive.synthetic"],
         }]
         changed.update(proof_manifest_fields(
-            changed["audit_chain"], changed["module_ledgers"], changed["acts"]
+            changed["audit_chain"], changed["module_ledgers"], changed["acts"],
+            changed.get("obligation_queries"),
         ))
         # A valid build is then altered to claim a higher mutation score.
         tampered = copy.deepcopy(changed)

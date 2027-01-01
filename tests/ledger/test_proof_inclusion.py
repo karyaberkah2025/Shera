@@ -167,7 +167,8 @@ class ProofInclusionTests(unittest.TestCase):
             if f'{record["realm"]}.{record["act"]}' == self.act_key:
                 record["verdict"] = "BREACH"
         changed_leaves = proof_manifest_fields(
-            changed["audit_chain"], changed["module_ledgers"], changed["acts"]
+            changed["audit_chain"], changed["module_ledgers"], changed["acts"],
+            changed.get("obligation_queries"),
         )["proof_leaves"]
         changed_leaf = next(item for item in changed_leaves if item["key"] == self.act_key)
         verdict_tamper = build_inclusion_certificate(self.manifest, self.act_key)
@@ -230,7 +231,8 @@ class ProofInclusionTests(unittest.TestCase):
         changed["shera_source_files_hash"] = "f" * 64
         changed["source_files_hash"] = "e" * 64
         changed.update(proof_manifest_fields(
-            changed["audit_chain"], changed["module_ledgers"], changed["acts"]
+            changed["audit_chain"], changed["module_ledgers"], changed["acts"],
+            changed.get("obligation_queries"),
         ))
         changed["proof_root_statement"] = build_proof_root_statement(changed, self.private_path)
         other_signed = self._signed(changed)

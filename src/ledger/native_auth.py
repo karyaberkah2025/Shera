@@ -32,10 +32,41 @@ def _module_realm(module_record: dict[str, Any]) -> str:
         raise NativeAuthenticationError("native manifest contains a malformed module ledger") from exc
 
 
+def _act_obligation_digest(obligations, obligation_queries=None):
+    if obligation_queries is None:
+        # Preserve schema-v2 P3/P3.1 leaves when the additive field is absent.
+        return _sha256_canonical({"obligations": obligations})
+    return _sha256_canonical({
+        "obligations": obligations,
+        "obligation_queries": obligation_queries,
+    })
+
+
+def _validate_obligation_queries(obligation_queries):
+    if not isinstance(obligation_queries, list):
+        raise NativeAuthenticationError("native manifest obligation_queries must be a list")
+    seen = set()
+    for query in obligation_queries:
+        if not isinstance(query, dict):
+            raise NativeAuthenticationError("native obligation query must be an object")
+        if set(query) != {"id", "realm", "act", "smt2", "solver_settings"}:
+            raise NativeAuthenticationError("native obligation query has an invalid shape")
+        if any(not isinstance(query.get(name), str) or not query[name]
+               for name in ("id", "realm", "act", "smt2")):
+            raise NativeAuthenticationError("native obligation query identity or SMT-LIB2 is malformed")
+        if not isinstance(query.get("solver_settings"), dict):
+            raise NativeAuthenticationError("native obligation query solver_settings must be an object")
+        identity = (query["id"], query["realm"], query["act"])
+        if identity in seen:
+            raise NativeAuthenticationError("duplicate native obligation query identity")
+        seen.add(identity)
+
+
 def build_proof_leaves(
     audit_chain: dict[str, Any],
     module_ledgers: list[dict[str, Any]],
     acts: list[dict[str, Any]],
+    obligation_queries: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, str]]:
     """Build deterministic act and transitive-module proof leaves."""
     if not isinstance(audit_chain, dict):
@@ -46,6 +77,8 @@ def build_proof_leaves(
         raise NativeAuthenticationError("native manifest audit_chain is missing acts or obligations")
     if not isinstance(module_ledgers, list) or not isinstance(acts, list):
         raise NativeAuthenticationError("native manifest proof inputs must be lists")
+    if obligation_queries is not None:
+        _validate_obligation_queries(obligation_queries)
 
     native_by_key = {}
     for native_act in acts:
@@ -78,7 +111,11 @@ def build_proof_leaves(
             item for item in obligations
             if isinstance(item, dict) and item.get("realm") == realm and item.get("act") == act
         ]
-        obligation_digest = _sha256_canonical({"obligations": act_obligations})
+        act_queries = None if obligation_queries is None else [
+            item for item in obligation_queries
+            if item.get("realm") == realm and item.get("act") == act
+        ]
+        obligation_digest = _act_obligation_digest(act_obligations, act_queries)
         leaf = {
             "realm": realm,
             "act": act,
@@ -159,8 +196,9 @@ def proof_manifest_fields(
     audit_chain: dict[str, Any],
     module_ledgers: list[dict[str, Any]],
     acts: list[dict[str, Any]],
+    obligation_queries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    leaves = build_proof_leaves(audit_chain, module_ledgers, acts)
+    leaves = build_proof_leaves(audit_chain, module_ledgers, acts, obligation_queries)
     return {"proof_leaves": leaves, "proof_root": merkle_root(leaves)}
 
 
@@ -186,8 +224,21 @@ def verify_proof_manifest(payload: dict[str, Any]) -> None:
         })
     if audit_chain.get("module_ledgers") != expected_module_summary:
         raise NativeAuthenticationError("audit_chain transitive module summary does not match embedded module ledgers")
+    obligation_queries = payload.get("obligation_queries")
+    if "obligation_queries" in payload:
+        _validate_obligation_queries(obligation_queries)
+        obligation_ids = {
+            (item.get("id"), item.get("realm"), item.get("act"))
+            for item in audit_chain["obligations"]
+            if isinstance(item, dict)
+        }
+        if any(
+            (item["id"], item["realm"], item["act"]) not in obligation_ids
+            for item in obligation_queries
+        ):
+            raise NativeAuthenticationError("native obligation query is not bound to an audit-chain obligation")
     expected_leaves = build_proof_leaves(
-        audit_chain, payload["module_ledgers"], payload["acts"]
+        audit_chain, payload["module_ledgers"], payload["acts"], obligation_queries
     )
     if payload["proof_leaves"] != expected_leaves:
         raise NativeAuthenticationError("native proof leaf set does not match embedded audit evidence")
@@ -408,7 +459,13 @@ def _proof_leaf_payload_for_key(payload: dict[str, Any], key: str) -> dict[str, 
         "realm": realm,
         "act": act,
         "verdict": audit_act.get("verdict", "UNKNOWN"),
-        "obligation_digest": _sha256_canonical({"obligations": matching_obligations}),
+        "obligation_digest": _act_obligation_digest(
+            matching_obligations,
+            None if "obligation_queries" not in payload else [
+                item for item in payload["obligation_queries"]
+                if item.get("realm") == realm and item.get("act") == act
+            ],
+        ),
         "mutation_score": audit_act.get("mutation_score"),
         "mutation_unknown": audit_act.get("mutation_unknown"),
         "source_files_hash": audit_chain.get("source_files_hash"),

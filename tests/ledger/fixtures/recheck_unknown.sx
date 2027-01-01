@@ -1,0 +1,8 @@
+realm tests.recheck_unknown
+
+act uncertain [value ~ Text] give Text
+    pact
+        vow result == "approved"
+{
+    give value
+}
