@@ -141,6 +141,7 @@ static int verify_ed25519(struct json_object *root, const char *key_path) {
         if (!ordered) goto rejected;
         canonical = json_object_to_json_string_ext(ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
         context = EVP_MD_CTX_new();
+        if (canonical) fprintf(stderr, "DEBUG_CANONICAL=%s\\n", canonical);
         if (canonical && context &&
             EVP_DigestVerifyInit(context, NULL, NULL, NULL, key) == 1 &&
             EVP_DigestVerify(context, signature, sizeof(signature),
