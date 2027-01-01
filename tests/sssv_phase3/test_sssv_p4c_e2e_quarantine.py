@@ -20,7 +20,7 @@ from src.interp.interpreter import Interpreter, RuntimeGuardError
 from src.ledger.native_auth import NativeAuthenticationError, verify_native_manifest
 from src.lower.lower import lower_native_act
 from src.parser.parser import parse
-from tests.sssv_phase3.test_sssv_p3 import parse_host_integer
+from src.host.sssv_adapter import parse_host_integer
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "examples/sssv_phase3/main.sx"

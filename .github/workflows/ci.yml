@@ -99,6 +99,8 @@ jobs:
         run: python -m unittest tests.ledger.test_proof_inclusion -v
       - name: P4.0 re-checkable obligation evidence acceptance
         run: python -m unittest tests.ledger.test_recheck_artifact -v
+      - name: P5 SSSV production host adapter and reference web demo acceptance
+        run: python -m unittest tests.host.test_sssv_host_adapter -v
       - name: E5 verified Option and Result primitive collections
         run: |
           set -euo pipefail
