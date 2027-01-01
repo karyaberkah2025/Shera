@@ -460,8 +460,8 @@ static int canonicalize_manifest(const char *path) {
     root = json_tokener_parse_ex(tokener, input, (int)length);
     error = json_tokener_get_error(tokener);
     parsed = json_tokener_get_parse_end(tokener);
-    while (parsed < length && (input[parsed] == ' ' || input[parsed] == '\\n' ||
-           input[parsed] == '\\r' || input[parsed] == '\\t')) ++parsed;
+    while (parsed < length && (input[parsed] == ' ' || input[parsed] == '\n' ||
+           input[parsed] == '\r' || input[parsed] == '\t')) ++parsed;
     if (error != json_tokener_success || !root || parsed != length ||
         !reject_duplicate_keys(input)) goto done;
     if (!json_object_is_type(root, json_type_object)) goto done;
@@ -494,7 +494,7 @@ done:
 }
 
 int main(int argc, char **argv) {
-    if (!setlocale(LC_NUMERIC, "C")) { fprintf(stderr, "cannot set C numeric locale\\n"); return 2; }
+    if (!setlocale(LC_NUMERIC, "C")) { fprintf(stderr, "cannot set C numeric locale\n"); return 2; }
     if (argc == 3 && strcmp(argv[1], "--canonicalize") == 0)
         return canonicalize_manifest(argv[2]);
     char *manifest = NULL; size_t length = 0U; struct json_tokener *tokener;
