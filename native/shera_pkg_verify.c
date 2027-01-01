@@ -491,7 +491,14 @@ static int canonicalize_manifest(const char *path) {
     while (parsed < length && (input[parsed] == ' ' || input[parsed] == '\n' ||
            input[parsed] == '\r' || input[parsed] == '\t')) ++parsed;
     if (error != json_tokener_success || !root || parsed != length) {
-        fprintf(stderr, "canonicalize: strict JSON parse failed: %s\n", json_tokener_error_desc(error));
+        size_t offset = parsed < length ? parsed : length;
+        size_t begin = offset > 12U ? offset - 12U : 0U;
+        size_t end = offset + 12U < length ? offset + 12U : length;
+        size_t pos;
+        fprintf(stderr, "canonicalize: strict JSON parse failed: %s at byte %zu; context=",
+                json_tokener_error_desc(error), offset);
+        for (pos = begin; pos < end; ++pos) fprintf(stderr, "%02x", (unsigned char)input[pos]);
+        fputc('\n', stderr);
         goto done;
     }
     if (!reject_duplicate_keys(input)) {
