@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from examples.sssv_web_demo.app import handle_validate_request, make_application
-from src.host.sssv_adapter import SSSVHostValidator, parse_host_integer
+from src.host.sssv_adapter import SSSVHostValidator, TrustBootError, parse_host_integer
 from src.ledger.native_auth import NativeAuthenticationError
 from tests.sssv_phase3.host_integer_corpus import malformed_host_integer_corpus
 from tests.sssv_phase3.test_sssv_p1a_3backend_parity import PARITY_VECTORS
@@ -172,14 +172,15 @@ class SSSVHostAdapterTests(unittest.TestCase):
         damaged[-1] ^= 0x01
         damaged_artifact.write_bytes(damaged)
 
-        validator = SSSVHostValidator(
-            damaged_artifact,
-            self.public_key,
-            act_name="main",
-        )
         with patch("wasmtime.Module") as module_constructor:
-            with self.assertRaises(NativeAuthenticationError):
-                validator.validate("417", "true")
+            # P6 moves authentication to construction: startup must fail before
+            # any validator can be handed to the WSGI application.
+            with self.assertRaises(TrustBootError):
+                SSSVHostValidator(
+                    damaged_artifact,
+                    self.public_key,
+                    act_name="main",
+                )
             module_constructor.assert_not_called()
 
     def test_http_handler_maps_400_422_200_without_socket_and_commits_only_validated(self):
