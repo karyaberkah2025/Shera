@@ -1,6 +1,6 @@
 # Shera v0.1.1
 
-Shera is a new programming language designed to be easy to understand and learn for both humans and AI. Contracts and deterministic checking are safety mechanisms within the language, not its sole purpose. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.1 specification](spec/SHERA-SPEC-v0.1.1.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
+Shera is a new programming language designed to be easy to understand and learn for both humans and AI. Contracts and deterministic checking are safety mechanisms within the language, not its sole purpose. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.1 specification](../../spec/archive/SHERA-SPEC-v0.1.1.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
 
 Shera's four design requirements are **easy**, **fast**, **very safe**, and **lightweight**. "Easy" means the language and its specification should be understandable and learnable by both people and AI systems. "Fast" includes incremental compilation/verification and runtime without proof overhead; "very safe" means machine-checkable guarantees for defined bug classes and explicit trust accounting; "lightweight" means verification work belongs in the compiler rather than adding proof overhead to runtime, with the native-binary/no-GC direction defined in the specification. These are design targets to be measured, not claims to assume.
 
@@ -12,7 +12,7 @@ The v0.1 growth path and non-goals are specified in the canonical document. Sher
 
 ## Current implementation
 
-The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. This list describes implementation components, not a claim that every specification feature is complete. Exact implementation boundaries and verified evidence are recorded in [HONESTY.md](HONESTY.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md).
+The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. This list describes implementation components, not a claim that every specification feature is complete. Exact implementation boundaries and verified evidence are recorded in [HONESTY.md](../../HONESTY.md) and [IMPLEMENTATION.md](../../docs/engineering/implementation-status.md).
 
 ## CLI
 
@@ -36,7 +36,7 @@ Tier labels are explicit: Tier 1 artifacts are `unverified`; Tier 2 artifacts ar
 
 M1, M3, M4, and M5 measure engineering properties of the language/toolchain using repository-owned harnesses. **M2 is the optional AI Capability Benchmark**: it measures how selected models perform on a fixed Shera task protocol. It does not measure overall language quality, human learnability, compiler correctness, runtime safety, speed, memory footprint, or production readiness. A low or high M2 result cannot by itself establish that Shera is bad or good.
 
-The archived official M2 v1 result remains **MEASURED / FAIL** (Shera 40/50; controlled Dafny-like syntax baseline 48/50), with full provenance and the independent owner cross-check preserved in [HONESTY.md](HONESTY.md). That result is not erased or rewritten, but it is no longer a product-release blocker. M2 can remain not run; new model-response collection requires an explicit owner decision. CI may evaluate archived evidence and local protocol tests, but it does not call external model APIs.
+The archived official M2 v1 result remains **MEASURED / FAIL** (Shera 40/50; controlled Dafny-like syntax baseline 48/50), with full provenance and the independent owner cross-check preserved in [HONESTY.md](../../HONESTY.md). That result is not erased or rewritten, but it is no longer a product-release blocker. M2 can remain not run; new model-response collection requires an explicit owner decision. CI may evaluate archived evidence and local protocol tests, but it does not call external model APIs.
 
 Comparative performance work is separate. Any comparison with Rust, JavaScript, Python, Go, Rattle, or other languages must pin toolchain versions, workloads, optimization flags, hardware, warm-up, repetitions, correctness, memory, artifact size, and execution mode. No performance claim is asserted before reproducible benchmark evidence exists.
 

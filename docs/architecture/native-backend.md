@@ -2,7 +2,7 @@
 
 Shera is a **Formally Verified Systems Programming Language** designed for mathematical safety and deployability, currently in its early core-implementation phase (v0.2 roadmap). This document defines native-backend acceptance boundaries for Shera's systems-programming implementation. Production claims remain capability-specific and require reproducible acceptance.
 
-This document preserves the F3-A1 scalar-lowering contract and records the native parity and executable gates. F3-A1, F3-B, F3-C/D, and F4 have separate acceptance evidence in the repository history; their prior RED/GREEN records remain immutable. F3-A2 passed on Runner #419 at commit `9d3e006eb3ce3c6c0e8c6a74ab2d0d29397d0b32`; F3-EXE then passed on Runner #424 at commit `e3d4d52d540e12d1b1b5f6741a066f2358abadb0`. This document does not authorize F5.
+This document preserves the F3-A1 scalar-lowering contract and records the native parity and executable gates. F3-A1, F3-B, F3-C/D, and F4 have separate acceptance evidence in the repository history; their acceptance scope is documented separately. F3-A2 passed on Runner #419 at commit `9d3e006eb3ce3c6c0e8c6a74ab2d0d29397d0b32`; F3-EXE then passed on Runner #424 at commit `e3d4d52d540e12d1b1b5f6741a066f2358abadb0`. This document does not authorize F5.
 
 ## 1. Objective and boundary
 
@@ -168,7 +168,6 @@ acceptance item A1-P1 through A1-D1 passes. A subset of unit tests passing, a
 successful C source-generation test, or a GREEN run that does not execute the
 complete matrix is not F3-A1 completion.
 
-F3-A1 is closed only by its exact historical acceptance evidence. F3-B, F3-C/D, and F4 are separate previously accepted gates; do not rewrite their history. Do not modify EBNF. Preserve all previous RED and GREEN Runner history.
 
 
 ## 10. File Domain Rules
