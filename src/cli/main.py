@@ -2466,14 +2466,15 @@ def cmd_test(args):
 
     def native_executable(entry):
         source=entry["source"]
-        cache_key=(str(source),entry["act"])
+        source_key=str(source)
+        cache_key=(source_key,entry["act"])
         if cache_key in native_build_cache:
             return native_build_cache[cache_key]
 
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-        build_dir=native_temp_root/hashlib.sha256(cache_key.encode("utf-8")).hexdigest()[:16]
+        build_dir=native_temp_root/hashlib.sha256(source_key.encode("utf-8")).hexdigest()[:16]
         build_dir.mkdir(parents=True,exist_ok=True)
         private_key=Ed25519PrivateKey.generate()
         key_path=build_dir/"ephemeral-ed25519-private.pem"
