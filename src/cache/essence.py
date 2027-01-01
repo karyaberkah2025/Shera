@@ -20,6 +20,16 @@ def _normalizer(act:ActDecl,constants=None):
         if k=="ident": return {"ident":var(e.value)}
         if k=="old": return {"old":var(e.value)}
         if k=="result": return {"result":True}
+        # Concurrency nodes carry semantic AST data outside Expr.children.
+        # In particular channel payloads are TypeRef objects, not JSON scalars.
+        if k=="channel": return {"channel":_type(e.value)}
+        if k=="send": return {"send":[expr(x) for x in e.children]}
+        if k=="receive": return {"receive":expr(e.children[0])}
+        if k=="await":
+            return {
+                "await":expr(e.children[0]),
+                "on_cancel":block(e.value) if e.value is not None else None,
+            }
         if k=="unary": return {"unary":e.value,"arg":expr(e.children[0])}
         if k=="binary":
             xs=[expr(x) for x in e.children]
@@ -40,6 +50,14 @@ def _normalizer(act:ActDecl,constants=None):
         for s in stmts:
             if s.kind=="hold": out.append({"hold":var(s.name),"type":_type(s.type) if s.type else None,"value":expr(s.expr)})
             elif s.kind=="give": out.append({"give":expr(s.expr)})
+            elif s.kind=="spawn":
+                out.append({
+                    "spawn":{
+                        "realm":s.name,
+                        "moves":[var(name) for name in s.moves],
+                        "body":block(s.body),
+                    }
+                })
             elif s.kind in ("loop","iter"):
                 d={"flow":expr(s.expr)}
                 if s.name: d["binder"]=var(s.name)

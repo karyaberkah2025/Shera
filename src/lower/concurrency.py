@@ -137,11 +137,14 @@ class _Emitter:
         scheduler_ref = "scheduler" if child else "&scheduler"
         payload = channels[channel_expr.value]
         ctype = self._ctype(payload)
-        failure = "return 0;" if child else "shera_native_panic();"
         code = (
             f"    {ctype} {temporary} = {{0}};\n"
-            f"    if (!shera_scheduler_await_receive({scheduler_ref}, {channel_ref}, "
-            f"{actor_id}, &{temporary}, sizeof({temporary}))) {failure}"
+            f"    int _shera_await_status_{temporary} = shera_scheduler_await_receive("
+            f"{scheduler_ref}, {channel_ref}, {actor_id}, &{temporary}, sizeof({temporary}));\n"
+            f"    if (_shera_await_status_{temporary} == SHERA_CHANNEL_PENDING) "
+            "shera_native_fail(SHERA_EXIT_DEADLOCK);\n"
+            f"    if (_shera_await_status_{temporary} != SHERA_CHANNEL_READY) "
+            "shera_native_fail(SHERA_EXIT_INVALID_STATE);"
         )
         return code, temporary, payload
 
@@ -156,8 +159,12 @@ class _Emitter:
                     f"channel<{payload}> bond send requires a direct owned binding"
                 )
             name = _safe_c_identifier(expr.value)
+            status = f"_shera_send_status_{self.send_counter}"
+            self.send_counter += 1
             return [
-                f"    if (!shera_channel_send({channel_ref}, &{name}, sizeof({name}), {actor_id})) shera_native_panic();",
+                f"    int {status} = shera_channel_send({channel_ref}, &{name}, sizeof({name}), {actor_id});",
+                f"    if ({status} == SHERA_CHANNEL_PENDING) shera_native_fail(SHERA_EXIT_CHANNEL_FULL);",
+                f"    if ({status} != SHERA_CHANNEL_READY) shera_native_fail(SHERA_EXIT_INVALID_STATE);",
                 f"    memset(&{name}, 0, sizeof({name}));",
             ]
         if payload not in _SCALAR_PAYLOADS:
@@ -169,11 +176,14 @@ class _Emitter:
             )
         value = _emit_expr(expr, env, payload)
         temporary = f"_shera_send_{self.send_counter}"
+        status = f"_shera_send_status_{self.send_counter}"
         self.send_counter += 1
         ctype = self._ctype(payload)
         return [
             f"    {ctype} {temporary} = {value};",
-            f"    if (!shera_channel_send({channel_ref}, &{temporary}, sizeof({temporary}), {actor_id})) shera_native_panic();",
+            f"    int {status} = shera_channel_send({channel_ref}, &{temporary}, sizeof({temporary}), {actor_id});",
+            f"    if ({status} == SHERA_CHANNEL_PENDING) shera_native_fail(SHERA_EXIT_CHANNEL_FULL);",
+            f"    if ({status} != SHERA_CHANNEL_READY) shera_native_fail(SHERA_EXIT_INVALID_STATE);",
         ]
 
     def _emit_child(self, stmt: Stmt, index: int) -> tuple[str, str]:
@@ -330,7 +340,7 @@ class _Emitter:
                     )
                     code.append(
                         f"    if (!shera_scheduler_register_channel(&scheduler, &{channel_name})) "
-                        "shera_native_panic();"
+                        "shera_native_fail(SHERA_EXIT_INVALID_STATE);"
                     )
                     self.channels[stmt.name] = payload
                     self.env[stmt.name] = declared
@@ -357,10 +367,13 @@ class _Emitter:
                             child=False, temporary=temporary,
                         )
                     else:
+                        receive_status = f"_shera_receive_status_{len(self.env)}"
                         receive_code = (
                             f"    {self._ctype(typ)} {temporary} = {{0}};\n"
-                            f"    if (!shera_channel_receive(&{channel_name}, "
-                            f"&{temporary}, sizeof({temporary}), 0)) shera_native_panic();"
+                            f"    int {receive_status} = shera_channel_receive(&{channel_name}, "
+                            f"&{temporary}, sizeof({temporary}), 0);\n"
+                            f"    if ({receive_status} != SHERA_CHANNEL_READY) "
+                            "shera_native_fail(SHERA_EXIT_INVALID_STATE);"
                         )
                         value_expr = temporary
                     code.append(receive_code)
@@ -391,7 +404,7 @@ class _Emitter:
                     code.append(f"    memset(&{safe_name}, 0, sizeof({safe_name}));")
                 code.append(
                     f"    if (!shera_scheduler_spawn(&scheduler, {function_name}, "
-                    f"&actor_context_{index})) shera_native_panic();"
+                    f"&actor_context_{index})) shera_native_fail(SHERA_EXIT_INVALID_STATE);"
                 )
 
             elif (
@@ -425,9 +438,9 @@ class _Emitter:
                     if _infer_expr_type(vow, post_env, "Bool") != "Bool":
                         raise NativeLoweringError("A4 vow must be Bool")
                     code.append(
-                        f"    if (!({_emit_expr(vow, post_env, 'Bool')})) shera_native_panic();"
+                        f"    if (!({_emit_expr(vow, post_env, 'Bool')})) shera_native_fail(SHERA_EXIT_INVALID_STATE);"
                     )
-                code.append("    if (!shera_scheduler_drain(&scheduler)) shera_native_panic();")
+                code.append("    if (!shera_scheduler_drain(&scheduler)) shera_native_fail(SHERA_EXIT_INVALID_STATE);")
                 code.append("    return shera_result;")
             else:
                 raise NativeLoweringError(f"unsupported A4 root statement: {stmt.kind}")
@@ -473,7 +486,10 @@ class _Emitter:
 #include <stdlib.h>
 #include <string.h>
 
-static void shera_native_panic(void) { abort(); }
+enum { SHERA_EXIT_CHANNEL_FULL = 70, SHERA_EXIT_INVALID_STATE = 71, SHERA_EXIT_DEADLOCK = 72 };
+enum { SHERA_CHANNEL_INVALID = -1, SHERA_CHANNEL_PENDING = 0, SHERA_CHANNEL_READY = 1 };
+static void shera_native_fail(int code) { exit(code); }
+static void shera_native_panic(void) { shera_native_fail(SHERA_EXIT_INVALID_STATE); }
 
 #define SHERA_CHANNEL_CAPACITY 8
 #define SHERA_CHANNEL_VALUE_BYTES 64
@@ -537,7 +553,7 @@ static int shera_scheduler_run_cycle(shera_scheduler *scheduler) {
         scheduler->count--;
         int complete = actor.function(scheduler, actor.context, actor.actor_id);
         if (complete) progressed = 1;
-        else if (!shera_scheduler_enqueue(scheduler, actor)) shera_native_panic();
+        else if (!shera_scheduler_enqueue(scheduler, actor)) shera_native_fail(SHERA_EXIT_INVALID_STATE);
     }
     return progressed;
 }
@@ -551,44 +567,48 @@ static int shera_scheduler_drain(shera_scheduler *scheduler) {
 
 static void shera_claim_endpoint(int *owner, int actor_id) {
     if (*owner == -1) *owner = actor_id;
-    else if (*owner != actor_id) shera_native_panic();
+    else if (*owner != actor_id) shera_native_fail(SHERA_EXIT_INVALID_STATE);
 }
 
 static int shera_channel_send(
     shera_channel *channel, const void *value, size_t size, int actor_id
 ) {
     shera_claim_endpoint(&channel->sender_owner, actor_id);
-    if (channel->count >= SHERA_CHANNEL_CAPACITY || size == 0 ||
-        size > SHERA_CHANNEL_VALUE_BYTES) return 0;
+    if (size == 0 || size > SHERA_CHANNEL_VALUE_BYTES) return SHERA_CHANNEL_INVALID;
+    if (channel->count >= SHERA_CHANNEL_CAPACITY) return SHERA_CHANNEL_PENDING;
     memcpy(channel->values[channel->tail], value, size);
     channel->sizes[channel->tail] = size;
     channel->tail = (channel->tail + 1) % SHERA_CHANNEL_CAPACITY;
     channel->count++;
-    return 1;
+    return SHERA_CHANNEL_READY;
 }
 
 static int shera_channel_receive(
     shera_channel *channel, void *value, size_t size, int actor_id
 ) {
     shera_claim_endpoint(&channel->receiver_owner, actor_id);
-    if (channel->count == 0) return 0;
-    if (channel->sizes[channel->head] != size) shera_native_panic();
+    if (channel->count == 0) return SHERA_CHANNEL_PENDING;
+    if (channel->sizes[channel->head] != size) return SHERA_CHANNEL_INVALID;
     memcpy(value, channel->values[channel->head], size);
     memset(channel->values[channel->head], 0, SHERA_CHANNEL_VALUE_BYTES);
     channel->sizes[channel->head] = 0;
     channel->head = (channel->head + 1) % SHERA_CHANNEL_CAPACITY;
     channel->count--;
-    return 1;
+    return SHERA_CHANNEL_READY;
 }
 
 static int shera_scheduler_await_receive(
     shera_scheduler *scheduler, shera_channel *channel, int actor_id,
     void *value, size_t size
 ) {
-    while (!shera_channel_receive(channel, value, size, actor_id)) {
-        if (!scheduler->count || !shera_scheduler_run_cycle(scheduler)) return 0;
+    for (;;) {
+        int receive_status = shera_channel_receive(channel, value, size, actor_id);
+        if (receive_status == SHERA_CHANNEL_READY) return SHERA_CHANNEL_READY;
+        if (receive_status == SHERA_CHANNEL_INVALID) return SHERA_CHANNEL_INVALID;
+        if (!scheduler->count || !shera_scheduler_run_cycle(scheduler)) {
+            return SHERA_CHANNEL_PENDING;
+        }
     }
-    return 1;
 }
 """
         bond_declarations = []
@@ -626,7 +646,7 @@ static int shera_scheduler_await_receive(
             for param in self.act.params if str(param.type) not in self.bonds
         )
         ask_checks = "\n".join(
-            f"    if (!({_emit_expr(ask, self.env, 'Bool')})) shera_native_panic();"
+            f"    if (!({_emit_expr(ask, self.env, 'Bool')})) shera_native_fail(SHERA_EXIT_INVALID_STATE);"
             for ask in self.act.asks
         )
         root_function = (
