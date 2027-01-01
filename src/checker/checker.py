@@ -672,7 +672,10 @@ class Checker:
                     if live: self.error(f"{act}: live bond(s) at exit: {', '.join(sorted(live))}")
                     terminated = True
                 elif stmt.kind == "spawn":
-                    child_types=dict(types)
+                    child_types={
+                        name:value_type for name,value_type in types.items()
+                        if self._is_deep_immutable(TypeRef(value_type))
+                    }
                     child_live=set()
                     for moved_name in stmt.moves:
                         moved_type=types.get(moved_name)
@@ -686,6 +689,7 @@ class Checker:
                         else:
                             live.remove(moved_name)
                             child_live.add(moved_name)
+                            child_types[moved_name]=moved_type
                     child_outcomes=self._bond_analyze_block(
                         stmt.body,[child_live],child_types,act,report=report
                     )
