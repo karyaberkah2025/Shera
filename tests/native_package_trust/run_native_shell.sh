@@ -15,13 +15,16 @@ sign_fixture() {
     local input="$1" output="$2" source_hash="$3" score="$4"
     jq -S -c --arg hash "$source_hash" --argjson score "$score" \
       '.source_hash = $hash | .mutation_score = $score | del(.signature)' \
-      "$input" > "$WORK/payload.json"
+      "$input" | tr -d '\n' > "$WORK/payload.json"
     openssl pkeyutl -sign -rawin -inkey "$PRIVATE" -in "$WORK/payload.json" -out "$WORK/signature.bin"
+    openssl pkeyutl -verify -pubin -inkey "$PUBLIC" -rawin -in "$WORK/payload.json" \\
+      -sigfile "$WORK/signature.bin" >/dev/null 2>&1
     local encoded
     encoded="$(base64 -w0 "$WORK/signature.bin")"
     jq -S -c --arg key_id "$KEY_ID" --arg signature "$encoded" \
       '. + {signature:{algorithm:"Ed25519",key_id:$key_id,value:$signature}}' \
       "$WORK/payload.json" > "$output"
+    test "$(jq -r '.signature.key_id' "$output")" = "$KEY_ID"
 }
 expect_ok() {
     local manifest="$1" output
