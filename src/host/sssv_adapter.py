@@ -1,12 +1,40 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import re
+import stat
 from pathlib import Path
 
 from src.interp.interpreter import RuntimeGuardError
-from src.ledger.native_auth import NativeAuthenticationError
+from src.ledger.native_auth import NativeAuthenticationError, verify_native_manifest
+from src.ledger.native_recheck import recheck_authenticated_obligations
 from src.runtime.text_abi import TextABIError
 from src.runtime.wasm_host import execute_authenticated_wasm_fd
+
+
+class TrustBootError(RuntimeError):
+    """Startup trust failure; the application must not begin serving requests."""
+
+
+def _read_regular_file_bytes(path: str | Path, label: str) -> bytes:
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f"{label} fd is not a regular file")
+        chunks = []
+        offset = 0
+        while True:
+            chunk = os.pread(fd, 1024 * 1024, offset)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            offset += len(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
 
 
 def parse_host_integer(raw: str) -> int:
@@ -37,10 +65,9 @@ def parse_host_boolean(raw: str) -> bool:
 class SSSVHostValidator:
     """Host boundary for the signed SSSV Phase 3 WASM validator.
 
-    The adapter accepts an already-built artifact directory (WASM module,
-    sibling manifest.json, and external Ed25519 trust key). Every invocation
-    uses Shera's existing authenticated open-fd executor; authentication or
-    ABI failures propagate as errors and never fall back to an interpreter.
+    Construction performs Trust Boot before the instance can be used by an
+    application. Every request still uses Shera's authenticated open-fd
+    executor, so replacement after boot is detected again at request time.
     """
 
     def __init__(
@@ -49,12 +76,62 @@ class SSSVHostValidator:
         trust_key_path: str | Path,
         *,
         act_name: str = "main",
+        deep_recheck: bool = False,
     ):
         self.artifact_path = Path(artifact_path)
         self.trust_key_path = Path(trust_key_path)
         self.act_name = act_name
         if not isinstance(act_name, str) or not act_name:
             raise ValueError("SSSV act name must be non-empty text")
+        if type(deep_recheck) is not bool:
+            raise ValueError("deep_recheck must be a boolean")
+        self.deep_recheck = deep_recheck
+        self.trust_status = self._trust_boot()
+
+    def _trust_boot(self) -> str:
+        try:
+            artifact_bytes = _read_regular_file_bytes(self.artifact_path, "WASM artifact")
+            digest = hashlib.sha256(artifact_bytes).hexdigest()
+            manifest_path = self.artifact_path.parent / "manifest.json"
+            manifest_bytes = _read_regular_file_bytes(manifest_path, "native manifest")
+            manifest = json.loads(manifest_bytes.decode("utf-8"))
+            payload = verify_native_manifest(
+                manifest, self.trust_key_path, self.artifact_path.name, digest
+            )
+            if payload.get("artifact_kind") != "wasm-module":
+                raise NativeAuthenticationError("Trust Boot requires a signed WASM module")
+            entries = [
+                item for item in payload.get("acts", [])
+                if isinstance(item, dict)
+                and item.get("binary") == self.artifact_path.name
+                and item.get("act") == self.act_name
+            ]
+            if len(entries) != 1:
+                raise NativeAuthenticationError(
+                    "signed manifest does not identify exactly one requested WASM act"
+                )
+            entry = entries[0]
+            if entry.get("verdict") == "BREACH":
+                raise NativeAuthenticationError("Trust Boot refuses a signed DSA BREACH")
+            if entry.get("verdict") == "UNKNOWN" and not entry.get("guards_retained"):
+                raise NativeAuthenticationError(
+                    "Trust Boot refuses UNKNOWN without retained runtime guards"
+                )
+
+            if self.deep_recheck:
+                result = recheck_authenticated_obligations(payload, budget_ms=8000)
+                if result.get("exit") != "ok":
+                    detail = result.get("stdout") or {}
+                    reason = detail.get("status") or result.get("exit") or "recheck failed"
+                    raise TrustBootError(f"deep trust recheck did not prove the artifact: {reason}")
+                return "deep-verified"
+            return "verified"
+        except TrustBootError:
+            raise
+        except Exception as exc:
+            # Keep the error useful to startup diagnostics without exposing key
+            # material or absolute paths through the web health endpoint.
+            raise TrustBootError(f"Trust Boot rejected the signed artifact: {exc}") from exc
 
     @staticmethod
     def _validated_result(value):
