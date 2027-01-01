@@ -781,6 +781,7 @@ class Checker:
                 self.error(f"E-CONC-USE-AFTER-MOVE: {act}: bond {value_expr.value} used after move")
             else:
                 live.remove(value_expr.value)
+                types[f"__shera_sent__{value_expr.value}"]=True
         else:
             self._bond_check_reads(value_expr,live,types,act)
 
