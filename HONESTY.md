@@ -25,6 +25,8 @@ Shera is in an early core-implementation phase. It is a real, executable languag
 | Shera source test runner | Implemented | Manifest-driven .sx test cases with run, prove, breach, and unknown expectations |
 | File read/write capabilities | Implemented for bounded operations | Host-minted, scoped capabilities with path and file-type restrictions |
 
+Mekanisme integritas ini mendeteksi inkonsistensi antara sumber daya dan artefak yang tercatat.
+
 ## Current technical boundaries
 
 ### Verification and trusted computing base
