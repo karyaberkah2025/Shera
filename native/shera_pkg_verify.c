@@ -490,11 +490,20 @@ static int canonicalize_manifest(const char *path) {
     parsed = json_tokener_get_parse_end(tokener);
     while (parsed < length && (input[parsed] == ' ' || input[parsed] == '\n' ||
            input[parsed] == '\r' || input[parsed] == '\t')) ++parsed;
-    if (error != json_tokener_success || !root || parsed != length ||
-        !reject_duplicate_keys(input)) goto done;
-    if (!json_object_is_type(root, json_type_object)) goto done;
+    if (error != json_tokener_success || !root || parsed != length) {
+        fprintf(stderr, "canonicalize: strict JSON parse failed: %s\n", json_tokener_error_desc(error));
+        goto done;
+    }
+    if (!reject_duplicate_keys(input)) {
+        fprintf(stderr, "canonicalize: scanner rejected JSON or found duplicate keys\n");
+        goto done;
+    }
+    if (!json_object_is_type(root, json_type_object)) {
+        fprintf(stderr, "canonicalize: root is not an object\n");
+        goto done;
+    }
     payload = json_object_new_object();
-    if (!payload) goto done;
+    if (!payload) { fprintf(stderr, "canonicalize: payload allocation failed\n"); goto done; }
     json_object_object_foreach(root, key, value) {
         if (strcmp(key, "signature") != 0) {
             struct json_object *copy = json_object_get(value);
@@ -504,11 +513,11 @@ static int canonicalize_manifest(const char *path) {
             }
         }
     }
-    if (!canonical_copy(payload, &ordered)) goto done;
+    if (!canonical_copy(payload, &ordered)) { fprintf(stderr, "canonicalize: canonical copy failed\n"); goto done; }
     if (!ordered) goto done;
     serialized = json_object_to_json_string_ext(
         ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
-    if (!serialized) goto done;
+    if (!serialized) { fprintf(stderr, "canonicalize: serialization failed\n"); goto done; }
     if (fwrite(serialized, 1U, strlen(serialized), stdout) != strlen(serialized))
         goto done;
     result = 0;
