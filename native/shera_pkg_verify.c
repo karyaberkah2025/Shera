@@ -4,6 +4,7 @@
  */
 #include <errno.h>
 #include <math.h>
+#include <locale.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/sha.h>
@@ -34,54 +35,118 @@ static int key_compare(const void *left, const void *right) {
     const char *const *a = left, *const *b = right; return strcmp(*a, *b);
 }
 
-/* Rebuild objects in lexicographic key order, recursively, matching SheraCanonicalJSON. */
-static struct json_object *canonical_copy(struct json_object *value) {
+static int put_zeros(char **out, size_t *remaining, int n) {
+    if (n < 0 || (size_t)n >= *remaining) return 0;
+    memset(*out, '0', (size_t)n);
+    *out += n;
+    *remaining -= (size_t)n;
+    **out = '\0';
+    return 1;
+}
+
+/* Rebuild objects in lexicographic key order. NULL is a valid json-c value for JSON null. */
+static int canonical_copy(struct json_object *value, struct json_object **out) {
     enum json_type type = json_object_get_type(value);
+    *out = NULL;
     if (type == json_type_object) {
         size_t count = json_object_object_length(value), i = 0U;
         const char **keys = calloc(count ? count : 1U, sizeof(*keys));
         struct json_object *copy = json_object_new_object(), *child;
-        if (!keys || !copy) { free(keys); if (copy) json_object_put(copy); return NULL; }
+        if (!keys || !copy) { free(keys); if (copy) json_object_put(copy); return 0; }
         json_object_object_foreach(value, key, item) { (void)item; keys[i++] = key; }
         qsort(keys, count, sizeof(*keys), key_compare);
         for (i = 0U; i < count; ++i) {
-            if (!json_object_object_get_ex(value, keys[i], &child)) { free(keys); json_object_put(copy); return NULL; }
-            struct json_object *nested = canonical_copy(child);
-            if (!nested || json_object_object_add(copy, keys[i], nested) != 0) {
+            struct json_object *nested = NULL;
+            if (!json_object_object_get_ex(value, keys[i], &child) ||
+                !canonical_copy(child, &nested) ||
+                json_object_object_add(copy, keys[i], nested) != 0) {
                 if (nested) json_object_put(nested);
-                free(keys);
-                json_object_put(copy);
-                return NULL;
+                free(keys); json_object_put(copy); return 0;
             }
         }
-        free(keys); return copy;
+        free(keys); *out = copy; return 1;
     }
     if (type == json_type_double) {
-        char number[64]; int precision;
+        char scientific[64], digits[32], canonical[128];
         double original = json_object_get_double(value);
-        for (precision = 1; precision <= 17; ++precision) {
-            char *end = NULL; double roundtrip;
-            snprintf(number, sizeof(number), "%.*g", precision, original);
-            roundtrip = strtod(number, &end);
-            if (end && *end == '\0' && roundtrip == original) break;
+        int precision, exponent = 0, digit_count = 0, decimal_point;
+        const char *cursor; char *end = NULL;
+        if (!isfinite(original)) return 0;
+        if (original == 0.0) {
+            const char *zero = signbit(original) ? "-0.0" : "0.0";
+            *out = json_object_new_double_s(original, zero); return *out != NULL;
         }
-        return json_object_new_double_s(original, number);
+        for (precision = 1; precision <= 17; ++precision) {
+            double roundtrip;
+            int written = snprintf(scientific, sizeof(scientific), "%.*e", precision - 1, original);
+            if (written <= 0 || (size_t)written >= sizeof(scientific)) return 0;
+            roundtrip = strtod(scientific, &end);
+            if (!end || *end != '\0') return 0;
+            if (roundtrip == original) break;
+        }
+        if (precision > 17) return 0;
+        cursor = scientific;
+        if (*cursor == '-' || *cursor == '+') ++cursor;
+        for (; *cursor && *cursor != 'e' && *cursor != 'E'; ++cursor) {
+            if (*cursor >= '0' && *cursor <= '9') {
+                if (digit_count >= (int)sizeof(digits) - 1) return 0;
+                digits[digit_count++] = *cursor;
+            }
+        }
+        if (!digit_count || (*cursor != 'e' && *cursor != 'E')) return 0;
+        exponent = (int)strtol(cursor + 1, &end, 10);
+        if (!end || *end != '\0') return 0;
+        while (digit_count > 1 && digits[digit_count - 1] == '0') --digit_count;
+        digits[digit_count] = '\0';
+        decimal_point = exponent + 1;
+        {
+            char *outp = canonical; size_t remaining = sizeof(canonical); int n;
+            if (signbit(original)) { *outp++ = '-'; --remaining; }
+            if (decimal_point <= -4 || decimal_point > 16) {
+                *outp++ = digits[0]; --remaining;
+                if (digit_count > 1) {
+                    n = snprintf(outp, remaining, ".%.*s", digit_count - 1, digits + 1);
+                    if (n < 0 || (size_t)n >= remaining) return 0;
+                    outp += n; remaining -= (size_t)n;
+                }
+                n = snprintf(outp, remaining, "e%c%02d", exponent < 0 ? '-' : '+', exponent < 0 ? -exponent : exponent);
+                if (n < 0 || (size_t)n >= remaining) return 0;
+            } else if (decimal_point <= 0) {
+                n = snprintf(outp, remaining, "0.");
+                if (n < 0 || (size_t)n >= remaining) return 0;
+                outp += n; remaining -= (size_t)n;
+                if (!put_zeros(&outp, &remaining, -decimal_point)) return 0;
+                n = snprintf(outp, remaining, "%s", digits);
+                if (n < 0 || (size_t)n >= remaining) return 0;
+            } else if (decimal_point >= digit_count) {
+                n = snprintf(outp, remaining, "%s", digits);
+                if (n < 0 || (size_t)n >= remaining) return 0;
+                outp += n; remaining -= (size_t)n;
+                if (!put_zeros(&outp, &remaining, decimal_point - digit_count)) return 0;
+                n = snprintf(outp, remaining, ".0");
+                if (n < 0 || (size_t)n >= remaining) return 0;
+            } else {
+                n = snprintf(outp, remaining, "%.*s.%s", decimal_point, digits, digits + decimal_point);
+                if (n < 0 || (size_t)n >= remaining) return 0;
+            }
+        }
+        *out = json_object_new_double_s(original, canonical); return *out != NULL;
     }
     if (type == json_type_array) {
         size_t i, count = json_object_array_length(value);
         struct json_object *copy = json_object_new_array();
-        if (!copy) return NULL;
+        if (!copy) return 0;
         for (i = 0U; i < count; ++i) {
-            struct json_object *nested = canonical_copy(json_object_array_get_idx(value, i));
-            if (!nested || json_object_array_add(copy, nested) != 0) {
+            struct json_object *nested = NULL;
+            struct json_object *item = json_object_array_get_idx(value, i);
+            if (!canonical_copy(item, &nested) || json_object_array_add(copy, nested) != 0) {
                 if (nested) json_object_put(nested);
-                json_object_put(copy);
-                return NULL;
+                json_object_put(copy); return 0;
             }
         }
-        return copy;
+        *out = copy; return 1;
     }
-    return json_object_get(value);
+    *out = json_object_get(value); return 1;
 }
 
 static int decode_signature(const char *encoded, unsigned char signature[64]) {
@@ -98,11 +163,29 @@ static int decode_signature(const char *encoded, unsigned char signature[64]) {
 static void skip_json_ws(const char **p) {
     while (**p == ' ' || **p == '\n' || **p == '\r' || **p == '\t') ++(*p);
 }
+static int is_hex_digit(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
 static const char *json_string_end(const char *p) {
-    const char *q = p + 1;
+    const unsigned char *q = (const unsigned char *)p + 1;
     while (*q) {
-        if (*q == '\\') { if (!q[1]) return NULL; q += 2; continue; }
-        if (*q == '"') return q + 1;
+        if (*q == '"') return (const char *)q + 1;
+        if (*q < 0x20U) return NULL;
+        if (*q == '\\') {
+            ++q;
+            if (*q == '"' || *q == '\\' || *q == '/' || *q == 'b' ||
+                *q == 'f' || *q == 'n' || *q == 'r' || *q == 't') {
+                ++q;
+                continue;
+            }
+            if (*q == 'u') {
+                int i;
+                ++q;
+                for (i = 0; i < 4; ++i, ++q) if (!is_hex_digit((char)*q)) return NULL;
+                continue;
+            }
+            return NULL;
+        }
         ++q;
     }
     return NULL;
@@ -184,6 +267,32 @@ invalid:
     free_json_keys(keys, count);
     return 0;
 }
+static int scan_json_number(const char **p) {
+    const char *q = *p;
+    if (*q == '-') ++q;
+    if (*q == '0') {
+        ++q;
+        if (*q >= '0' && *q <= '9') return 0;
+    } else {
+        if (*q < '1' || *q > '9') return 0;
+        while (*q >= '0' && *q <= '9') ++q;
+    }
+    if (*q == '.') {
+        ++q;
+        if (*q < '0' || *q > '9') return 0;
+        while (*q >= '0' && *q <= '9') ++q;
+    }
+    if (*q == 'e' || *q == 'E') {
+        ++q;
+        if (*q == '+' || *q == '-') ++q;
+        if (*q < '0' || *q > '9') return 0;
+        while (*q >= '0' && *q <= '9') ++q;
+    }
+    if (*q && *q != ',' && *q != ']' && *q != '}' &&
+        *q != ' ' && *q != '\n' && *q != '\r' && *q != '\t') return 0;
+    *p = q;
+    return 1;
+}
 static int scan_json_value(const char **p) {
     skip_json_ws(p);
     if (**p == '{') return scan_json_object(p);
@@ -205,13 +314,20 @@ static int scan_json_value(const char **p) {
         *p = end;
         return 1;
     }
-    while (**p && **p != ',' && **p != ']' && **p != '}' &&
-           **p != ' ' && **p != '\n' && **p != '\r' && **p != '\t') ++(*p);
-    return 1;
+    if (**p == 't' && strncmp(*p, "true", 4) == 0) *p += 4;
+    else if (**p == 'f' && strncmp(*p, "false", 5) == 0) *p += 5;
+    else if (**p == 'n' && strncmp(*p, "null", 4) == 0) *p += 4;
+    else if (**p == '-' || (**p >= '0' && **p <= '9')) {
+        if (!scan_json_number(p)) return 0;
+    } else return 0;
+    return !(**p && **p != ',' && **p != ']' && **p != '}' &&
+             **p != ' ' && **p != '\n' && **p != '\r' && **p != '\t');
 }
 static int reject_duplicate_keys(const char *json) {
     const char *p = json;
-    return scan_json_value(&p);
+    int ok = scan_json_value(&p);
+    skip_json_ws(&p);
+    return ok && *p == '\0';
 }
 static int verify_source_hash(struct json_object *root, const char *source_path) {
     struct json_object *field = NULL;
@@ -308,8 +424,8 @@ static int verify_ed25519(struct json_object *root, const char *key_path) {
         }
     }
     {
-        struct json_object *ordered = canonical_copy(payload);
-        if (!ordered) goto rejected;
+        struct json_object *ordered = NULL;
+        if (!canonical_copy(payload, &ordered)) goto rejected;
         canonical = json_object_to_json_string_ext(ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
         context = EVP_MD_CTX_new();
         if (canonical && context &&
@@ -374,14 +490,80 @@ static int verify_manifest(struct json_object *root) {
     puts("TRUST ACCEPTED: Ed25519 signature and native trust budget passed"); return 0;
 }
 
+static int canonicalize_manifest(const char *path) {
+    char *input = NULL;
+    size_t length = 0U, parsed;
+    struct json_tokener *tokener;
+    struct json_object *root = NULL, *payload = NULL, *ordered = NULL;
+    enum json_tokener_error error;
+    const char *serialized;
+    int result = 1;
+    if (!read_file(path, &input, &length)) return 2;
+    tokener = json_tokener_new();
+    if (!tokener) { free(input); return 2; }
+    json_tokener_set_flags(tokener, JSON_TOKENER_VALIDATE_UTF8);
+    root = json_tokener_parse_ex(tokener, input, (int)length);
+    error = json_tokener_get_error(tokener);
+    parsed = json_tokener_get_parse_end(tokener);
+    while (parsed < length && (input[parsed] == ' ' || input[parsed] == '\n' ||
+           input[parsed] == '\r' || input[parsed] == '\t')) ++parsed;
+    if (error != json_tokener_success || !root || parsed != length) {
+        size_t offset = parsed < length ? parsed : length;
+        size_t begin = offset > 12U ? offset - 12U : 0U;
+        size_t end = offset + 12U < length ? offset + 12U : length;
+        size_t pos;
+        fprintf(stderr, "canonicalize: strict JSON parse failed: %s at byte %zu; context=",
+                json_tokener_error_desc(error), offset);
+        for (pos = begin; pos < end; ++pos) fprintf(stderr, "%02x", (unsigned char)input[pos]);
+        fputc('\n', stderr);
+        goto done;
+    }
+    if (!reject_duplicate_keys(input)) {
+        fprintf(stderr, "canonicalize: scanner rejected JSON or found duplicate keys\n");
+        goto done;
+    }
+    if (!json_object_is_type(root, json_type_object)) {
+        fprintf(stderr, "canonicalize: root is not an object\n");
+        goto done;
+    }
+    payload = json_object_new_object();
+    if (!payload) { fprintf(stderr, "canonicalize: payload allocation failed\n"); goto done; }
+    json_object_object_foreach(root, key, value) {
+        if (strcmp(key, "signature") != 0) {
+            struct json_object *copy = json_object_get(value);
+            if (json_object_object_add(payload, key, copy) != 0) {
+                json_object_put(copy);
+                goto done;
+            }
+        }
+    }
+    if (!canonical_copy(payload, &ordered)) { fprintf(stderr, "canonicalize: canonical copy failed\n"); goto done; }
+    serialized = json_object_to_json_string_ext(
+        ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
+    if (!serialized) { fprintf(stderr, "canonicalize: serialization failed\n"); goto done; }
+    if (fwrite(serialized, 1U, strlen(serialized), stdout) != strlen(serialized))
+        goto done;
+    result = 0;
+done:
+    if (ordered) json_object_put(ordered);
+    if (payload) json_object_put(payload);
+    if (root) json_object_put(root);
+    json_tokener_free(tokener);
+    free(input);
+    return result;
+}
+
 int main(int argc, char **argv) {
+    if (!setlocale(LC_NUMERIC, "C")) { fprintf(stderr, "cannot set C numeric locale\n"); return 2; }
+    if (argc == 3 && strcmp(argv[1], "--canonicalize") == 0)
+        return canonicalize_manifest(argv[2]);
     char *manifest = NULL; size_t length = 0U; struct json_tokener *tokener;
     struct json_object *root; enum json_tokener_error error; size_t parsed; int result;
     if (argc != 3 && argc != 4) { fprintf(stderr, "usage: %s Shera.pkg.json public_key.pem [source_file]\n", argv[0]); return 2; }
     if (!read_file(argv[1], &manifest, &length)) return 2;
     tokener = json_tokener_new();
     if (!tokener) { free(manifest); return 2; }
-    json_tokener_set_flags(tokener, JSON_TOKENER_STRICT);
+    json_tokener_set_flags(tokener, JSON_TOKENER_VALIDATE_UTF8);
     root = json_tokener_parse_ex(tokener, manifest, (int)length);
     error = json_tokener_get_error(tokener); parsed = json_tokener_get_parse_end(tokener);
     while (parsed < length && (manifest[parsed] == ' ' || manifest[parsed] == '\n' || manifest[parsed] == '\r' || manifest[parsed] == '\t')) ++parsed;

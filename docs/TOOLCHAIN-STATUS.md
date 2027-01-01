@@ -25,9 +25,11 @@ This inventory describes the current implementation, not the intended end-state.
 
 ## Roadmap
 
-### B6 — Native test orchestrator
+### B6 — Native acceptance and canonical JSON parity
 
-Move package-verifier and native acceptance orchestration out of the Python test harness into a native Shera test orchestrator or a small native acceptance runner. Preserve exact exit-code assertions, fixture provenance, and the same fail-closed trust behavior. This phase does not imply that the parser, checker, or DSA solver has already been ported.
+The B6 branch adds a native fork/exec acceptance runner with per-case expected exit code, expected stderr substring, timeout, and aggregate exit status. Canonical output is checked byte-for-byte against the authoritative Python producer, including JSON null in nested objects and arrays, numeric edge classes, escaping, Unicode, and key ordering. A deterministic differential suite checks parser acceptance, decoded duplicate-key policy, and numeric canonicalization. The verifier's canonical deep-copy API uses an explicit success status so json-c's NULL representation for JSON null is not confused with allocation failure. The raw scanner validates JSON number grammar and duplicate decoded keys before canonicalization.
+
+B6 is not complete until GitHub Actions reports success for the exact final branch head. Static linking / vendored crypto remains OPEN; this work does not make the parser, checker, DSA solver, or CLI self-hosted and does not claim a zero-Python toolchain.
 
 ### v1.0 — Self-hosting
 
@@ -48,6 +50,22 @@ This is a roadmap only. Shera is **not self-hosting** today.
 - **Python orchestration:** CLI, parser, checker, DSA, lowering, and much of the test orchestration remain Python. B5 does not claim a zero-Python toolchain.
 - **Registry / downloader:** not implemented and not part of B5.
 
+## B6 evidence boundary
+
+The B6 CI layout retains a shell-only native acceptance step after B5 and a separate seeded Python differential test. The shell-only step compiles and invokes the native verifier and acceptance runner without Python. The complete workflow must also pass the existing unified acceptance pack.
+
 ## B5 evidence boundary
 
 Runner #873 compiled `native/shera_pkg_verify.c` using `-std=c11 -O2 -Wall -Wextra -Werror`, then ran five direct native cases from a shell-only step. The shell step did not invoke Python. The full validation workflow also completed successfully, including the 649-test acceptance suite run twice. See [Runner #873](https://github.com/karyaberkah2025/Shera/actions/runs/53164069871).
+
+
+## B6 evidence — canonical JSON and native acceptance
+
+**Implementation commit:** `81f68c1dfa3f318ec8c21942f22ad9158b338878`  
+**Runner #908:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53173203109) — `conclusion=success`; the run's `head_sha` exactly matches the implementation commit.
+
+The native verifier preserves the Python `canonical_native_json` contract (UTF-8, sorted keys, compact separators, non-ASCII preserved, non-finite values rejected). Its double formatter retains `put_zeros`, Python's `decpt <= -4 || decpt > 16` notation boundary, explicit `0.0/-0.0`, and fail-closed `isfinite` handling. `canonical_copy` has an explicit status/out-parameter contract so JSON null is valid data, not an allocation failure.
+
+The canonical manifest corpus is object-shaped; duplicate-key rejection is kept in a separate `rejection/` fixture. Native canonical bytes equal the Python expected bytes and SHA-256, including nested object/array nulls. The integer-versus-float Ed25519 collision control rejects signature transfer. The native runner reports 2/2 cases passed, and deterministic differential fuzz passes its under-five-second bound. Runner #908's shell-only B6 step passed after B5; the unified acceptance pack passed 652 tests twice.
+
+Static linking / vendored crypto remains OPEN. The package verifier's direct native path does not make the overall CLI, parser, checker, DSA, or lowering zero-Python, and Shera is not self-hosting.

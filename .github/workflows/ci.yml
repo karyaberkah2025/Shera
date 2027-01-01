@@ -73,6 +73,22 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
           chmod +x ./shera-pkg-verify
           tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
+      - name: B6 native acceptance orchestration and canonical conformance (shell-only)
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_acceptance_runner.c -o ./shera-acceptance-runner -ljson-c
+          chmod +x ./shera-pkg-verify ./shera-acceptance-runner
+          ./shera-acceptance-runner tests/fixtures/canonical_json/acceptance-suite.json
+          printf '{"cases":[],"cases":[]}\\n' > /tmp/shera-duplicate-suite.json
+          if ./shera-acceptance-runner /tmp/shera-duplicate-suite.json 2>/tmp/shera-duplicate-suite.log; then
+            echo "duplicate suite keys were accepted" >&2
+            exit 1
+          fi
+          grep -Fq "duplicate or invalid keys" /tmp/shera-duplicate-suite.log
+          tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
+      - name: B6 seeded canonical differential fuzz
+        run: python -m unittest tests.test_b6_canonical_json tests.test_b6_canonical_fuzz -v
       - name: B1 package trust policy native executable acceptance
         run: shera test tests/native_package_trust
       - name: E2-A runner internals and negative-control acceptance

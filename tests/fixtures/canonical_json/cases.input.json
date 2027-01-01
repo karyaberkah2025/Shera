@@ -1,0 +1,41 @@
+{
+  "numbers": {
+    "one": 1.0,
+    "two": 2.0,
+    "half": 0.5,
+    "nine_tenths": 0.9,
+    "forty_two": 0.42,
+    "hundred_twenty_three": 123.0,
+    "negative_half": -0.5,
+    "e15": 1000000000000000.0,
+    "e16": 1e+16,
+    "e_minus6": 1e-06,
+    "subnormal": 5e-324,
+    "dbL_max": 1.7976931348623157e+308,
+    "positive_zero": 0.0,
+    "negative_zero": -0.0,
+    "hundred": 100.0,
+    "null_value": null
+  },
+  "escaped": "quote:\" slash:/ backslash:\\ newline:\n tab:\t control:\u0001",
+  "unicode": "Shera — bahasa aman 日本語 café",
+  "nested": [
+    {
+      "z": 2.0,
+      "a": 1.0,
+      "null_value": null
+    },
+    {
+      "inner": {
+        "β": "λ",
+        "alpha": 0.9
+      },
+      "null_array": [null, true, "x"]
+    }
+  ],
+  "keys": {
+    "z": 1,
+    "a": 2,
+    "m": 3
+  }
+}
