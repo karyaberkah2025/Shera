@@ -10,10 +10,12 @@ printf 'realm demo.dependency\nact run() -> Int { give 1 }\n' > "$SOURCE"
 SOURCE_HASH="$(sha256sum "$SOURCE" | cut -d ' ' -f1)"
 openssl genpkey -algorithm ED25519 -out "$PRIVATE" >/dev/null 2>&1
 openssl pkey -in "$PRIVATE" -pubout -out "$PUBLIC" >/dev/null 2>&1
-KEY_ID="$(openssl pkey -pubin -in "$PUBLIC" -outform DER | tail -c 32 | sha256sum | cut -d ' ' -f1)"
+KEY_ID="$(openssl pkey -in "$PRIVATE" -pubout -outform DER | tail -c 32 | sha256sum | cut -d ' ' -f1)"
 sign_fixture() {
-    local input="$1" output="$2" source_hash="$3"
-    jq -S -c --arg hash "$source_hash" '.source_hash = $hash | del(.signature)' "$input" > "$WORK/payload.json"
+    local input="$1" output="$2" source_hash="$3" score="$4"
+    jq -S -c --arg hash "$source_hash" --argjson score "$score" \
+      '.source_hash = $hash | .mutation_score = $score | del(.signature)' \
+      "$input" > "$WORK/payload.json"
     openssl pkeyutl -sign -rawin -inkey "$PRIVATE" -in "$WORK/payload.json" -out "$WORK/signature.bin"
     local encoded
     encoded="$(base64 -w0 "$WORK/signature.bin")"
@@ -43,13 +45,13 @@ expect_reject() {
     printf 'PASS direct-native %s exit=%s (%s)\n' "$(basename "$manifest")" "$status" "$expected"
 }
 FIXTURES="tests/native_package_trust/fixtures"
-sign_fixture "$FIXTURES/valid.json" "$WORK/valid.json" "$SOURCE_HASH"
-sign_fixture "$FIXTURES/low_mutation.json" "$WORK/low-mutation.json" "$SOURCE_HASH"
-sign_fixture "$FIXTURES/valid.json" "$WORK/source-mismatch.json" "$(printf '0%.0s' {1..64})"
-sign_fixture "$FIXTURES/valid.json" "$WORK/tampered.json" "$SOURCE_HASH"
-jq -S -c '.mutation_score = 0.99' "$WORK/tampered.json" > "$WORK/tampered.tmp"
+sign_fixture "$FIXTURES/valid.json" "$WORK/valid.json" "$SOURCE_HASH" 1
+sign_fixture "$FIXTURES/low_mutation.json" "$WORK/low-mutation.json" "$SOURCE_HASH" 0
+sign_fixture "$FIXTURES/valid.json" "$WORK/source-mismatch.json" "$(printf '0%.0s' {1..64})" 1
+sign_fixture "$FIXTURES/valid.json" "$WORK/tampered.json" "$SOURCE_HASH" 1
+jq -S -c '.mutation_score = 0' "$WORK/tampered.json" > "$WORK/tampered.tmp"
 mv "$WORK/tampered.tmp" "$WORK/tampered.json"
-sed 's/"mutation_score":0.95/"mutation_score":0.95,"mutation_score":0.96/' \
+sed 's/"mutation_score":1/"mutation_score":1,"mutation_score":1/' \
   "$WORK/valid.json" > "$WORK/duplicate-key.json"
 expect_ok "$WORK/valid.json"
 expect_reject "$WORK/duplicate-key.json" 'TRUST REJECTED: duplicate keys in manifest'
