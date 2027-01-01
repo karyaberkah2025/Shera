@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, time, traceback
+import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, tempfile, time, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
 from src.compiler.monomorphize import monomorphize_program, GenericInstantiationError
@@ -2375,7 +2375,7 @@ def _load_shera_test_manifest(directory):
             raise ValueError(f"{label} must be an object")
         mode=item.get("mode")
         required={"id","file","act","mode"}
-        allowed=required|({"args"} if mode in ("run","native") else set())|({"expected"} if mode in ("run","native") and "expected" in item else set())
+        allowed=required|({"args"} if mode in ("run","native") else set())|({"expected"} if mode=="run" or (mode=="native" and "expected" in item) else set())|({"expected_exit"} if mode=="native" else set())
         if set(item)!=allowed:
             missing=sorted(required-set(item))
             extra=sorted(set(item)-allowed)
@@ -2422,8 +2422,15 @@ def _load_shera_test_manifest(directory):
             if "args" not in item or not isinstance(item["args"],list):
                 raise ValueError(f"{test_id}: {mode} mode requires a JSON array 'args' (use [] for no arguments)")
             entry["args"]=item["args"]
-            if mode=="native" and "expected" not in item:
-                raise ValueError(f"{test_id}: native mode requires an exact JSON 'expected' result")
+            if mode=="native":
+                expected_exit=item.get("expected_exit")
+                if type(expected_exit) is not int or expected_exit not in (0,6):
+                    raise ValueError(f"{test_id}: native mode requires expected_exit 0 or 6")
+                entry["expected_exit"]=expected_exit
+                if expected_exit==0 and "expected" not in item:
+                    raise ValueError(f"{test_id}: native expected_exit 0 requires an exact JSON 'expected' result")
+                if expected_exit==6 and "expected" in item:
+                    raise ValueError(f"{test_id}: native expected_exit 6 must not declare a result")
             if "expected" in item:
                 entry["expected"]=item["expected"]
         entries.append(entry)
@@ -2459,7 +2466,7 @@ def cmd_test(args):
 
     def native_executable(entry):
         source=entry["source"]
-        cache_key=str(source)
+        cache_key=(str(source),entry["act"])
         if cache_key in native_build_cache:
             return native_build_cache[cache_key]
 
@@ -2551,9 +2558,23 @@ def cmd_test(args):
                     timeout=10,shell=False,
                 )
                 result["native_exit_code"]=executed.returncode
-                if executed.returncode!=0:
+                expected_exit=entry["expected_exit"]
+                if executed.returncode!=expected_exit:
                     diagnostic=(executed.stderr or executed.stdout or "native process returned no diagnostic").strip()
-                    result["reason"]=f"native executable exited {executed.returncode}: {diagnostic}"
+                    result["reason"]=(
+                        f"native executable exited {executed.returncode}; "
+                        f"expected exit {expected_exit}: {diagnostic}"
+                    )
+                elif expected_exit==6:
+                    diagnostic=(executed.stderr or "").strip()
+                    if "runtime guard failure" not in diagnostic:
+                        result["reason"]=(
+                            "native executable returned expected exit 6 without the runtime guard diagnostic: "
+                            +diagnostic
+                        )
+                    else:
+                        result["passed"]=True
+                        result["reason"]="native executable hit the expected runtime guard (exit 6)"
                 else:
                     try:
                         payload=json.loads(executed.stdout)
@@ -2656,6 +2677,8 @@ def cmd_test(args):
         detail=item.get("reason","")
         if item["mode"]=="breach" and item.get("counter_example"):
             detail += "; counterexample: "+_format_counterexample(item["counter_example"])
+        elif item["mode"]=="native" and item["passed"] and item.get("native_exit_code")==6:
+            detail += "; expected native guard exit: 6"
         elif item["mode"] in ("run","native") and item["passed"]:
             detail += "; result: "+json.dumps(item.get("actual"),ensure_ascii=False,default=repr)
         elif item["mode"] in ("prove","unknown"):
