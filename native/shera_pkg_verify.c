@@ -294,7 +294,7 @@ static int verify_ed25519(struct json_object *root, const char *key_path) {
         char expected[SHA256_DIGEST_LENGTH * 2U + 1U]; size_t i;
         for (i = 0U; i < SHA256_DIGEST_LENGTH; ++i) snprintf(expected + i * 2U, 3U, "%02x", digest[i]);
         if (strcmp(expected, key_id_text) != 0) {
-            fprintf(stderr, "TRUST REJECTED: public key id mismatch\\n");
+            fprintf(stderr, "TRUST REJECTED: public key id mismatch\n");
             goto rejected;
         }
     }
@@ -319,7 +319,7 @@ static int verify_ed25519(struct json_object *root, const char *key_path) {
         json_object_put(ordered);
     }
     if (!result) {
-        fprintf(stderr, "TRUST REJECTED: Ed25519 signature mismatch\\n");
+        fprintf(stderr, "TRUST REJECTED: Ed25519 signature mismatch\n");
         goto rejected;
     }
     json_object_put(payload); EVP_MD_CTX_free(context); EVP_PKEY_free(key); return 1;

@@ -17,7 +17,7 @@ sign_fixture() {
       '.source_hash = $hash | .mutation_score = $score | del(.signature)' \
       "$input" | tr -d '\n' > "$WORK/payload.json"
     openssl pkeyutl -sign -rawin -inkey "$PRIVATE" -in "$WORK/payload.json" -out "$WORK/signature.bin"
-    openssl pkeyutl -verify -pubin -inkey "$PUBLIC" -rawin -in "$WORK/payload.json" \\
+    openssl pkeyutl -verify -pubin -inkey "$PUBLIC" -rawin -in "$WORK/payload.json" \
       -sigfile "$WORK/signature.bin" >/dev/null 2>&1
     local encoded
     encoded="$(base64 -w0 "$WORK/signature.bin")"
