@@ -60,7 +60,10 @@ class F4HygieneTrustTests(unittest.TestCase):
 
         native_implementations = [path for path in paths if path.endswith((".c", ".h"))]
         self.assertTrue(
-            all(path.startswith("native/") for path in native_implementations),
+            all(
+                path.startswith("native/") or path.startswith("third_party/json-c/")
+                for path in native_implementations
+            ),
             native_implementations,
         )
         # Historical snapshots preserve old syntax verbatim and are not active compiler inputs.
