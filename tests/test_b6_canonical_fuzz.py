@@ -13,9 +13,8 @@ from src.ledger.native_auth import canonical_native_json
 
 class CanonicalDifferentialFuzzTests(unittest.TestCase):
     def test_seeded_numeric_and_parser_differential_under_five_seconds(self):
-        binary = Path("./shera-pkg-verify").resolve()
-        self.assertTrue(binary.is_file(), "CI must build native verifier before fuzz test")
         started = time.monotonic()
+        repo_root = Path(__file__).resolve().parents[1]
         rng = random.Random(0xB6C0FFEE)
         values = {}
         while len(values) < 512:
@@ -30,6 +29,11 @@ class CanonicalDifferentialFuzzTests(unittest.TestCase):
             "max": float.fromhex("0x1.fffffffffffffp+1023"),
         })
         with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "shera-pkg-verify"
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            str(repo_root / "native" / "shera_pkg_verify.c"),
+                            "-o", str(binary), "-ljson-c", "-lcrypto", "-lm"],
+                           cwd=repo_root, check=True, capture_output=True, timeout=4)
             source = Path(directory) / "numbers.json"
             source.write_text(json.dumps({"values": values}, allow_nan=False), encoding="utf-8")
             actual = subprocess.run(
