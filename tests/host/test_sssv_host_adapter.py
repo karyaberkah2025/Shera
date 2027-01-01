@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -46,6 +47,34 @@ class SSSVHostAdapterTests(unittest.TestCase):
 
         cls.temp = tempfile.TemporaryDirectory(prefix="shera-p5-host-")
         cls.root = Path(cls.temp.name)
+        cls.project = cls.root / "project"
+        for relative in (
+            SOURCE.as_posix(),
+            "examples/sssv_phase3/strict_ledger.sx",
+            POLICY.as_posix(),
+            "spec/SHERA-SPEC-v0.1.2.md",
+        ):
+            destination = cls.project / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, destination)
+
+        # The SSSV fixture brings strict_ledger. Build the project first so
+        # the existing bring-mutation gate has its required module ledger.
+        prepared = subprocess.run(
+            [
+                *cli_prefix(), "build",
+                "--tier=2",
+                "--policy=development",
+                "--policy-file", POLICY.as_posix(),
+            ],
+            cwd=cls.project, capture_output=True, text=True, check=False,
+        )
+        if prepared.returncode != 0:
+            raise AssertionError(
+                f"SSSV project preparation failed ({prepared.returncode})\\n"
+                f"stdout:\\n{prepared.stdout}\\nstderr:\\n{prepared.stderr}"
+            )
+
         cls.key = Ed25519PrivateKey.generate()
         cls.private_key = cls.root / "sssv-private.pem"
         cls.public_key = cls.root / "sssv-public.pem"
@@ -71,7 +100,7 @@ class SSSVHostAdapterTests(unittest.TestCase):
                 "--signing-key", str(cls.private_key),
                 "--output", str(cls.output),
             ],
-            cwd=ROOT, capture_output=True, text=True, check=False,
+            cwd=cls.project, capture_output=True, text=True, check=False,
         )
         if built.returncode != 0:
             raise AssertionError(
