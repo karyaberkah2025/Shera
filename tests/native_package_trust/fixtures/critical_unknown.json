@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "demo.unknown",
+  "version": "1.0.0",
+  "source_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mutation_score": 0.99,
+  "mutation_unknown_count": 0,
+  "obligations_summary": {
+    "total": 1,
+    "by_verdict": {"PROVEN": 0, "UNKNOWN": 1, "BREACH": 0, "NOT_RUN": 0},
+    "realms": [{"realm": "demo.unknown", "by_verdict": {"PROVEN": 0, "UNKNOWN": 1, "BREACH": 0, "NOT_RUN": 0}}]
+  },
+  "signature": {"algorithm": "Ed25519", "key_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="}
+}
