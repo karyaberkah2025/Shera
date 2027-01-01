@@ -37,12 +37,12 @@ JSON_SOURCES=(
 JSON_OBJECTS=()
 for source in "${JSON_SOURCES[@]}"; do
   object="$BUILD_DIR/${source%.c}.o"
-  "$CC" -std=c11 -Os -w -ffunction-sections -fdata-sections \
+  "$CC" -D_GNU_SOURCE -std=c11 -Os -w -ffunction-sections -fdata-sections \
     -I"$INCLUDE" -I"$JSONC" -c "$JSONC/$source" -o "$object"
   JSON_OBJECTS+=("$object")
 done
 
-"$CC" -std=c11 -Os -Wall -Wextra -Werror \
+"$CC" -D_GNU_SOURCE -std=c11 -Os -Wall -Wextra -Werror \
   -ffunction-sections -fdata-sections \
   -I"$ROOT/third_party" -I"$INCLUDE" \
   "$ROOT/native/shera_main.c" \

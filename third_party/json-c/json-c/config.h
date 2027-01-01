@@ -35,6 +35,7 @@
 #define HAVE_GETRANDOM 1
 #define HAVE_GETRUSAGE 1
 #define HAVE___THREAD 1
+#define SPEC___THREAD __thread
 #define HAVE_ATOMIC_BUILTINS 1
 #define HAVE_DECL_INFINITY 1
 #define HAVE_DECL_ISINF 1
