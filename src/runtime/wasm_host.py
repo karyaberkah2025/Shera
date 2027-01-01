@@ -212,20 +212,70 @@ def execute_authenticated_wasm_fd(artifact_path, argv, trust_key_path, act_name=
                 if typ == "Bool":
                     if not isinstance(value, bool):
                         raise ValueError("WASM Bool argument must be boolean")
-                elif typ == "Int32":
-                    if isinstance(value, bool) or not isinstance(value, int) or not -(1 << 31) <= value < (1 << 31):
-                        raise ValueError("WASM Int32 argument is outside its ABI range")
+                elif typ in ("Int", "Int8", "Int16", "Int32", "Int64"):
+                    if isinstance(value, bool) or not isinstance(value, int):
+                        raise ValueError(f"WASM {typ} argument must be an integer")
+                    bits = 64 if typ in ("Int", "Int64") else int(typ[3:])
+                    if not -(1 << (bits - 1)) <= value < (1 << (bits - 1)):
+                        raise ValueError(f"WASM {typ} argument is outside its ABI range")
                 else:
-                    raise ValueError("WASM execution admits only Bool and Int32 scalar ABI arguments")
+                    raise ValueError("WASM execution admits only Bool and signed integer scalar ABI arguments")
                 call_args.append(value)
             if entry.get("kind") == "foreign":
                 call_args.insert(0, broker.mint())
-            try:
-                result = exports[function_name](store, *call_args)
-            except wasmtime.Trap as exc:
-                if broker.calls:
-                    broker.events.append({"operation": "shera_host_add", "status": "VOW_FAILURE_OR_POST_IMPORT_TRAP", "reason": str(exc), "assumption_recorded": True, "verdict": "UNKNOWN"})
-                raise
+
+            return_type = abi.get("return_type")
+            if return_type == "Result<Int,Int>":
+                function_type = exports[function_name].type(store)
+                wasm_params = [str(item) for item in function_type.params]
+                wasm_results = [str(item) for item in function_type.results]
+                source_param_types = [
+                    "i32" if item.get("type") in ("Bool", "Int8", "Int16", "Int32") else "i64"
+                    for item in params
+                ]
+                if entry.get("kind") == "foreign":
+                    source_param_types.insert(0, "i32")
+                if wasm_params == ["i32", *source_param_types] and not wasm_results:
+                    # The pinned C/WASM sret ABI returns the 16-byte
+                    # Result<Int,Int> object through an explicit pointer.
+                    try:
+                        memory = exports["memory"]
+                    except KeyError as exc:
+                        raise ValueError("WASM Result sret ABI requires exported linear memory") from exc
+                    base = memory.data_len(store)
+                    required_end = base + 16
+                    current_size = memory.data_len(store)
+                    pages = (required_end - current_size + 65535) // 65536
+                    if pages:
+                        memory.grow(store, pages)
+                    memory.write(store, bytes(16), base)
+                    exports[function_name](store, base, *call_args)
+                    tag = int.from_bytes(memory.read(store, base, base + 4), "little", signed=True)
+                    value = int.from_bytes(memory.read(store, base + 8, base + 16), "little", signed=True)
+                elif wasm_params == source_param_types and wasm_results == ["i32", "i64"]:
+                    # The alternate WASM multi-value ABI returns {tag, payload}.
+                    returned = exports[function_name](store, *call_args)
+                    if not isinstance(returned, (tuple, list)) or len(returned) != 2:
+                        raise ValueError(f"unexpected WASM Result<Int,Int> multi-value return: {returned!r}")
+                    tag, value = int(returned[0]), int(returned[1])
+                else:
+                    raise ValueError(
+                        "WASM Result<Int,Int> export does not match the certified sret "
+                        f"or multi-value ABI: params={wasm_params}, results={wasm_results}"
+                    )
+                if tag not in (0, 1):
+                    raise ValueError(f"WASM Result<Int,Int> contains invalid tag {tag}")
+                result = {
+                    "tag": "ResultOk" if tag == 0 else "ResultErr",
+                    "values": [value],
+                }
+            else:
+                try:
+                    result = exports[function_name](store, *call_args)
+                except wasmtime.Trap as exc:
+                    if broker.calls:
+                        broker.events.append({"operation": "shera_host_add", "status": "VOW_FAILURE_OR_POST_IMPORT_TRAP", "reason": str(exc), "assumption_recorded": True, "verdict": "UNKNOWN"})
+                    raise
         if broker.events:
             _append_wasm_runtime_ledger(path.parent / "ledger.json", broker.events)
         return {"result": result, "act": entry["act"], "artifact_sha256": digest,

@@ -22,7 +22,8 @@ from src.parser.parser import parse
 from src.runtime.filesystem import FilesystemReadBroker
 from src.runtime.text_abi import TextABIError, TextArena, read_wasm_text
 from tests.sssv_phase3.test_sssv_p4c_e2e_quarantine import SOURCE
-from tests.sssv_phase3.test_sssv_p3 import parse_host_integer
+from src.host.sssv_adapter import parse_host_integer
+from tests.sssv_phase3.host_integer_corpus import malformed_host_integer_corpus
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,12 +85,7 @@ class SSSVPhase4DBreachHunterTests(unittest.TestCase):
         return int(result[0]), int(result[1])
 
     def test_a_host_integer_boundary_deterministic_corpus(self):
-        rng = random.Random(self.seed)
-        malformed = [
-            "", "abc", "12.5", "١٢٣", "9" * 40, "+", "0x1A",
-            "\u2003417", "417\u2003", "\u00a0417",
-        ]
-        malformed.extend("".join(rng.choice("abcXYZ!?") for _ in range(rng.randint(1, 24))) for _ in range(90))
+        malformed = malformed_host_integer_corpus(self.seed)
         invoke = Mock(return_value={"result": "accepted"})
         state = {"balance": 417}
         for index, raw in enumerate(malformed):

@@ -1561,3 +1561,70 @@ The R1 fixture contained one PROVEN aggregate act-contract obligation for an act
 Z3 remains in the trusted computing base. P4.0 re-solves the query independently but does not check an LFSC proof object; a small proof-object checker remains future research and **OPEN**. Recheck verifies the verdict relative to the embedded query; the query/source correspondence remains anchored by the signed `source_files_hash` and source audit, not independently re-derived during recheck. A signer who maliciously rebuilds all evidence consistently represents a full signing-key compromise and is outside scope. R6 primes the Z3 runtime before forbidding `ctypes.CDLL`; it demonstrates that the artifact itself is not loaded or executed, not that the native Z3 solver is outside the TCB.
 
 No lowering, emitter, broker, or SSSV fixture was changed. No assertion, mutation gate, trust budget, or UNKNOWN/PROVEN rule was weakened.
+
+
+## P5 — SSSV Production Host Adapter + Reference Web Demo (2027-01-01)
+
+P5 integrates the checked-in SSSV Phase 3 integer/boolean validator into a reference host application. Product host parsing now lives in `src/host/sssv_adapter.py`; Phase 3, Phase 4-C and Phase 4-D harnesses import that single parser. The Phase 4-D malformed integer corpus is factored into a shared deterministic test helper, retaining its original seed, malformed input set, random generation and ASCII-whitespace compatibility control.
+
+`SSSVHostValidator` normalizes the host input before dispatch and calls the existing `execute_authenticated_wasm_fd` function. It does not add a second WASM executor or fall back to an interpreter. Authentication failures propagate as errors. Existing runtime guard failures and WASM traps become `QUARANTINED`; host parsing failures become `REJECTED_HOST`; authenticated `Result<Int,Int>` values become `VALIDATED`.
+
+The existing authenticated WASM executor was extended to support the exact Phase 4-B `Result<Int,Int>` sret and multi-value ABI layouts and signed Int argument values required by the checked-in fixture. This is a runtime adapter/decoder change in the existing authenticated path only. No compiler, DSA, lowering, broker implementation, or SSSV source fixture was changed.
+
+The standard-library WSGI reference demo in `examples/sssv_web_demo/` exposes `POST /validate`: REJECTED_HOST maps to HTTP 400, QUARANTINED to HTTP 422 without state commit, and VALIDATED to HTTP 200. The pure request handler returns proposed state without mutating caller state; the WSGI wrapper commits only a VALIDATED ResultOk. Authentication failures are errors and have no fallback path.
+
+### P5 RED history — preserved
+
+- **Runner #760**, run ID `53104903822`, tested commit `cf09f11f2a8f006c32cc093178e93cf08267b734`, RED. Raw failure from the unified v0.1.1 unit suite:
+  ```text
+  ERROR: setUpClass (host.test_sssv_host_adapter.SSSVHostAdapterTests)
+  Traceback (most recent call last):
+    File "/home/runner/work/Shera/Shera/tests/host/test_sssv_host_adapter.py", line 77, in setUpClass
+      raise AssertionError(
+  AssertionError: strict signed WASM build failed (8)
+  stdout:
+
+  stderr:
+  {
+    "status": "POLICY_REJECTED",
+    "policy": "sssv-phase3-integer-boolean",
+    "failures": [
+      {
+        "module": "examples.sssv_phase3.strict_ledger",
+        "import_chain": "examples.sssv_phase3.main -> examples.sssv_phase3.strict_ledger",
+        "reason": "UNKNOWN: module trust ledger is missing: /home/runner/work/Shera/Shera/.shera/modules/d0f99a8afa3a03dc5b9d26ae8beead4f195fa7431d5ae9dd3657964badef54b1.ledger.json"
+      }
+    ],
+    "summary": "Native build ditolak: bukti mutation untuk graf bring tidak valid.",
+    "artifact_emitted": false
+  }
+
+  Ran 602 tests in 25.813s
+  FAILED (errors=1)
+  ```
+  Diagnosis: the P5 test attempted a strict native/WASM build of `examples/sssv_phase3/main.sx` in the repository checkout without first creating the bring module trust ledger for `examples.sssv_phase3.strict_ledger`. The existing strict bring-mutation gate correctly rejected the build and emitted no artifact. This was a P5 test setup/order defect, not a reason to weaken or bypass the gate.
+  Fix: isolate a temporary SSSV project, copy the existing main/strict_ledger/policy/spec inputs, run `shera build --tier=2 --policy=development` in that project to create its normal module trust ledger, then run the signed strict `build-native --target wasm32` in the same project. The strict module trust gate remains active. Fix commit: `8736ec1ef9150b75865307ab1c03080538e81f8b`.
+
+Runner #761 then completed with GitHub Actions API status `completed` and conclusion **SUCCESS**. Both the `validate` job and the M2 archival diagnostics (non-blocking) job concluded `success`.
+
+### P5 final acceptance evidence
+
+Runner #761 (run ID `53105247034`, tested head `8736ec1ef9150b75865307ab1c03080538e81f8b`) ran the dedicated CI command `python -m unittest tests.host.test_sssv_host_adapter -v` and reported:
+
+```text
+test_http_handler_maps_400_422_200_without_socket_and_commits_only_validated ... ok
+test_malformed_host_corpus_is_rejected_before_wasm_dispatch ... ok
+test_parity_vectors_match_authenticated_wasm_result_tags_and_values ... ok
+test_tampered_signed_wasm_is_rejected_before_wasmtime_module_creation ... ok
+test_wsgi_application_uses_same_http_mapping_without_network ... ok
+Ran 5 tests in 0.596s
+OK
+```
+
+The final run's full v0.1.1 unit suite reported `Ran 607 tests in 36.355s` and `OK`. The same run passed P3, P3.1, P4.0, Phase 3, Phase 4-C, Phase 4-D, the cross-layer adversarial trust trial, and the final build/integration steps. The new P5 acceptance step was placed immediately after P4.0 as requested.
+
+### Explicit P5 limits
+
+The reference web app uses the standard-library WSGI server and process-local in-memory state; it is single-threaded. It does not prove durable transactions, multi-process concurrency, HTTP caller authentication/authorization, deployment hardening, or GC/lifetime safety. Concurrency and GC/lifetime stress remain OPEN. The demonstration covers the checked-in Phase 3 integer/boolean SSSV fixture and existing `Result<Int,Int>` WASM ABI, not arbitrary Shera applications or all WASM ABI types. It is an end-to-end reference integration milestone, not a production-readiness certification.
+
+No assertions, mutation gates, trust budgets, broker behavior, compiler/DSA/lowering behavior, or SSSV source fixtures were weakened or changed. RED #760 remains preserved above with its exact trust-gate rejection and measured correction.

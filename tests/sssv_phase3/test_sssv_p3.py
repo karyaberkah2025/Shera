@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import re
 import os
 import shutil
 import tempfile
@@ -12,22 +11,11 @@ from pathlib import Path
 
 from src.cli.main import main as shera_main
 from src.ledger.module_trust import module_ledger_path
+from src.host.sssv_adapter import parse_host_integer
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PHASE_ROOT = "examples/sssv_phase3"
 
-
-def parse_host_integer(raw: str) -> int:
-    """Normalize an ASCII decimal host value before dispatching it to Shera."""
-    if not isinstance(raw, str):
-        raise ValueError("host integer input must be text")
-    normalized = raw.strip(" \t\r\n")
-    if not re.fullmatch(r"[+-]?[0-9]+", normalized):
-        raise ValueError("host integer must be ASCII decimal")
-    value = int(normalized, 10)
-    if not -(1 << 63) <= value < (1 << 63):
-        raise ValueError("host Int is outside signed Int64")
-    return value
 
 
 class SSSVPhase3AcceptanceTests(unittest.TestCase):
