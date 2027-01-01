@@ -74,7 +74,7 @@ jobs:
       - name: B6 native acceptance orchestration and canonical conformance (shell-only)
         run: |
           set -euo pipefail
-          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify_compat_main.c native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
           cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_acceptance_runner_compat_main.c native/shera_acceptance_runner.c -o ./shera-acceptance-runner -ljson-c
           chmod +x ./shera-pkg-verify ./shera-acceptance-runner
           ./shera-acceptance-runner tests/fixtures/canonical_json/acceptance-suite.json
