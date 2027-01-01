@@ -163,11 +163,29 @@ static int decode_signature(const char *encoded, unsigned char signature[64]) {
 static void skip_json_ws(const char **p) {
     while (**p == ' ' || **p == '\n' || **p == '\r' || **p == '\t') ++(*p);
 }
+static int is_hex_digit(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
 static const char *json_string_end(const char *p) {
-    const char *q = p + 1;
+    const unsigned char *q = (const unsigned char *)p + 1;
     while (*q) {
-        if (*q == '\\') { if (!q[1]) return NULL; q += 2; continue; }
-        if (*q == '"') return q + 1;
+        if (*q == '"') return (const char *)q + 1;
+        if (*q < 0x20U) return NULL;
+        if (*q == '\\') {
+            ++q;
+            if (*q == '"' || *q == '\\' || *q == '/' || *q == 'b' ||
+                *q == 'f' || *q == 'n' || *q == 'r' || *q == 't') {
+                ++q;
+                continue;
+            }
+            if (*q == 'u') {
+                int i;
+                ++q;
+                for (i = 0; i < 4; ++i, ++q) if (!is_hex_digit((char)*q)) return NULL;
+                continue;
+            }
+            return NULL;
+        }
         ++q;
     }
     return NULL;
@@ -484,7 +502,7 @@ static int canonicalize_manifest(const char *path) {
     if (!read_file(path, &input, &length)) return 2;
     tokener = json_tokener_new();
     if (!tokener) { free(input); return 2; }
-    json_tokener_set_flags(tokener, JSON_TOKENER_STRICT);
+    json_tokener_set_flags(tokener, JSON_TOKENER_VALIDATE_UTF8);
     root = json_tokener_parse_ex(tokener, input, (int)length);
     error = json_tokener_get_error(tokener);
     parsed = json_tokener_get_parse_end(tokener);
@@ -547,7 +565,7 @@ int main(int argc, char **argv) {
     if (!read_file(argv[1], &manifest, &length)) return 2;
     tokener = json_tokener_new();
     if (!tokener) { free(manifest); return 2; }
-    json_tokener_set_flags(tokener, JSON_TOKENER_STRICT);
+    json_tokener_set_flags(tokener, JSON_TOKENER_VALIDATE_UTF8);
     root = json_tokener_parse_ex(tokener, manifest, (int)length);
     error = json_tokener_get_error(tokener); parsed = json_tokener_get_parse_end(tokener);
     while (parsed < length && (manifest[parsed] == ' ' || manifest[parsed] == '\n' || manifest[parsed] == '\r' || manifest[parsed] == '\t')) ++parsed;
