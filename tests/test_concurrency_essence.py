@@ -9,7 +9,7 @@ from src.parser.parser import parse
 
 class ConcurrencyEssenceTests(unittest.TestCase):
     def test_channel_payload_type_is_bound_into_act_essence(self):
-        source = """realm tests.essence.channel
+        source = """realm tests.essence_channel
 act make_queue [] give Bool {
     hold queue ~ channel<Int32> = channel<Int32>
     give false
@@ -21,12 +21,13 @@ act make_queue [] give Bool {
         self.assertNotEqual(essence_hash(int32_act), essence_hash(int64_act))
 
     def test_spawn_and_await_cancellation_are_canonical_json(self):
-        source = """realm tests.essence.lifecycle
+        source = """realm tests.essence_lifecycle
 act lifecycle [] give Bool {
+    hold queue ~ channel<Int32> = channel<Int32>
     spawn[worker] move[item] {
         give false
     }
-    await receive[channel] on_cancel {
+    await receive[queue] on_cancel {
         give false
     }
     give true
