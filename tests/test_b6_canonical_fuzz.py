@@ -62,7 +62,13 @@ class CanonicalDifferentialFuzzTests(unittest.TestCase):
                     [str(binary), "--canonicalize", str(path)],
                     capture_output=True, timeout=1,
                 )
-                self.assertEqual(result.returncode == 0, accepted, raw)
+                try:
+                    json.loads(raw, parse_constant=lambda token: (_ for _ in ()).throw(ValueError(token)))
+                    python_accepts = True
+                except (json.JSONDecodeError, ValueError):
+                    python_accepts = False
+                self.assertEqual(python_accepts, accepted, raw)
+                self.assertEqual(result.returncode == 0, python_accepts, raw)
 
             # Duplicate policy is separate from syntax and compares decoded keys.
             for index, raw in enumerate((

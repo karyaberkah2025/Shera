@@ -426,7 +426,6 @@ static int verify_ed25519(struct json_object *root, const char *key_path) {
     {
         struct json_object *ordered = NULL;
         if (!canonical_copy(payload, &ordered)) goto rejected;
-        if (!ordered) goto rejected;
         canonical = json_object_to_json_string_ext(ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
         context = EVP_MD_CTX_new();
         if (canonical && context &&
@@ -539,7 +538,6 @@ static int canonicalize_manifest(const char *path) {
         }
     }
     if (!canonical_copy(payload, &ordered)) { fprintf(stderr, "canonicalize: canonical copy failed\n"); goto done; }
-    if (!ordered) goto done;
     serialized = json_object_to_json_string_ext(
         ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
     if (!serialized) { fprintf(stderr, "canonicalize: serialization failed\n"); goto done; }

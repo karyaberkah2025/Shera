@@ -9,7 +9,7 @@
     },
     {
       "binary": "./shera-pkg-verify",
-      "args": ["--canonicalize", "tests/fixtures/canonical_json/duplicate-key.json"],
+      "args": ["--canonicalize", "tests/fixtures/canonical_json/rejection/duplicate-key.json"],
       "expect_exit": 1,
       "expect_stderr_substring": "duplicate keys",
       "timeout_ms": 2000
