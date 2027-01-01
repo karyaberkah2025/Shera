@@ -2,7 +2,7 @@
 
 **Status:** design proposal only; no proof exporter, checker, compiler, loader, tests, or CI changes are implemented by this document.  
 **Audit base:** `main` at `8e9185254a0b29b1786451b5f1ed6883b828e907` (P7 merge, PR #63).  
-**Decision:** **NOT YET FEASIBLE for the complete current DSA fragment.** A bounded integer/Boolean SSSV feasibility spike is justified. Z3 remains in the trusted computing base (TCB) until a small independent checker accepts real proof objects and adversarial rejection criteria pass.
+**Decision:** **NOT YET FEASIBLE for the complete current DSA fragment.** A bounded integer/Boolean SSSV feasibility spike is justified. Z3 remains in the trusted computing base (TCB) until an independent checker with a non-vacuous soundness argument accepts real proof objects and adversarial rejection criteria pass.
 
 ## 1. Scope and non-goals
 
@@ -164,7 +164,7 @@ References: [cvc5 Alethe proof-output documentation](https://cvc5.github.io/docs
 
 The Z3 C API exposes `Z3_solver_get_proof`. Proof generation must be enabled before context creation using `Z3_set_param_value(cfg, "proof", "true")`; SMT-LIB scripts can use `:produce-proofs true` before declarations/assertions and `(get-proof)` after an UNSAT check. This confirms extraction capability, not independent proof validation. The emitted proof representation is solver-specific rather than a portable standardized certificate.
 
-There is also an official Z3 F*/Pulse proof-checking effort in the Z3 repository. Its documented components include proof calculi, verified Pulse checkers, semantic rewrite recognizers, native proof marshaling, and a standalone OCaml executable that accepts SMT-LIB. This is materially more relevant than assuming Shera must write a checker from scratch. It must nevertheless be treated as an upstream candidate, not an already-qualified Shera dependency.
+There is also an official Z3 F*/Pulse proof-checking effort in the Z3 repository. Its documented components include proof calculi, verified Pulse checkers, semantic rewrite recognizers, native proof marshaling, and a standalone OCaml executable that accepts SMT-LIB. **The verified in-memory Pulse checker developments are not linked into the standalone native CLI**; they are separate developments and must not be conflated with the native CLI's current guarantees. This is materially more relevant than assuming Shera must write a checker from scratch. It must nevertheless be treated as an upstream candidate, not an already-qualified Shera dependency.
 
 The upstream technical report dated 2026-10-31 makes the assurance boundary unusually explicit:
 
