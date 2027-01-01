@@ -22,12 +22,20 @@ Shera is in an early core-implementation phase. It is a real, executable languag
 | Native shared objects and executables | Implemented for restricted subsets | Scalar ABI and authenticated manifest paths; strict executable loading currently relies on Linux /proc/self/fd |
 | WebAssembly | Implemented for admitted freestanding targets | Bounded scalar and selected Result ABI; only explicitly registered host imports are supported |
 | E4 bounded generics | Accepted for bounded Phase 1 | The admitted max[T ~ Ord] fixture has concrete Int and direct-Text specializations; this is not unrestricted generic programming |
-| Shera source test runner | Implemented | Manifest-driven .sx test cases with run, prove, breach, and unknown expectations |
+| Shera source test runner | Implemented | Manifest-driven .sx cases support Python-interpreter/verifier modes and selected native standalone-executable acceptance cases; native mode checks process exit, guard diagnostics, and exact scalar results |
 | File read/write capabilities | Implemented for bounded operations | Host-minted, scoped capabilities with path and file-type restrictions |
 
 Mekanisme integritas ini mendeteksi inkonsistensi antara sumber daya dan artefak yang tercatat.
 
 Validasi tanda tangan dan manifest mengikat artefak pada kunci yang dipercaya, tetapi tidak membuktikan identitas pembuat. Pemeriksaan deteksi saja dapat melaporkan inkonsistensi tanpa memperbarui ledger.
+
+
+### Native acceptance execution
+
+The E4 bounded-generic runtime acceptance path includes native standalone-executable cases driven by \`shera test\`. For each native case, the runner creates an ephemeral Ed25519 private key, invokes \`build-native --exe\`, and launches the emitted executable with \`subprocess.run(shell=False)\` under a timeout. Exit code 0 is checked against the exact JSON scalar result; an expected exit code 6 is accepted only when the native runtime reports its guard failure diagnostic. Other exit codes, missing diagnostics, timeouts, build failures, or result mismatches fail the suite.
+
+This native path currently covers the bounded E4 integer specialization and a runtime guard negative control. The negative control exercises an ask guard: a statically established vow BREACH is rejected by the native build before an executable is emitted (exit 4), so this phase does not claim a runtime vow-failure control. Text generic specialization remains covered by the existing WASM/interpreter acceptance path; the standalone executable argv wrapper does not claim Text ABI support. Compiler-internal and verifier tests remain Python-based.
+
 
 ## Current technical boundaries
 

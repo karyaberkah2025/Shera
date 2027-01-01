@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, time, traceback
+import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, tempfile, time, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
 from src.compiler.monomorphize import monomorphize_program, GenericInstantiationError
@@ -2375,7 +2375,7 @@ def _load_shera_test_manifest(directory):
             raise ValueError(f"{label} must be an object")
         mode=item.get("mode")
         required={"id","file","act","mode"}
-        allowed=required|({"args"} if mode=="run" else set())|({"expected"} if mode=="run" and "expected" in item else set())
+        allowed=required|({"args"} if mode in ("run","native") else set())|({"expected"} if mode in ("run","native") and "expected" in item else set())|({"expected_exit"} if mode=="native" else set())
         if set(item)!=allowed:
             missing=sorted(required-set(item))
             extra=sorted(set(item)-allowed)
@@ -2386,8 +2386,8 @@ def _load_shera_test_manifest(directory):
         if test_id in seen_ids:
             raise ValueError(f"duplicate suite test id: {test_id}")
         seen_ids.add(test_id)
-        if mode not in ("run","prove","breach","unknown"):
-            raise ValueError(f"{test_id}: mode must be run, prove, breach, or unknown")
+        if mode not in ("run","prove","breach","unknown","native"):
+            raise ValueError(f"{test_id}: mode must be run, prove, breach, unknown, or native")
         file_name=item["file"]
         if not isinstance(file_name,str) or not file_name.strip():
             raise ValueError(f"{test_id}: file must be a non-empty relative path")
@@ -2418,10 +2418,19 @@ def _load_shera_test_manifest(directory):
             "act":item["act"],
             "mode":mode,
         }
-        if mode=="run":
+        if mode in ("run","native"):
             if "args" not in item or not isinstance(item["args"],list):
-                raise ValueError(f"{test_id}: run mode requires a JSON array 'args' (use [] for no arguments)")
+                raise ValueError(f"{test_id}: {mode} mode requires a JSON array 'args' (use [] for no arguments)")
             entry["args"]=item["args"]
+            if mode=="native":
+                expected_exit=item.get("expected_exit")
+                if type(expected_exit) is not int or expected_exit not in (0,6):
+                    raise ValueError(f"{test_id}: native mode requires expected_exit 0 or 6")
+                entry["expected_exit"]=expected_exit
+                if expected_exit==0 and "expected" not in item:
+                    raise ValueError(f"{test_id}: native expected_exit 0 requires an exact JSON 'expected' result")
+                if expected_exit==6 and "expected" in item:
+                    raise ValueError(f"{test_id}: native expected_exit 6 must not declare a result")
             if "expected" in item:
                 entry["expected"]=item["expected"]
         entries.append(entry)
@@ -2443,7 +2452,7 @@ def _load_shera_test_manifest(directory):
 
 
 def cmd_test(args):
-    """Execute a manifest-driven test suite whose program cases are written in Shera."""
+    """Execute Shera source tests and explicitly selected native-binary acceptance cases."""
     try:
         root,entries=_load_shera_test_manifest(args.directory)
     except (OSError,ValueError,TypeError,json.JSONDecodeError) as exc:
@@ -2451,7 +2460,60 @@ def cmd_test(args):
         return EXIT["syntax"]
 
     program_cache={}
+    native_build_cache={}
+    native_temp_root=Path(tempfile.mkdtemp(prefix="shera-native-tests-"))
     results=[]
+
+    def native_executable(entry):
+        source=entry["source"]
+        source_key=str(source)
+        cache_key=(source_key,entry["act"])
+        if cache_key in native_build_cache:
+            return native_build_cache[cache_key]
+
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        build_dir=native_temp_root/hashlib.sha256(source_key.encode("utf-8")).hexdigest()[:16]
+        build_dir.mkdir(parents=True,exist_ok=True)
+        private_key=Ed25519PrivateKey.generate()
+        key_path=build_dir/"ephemeral-ed25519-private.pem"
+        key_path.write_bytes(private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ))
+        output_dir=build_dir/"native"
+        command=[
+            sys.executable,"-m","src.cli.main","build-native",str(source),
+            "--exe","--signing-key",str(key_path),"--output",str(output_dir),
+        ]
+        built=subprocess.run(
+            command,cwd=Path.cwd(),capture_output=True,text=True,
+            timeout=120,shell=False,
+        )
+        if built.returncode!=0:
+            detail=(built.stderr or built.stdout or "native compiler returned no diagnostic").strip()
+            raise RuntimeError(f"native build failed (exit {built.returncode}): {detail}")
+
+        manifest=json.loads((output_dir/"manifest.json").read_text(encoding="utf-8"))
+        artifact=next((
+            item for item in manifest.get("artifacts",[])
+            if item.get("act")==entry["act"]
+            and item.get("kind")=="standalone-executable"
+        ),None)
+        if artifact is None:
+            available=[item.get("act") for item in manifest.get("artifacts",[])]
+            raise RuntimeError(f"native executable for act {entry['act']!r} is missing; built acts: {available}")
+        binary_name=artifact.get("binary")
+        if not isinstance(binary_name,str) or Path(binary_name).name!=binary_name:
+            raise RuntimeError("native manifest contains an invalid executable path")
+        executable=output_dir/binary_name
+        if not executable.is_file():
+            raise RuntimeError(f"native executable was not emitted: {binary_name}")
+        native_build_cache[cache_key]=executable
+        return executable
+
     for entry in entries:
         result={
             "id":entry["id"],"file":entry["file"],"act":entry["act"],
@@ -2461,12 +2523,16 @@ def cmd_test(args):
         cache_key=str(source)
         if cache_key not in program_cache:
             try:
-                program_cache[cache_key]=parse(source.read_text(encoding="utf-8"))
+                parsed=parse(source.read_text(encoding="utf-8"))
+                needs_specialization=any(
+                    item["mode"]=="native" and item["source"]==source for item in entries
+                )
+                program_cache[cache_key]=monomorphize_program(parsed) if needs_specialization else parsed
             except Exception as exc:
                 program_cache[cache_key]=exc
         cached=program_cache[cache_key]
         if isinstance(cached,Exception):
-            result["reason"]=f"source parse failed: {cached}"
+            result["reason"]=f"source parse or specialization failed: {cached}"
             results.append(result)
             continue
         program=cached
@@ -2477,7 +2543,56 @@ def cmd_test(args):
 
         try:
             mode=entry["mode"]
-            if mode=="run":
+            if mode=="native":
+                arguments=[]
+                for value in entry["args"]:
+                    if isinstance(value,bool):
+                        arguments.append("true" if value else "false")
+                    elif isinstance(value,int):
+                        arguments.append(str(value))
+                    else:
+                        raise ValueError("native argv accepts JSON integers and booleans only")
+                executable=native_executable(entry)
+                executed=subprocess.run(
+                    [str(executable),*arguments],
+                    cwd=Path.cwd(),capture_output=True,text=True,
+                    timeout=10,shell=False,
+                )
+                result["native_exit_code"]=executed.returncode
+                expected_exit=entry["expected_exit"]
+                if executed.returncode!=expected_exit:
+                    diagnostic=(executed.stderr or executed.stdout or "native process returned no diagnostic").strip()
+                    result["reason"]=(
+                        f"native executable exited {executed.returncode}; "
+                        f"expected exit {expected_exit}: {diagnostic}"
+                    )
+                elif expected_exit==6:
+                    diagnostic=(executed.stderr or "").strip()
+                    if "runtime guard failure" not in diagnostic:
+                        result["reason"]=(
+                            "native executable returned expected exit 6 without the runtime guard diagnostic: "
+                            +diagnostic
+                        )
+                    else:
+                        result["passed"]=True
+                        result["reason"]="native executable hit the expected runtime guard (exit 6)"
+                else:
+                    try:
+                        payload=json.loads(executed.stdout)
+                        actual=payload["result"]
+                    except (json.JSONDecodeError,KeyError,TypeError) as exc:
+                        raise RuntimeError(f"native executable emitted invalid JSON result: {exc}") from exc
+                    result["actual"]=actual
+                    result["expected"]=entry["expected"]
+                    if actual!=entry["expected"]:
+                        result["reason"]=(
+                            "native runtime completed but result differs: expected "
+                            +repr(entry["expected"])+", received "+repr(actual)
+                        )
+                    else:
+                        result["passed"]=True
+                        result["reason"]="native executable exited 0 and returned the expected result"
+            elif mode=="run":
                 validation=check(program)
                 if validation.errors:
                     result["reason"]="type-check failed: "+"; ".join(validation.errors)
@@ -2527,11 +2642,15 @@ def cmd_test(args):
                         result["reason"]=f"expected UNKNOWN, received {report.verdict}: {report.explanation}"
                     else:
                         result["reason"]="unsupported or undecided obligation remained UNKNOWN"
+        except subprocess.TimeoutExpired:
+            result["passed"]=False
+            result["reason"]="native process timed out"
         except Exception as exc:
             result["passed"]=False
             result["reason"]=f"{type(exc).__name__}: {exc}"
         results.append(result)
 
+    shutil.rmtree(native_temp_root,ignore_errors=True)
     passed=sum(1 for item in results if item["passed"])
     failed=len(results)-passed
     report={
@@ -2559,7 +2678,9 @@ def cmd_test(args):
         detail=item.get("reason","")
         if item["mode"]=="breach" and item.get("counter_example"):
             detail += "; counterexample: "+_format_counterexample(item["counter_example"])
-        elif item["mode"]=="run" and item["passed"]:
+        elif item["mode"]=="native" and item["passed"] and item.get("native_exit_code")==6:
+            detail += "; expected native guard exit: 6"
+        elif item["mode"] in ("run","native") and item["passed"]:
             detail += "; result: "+json.dumps(item.get("actual"),ensure_ascii=False,default=repr)
         elif item["mode"] in ("prove","unknown"):
             detail += "; observed: "+str(item.get("observed","UNKNOWN"))

@@ -134,6 +134,39 @@
         "Aé🙂"
       ],
       "expected": 7
+    },
+    {
+      "id": "e4.native.max_int.pass",
+      "file": "native_e4_max.sx",
+      "act": "max_Int",
+      "mode": "native",
+      "args": [
+        7,
+        3
+      ],
+      "expected": 7,
+      "expected_exit": 0
+    },
+    {
+      "id": "e4.native.guard.pass",
+      "file": "native_e4_max.sx",
+      "act": "positive_guard",
+      "mode": "native",
+      "args": [
+        7
+      ],
+      "expected": 7,
+      "expected_exit": 0
+    },
+    {
+      "id": "e4.native.guard.fail",
+      "file": "native_e4_max.sx",
+      "act": "positive_guard",
+      "mode": "native",
+      "args": [
+        0
+      ],
+      "expected_exit": 6
     }
   ]
 }

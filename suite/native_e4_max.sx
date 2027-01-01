@@ -1,0 +1,19 @@
+realm suite.native_e4_max
+
+act max[T ~ Ord] [a ~ T, b ~ T] give T
+    pact
+        vow result >= a
+        vow result >= b
+{
+    give flow a >= b then a else b
+}
+
+seal sample_int ~ Int = max[Int][7, 3]
+
+act positive_guard [x ~ Int8] give Int8
+    pact
+        ask x > 0
+        vow result == x
+{
+    give x
+}
