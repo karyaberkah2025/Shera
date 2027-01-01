@@ -87,7 +87,7 @@ static struct json_object *canonical_copy(struct json_object *value) {
 static int decode_signature(const char *encoded, unsigned char signature[64]) {
     size_t length = strlen(encoded); int decoded;
     unsigned char temporary[66];
-    if (length != 88U || encoded[87] != '=' || encoded[86] == '=') return 0;
+    if (length != 88U || encoded[86] != '=' || encoded[87] != '=') return 0;
     decoded = EVP_DecodeBlock(temporary, (const unsigned char *)encoded, (int)length);
     if (decoded != 66) return 0;
     memcpy(signature, temporary, 64U);
@@ -141,7 +141,6 @@ static int verify_ed25519(struct json_object *root, const char *key_path) {
         if (!ordered) goto rejected;
         canonical = json_object_to_json_string_ext(ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
         context = EVP_MD_CTX_new();
-        if (canonical) fprintf(stderr, "DEBUG_CANONICAL=%s\\n", canonical);
         if (canonical && context &&
             EVP_DigestVerifyInit(context, NULL, NULL, NULL, key) == 1 &&
             EVP_DigestVerify(context, signature, sizeof(signature),
