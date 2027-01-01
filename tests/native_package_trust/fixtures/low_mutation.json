@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "demo.weak",
+  "version": "1.0.0",
+  "source_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mutation_score": 0.42,
+  "mutation_unknown_count": 0,
+  "obligations_summary": {
+    "total": 1,
+    "by_verdict": {"PROVEN": 1, "UNKNOWN": 0, "BREACH": 0, "NOT_RUN": 0},
+    "realms": [{"realm": "demo.weak", "by_verdict": {"PROVEN": 1, "UNKNOWN": 0, "BREACH": 0, "NOT_RUN": 0}}]
+  },
+  "signature": {"algorithm": "Ed25519", "key_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="}
+}

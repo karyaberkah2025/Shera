@@ -1,47 +1,48 @@
 # Package Manager Progress — Jalur B
 
 **Last updated:** 2027-01-01  
-**Phase:** B1 — Native Package Trust Verification foundation  
-**Branch:** b1-native-package-trust-verification  
-**Base:** main at 32285eb09bd4b636f20c117885267ab871e0f95a (A5/A6 merge)
+**Phase:** B2 — Native Trust Verification Binary PoC  
+**Branch:** b2-native-package-verify-poc  
+**Base:** main at e6b5f46fbdbd80788ef0c04001d0ed1982f9374e (B1 merge)
 
-## Facts established from repository inspection
+## Verified repository baseline
 
-- A5/A6 concurrency work is already merged into main at [32285eb](https://github.com/karyaberkah2025/Shera/commit/32285eb09bd4b636f20c117885267ab871e0f95a).
-- Existing native artifact authentication is implemented in [src/ledger/native_auth.py](https://github.com/karyaberkah2025/Shera/blob/main/src/ledger/native_auth.py): it checks an Ed25519 envelope, trusted key identity, the signed manifest payload, proof leaves/root, and the selected binary digest.
-- Existing shera test supports a native suite mode that builds and executes the exact standalone native executable selected from its manifest. The suite driver itself is currently Python-hosted; [docs/tooling/testing.md](https://github.com/karyaberkah2025/Shera/blob/main/docs/tooling/testing.md) explicitly records that compiler-internal/verifier tests remain Python-based.
-- B1 adds a closed schema-v1 package manifest contract and a dependency-free Python reference policy gate. The reference gate requires the caller to authenticate Ed25519 first; it does not claim signature cryptography is complete in this B1 slice.
-- B1 adds native-executable .sx acceptance vectors for the mutation threshold and critical-realm UNKNOWN decision. These exercise equivalent policy predicates in generated native binaries; they do not yet exercise a native JSON parser or Ed25519 package-signature verifier.
+- B1 is merged into main at [e6b5f46](https://github.com/karyaberkah2025/Shera/commit/e6b5f46fbdbd80788ef0c04001d0ed1982f9374e).
+- B1's .sx tests prove native execution of policy predicates, not native JSON parsing or package signature verification.
+- `src/ledger/package_trust.py` remains a Python reference implementation. It is not the runtime engine of the B2 C executable.
 
-## Implemented in this branch
+## Native Verification PoC
 
-- docs/rfc/package-manifest-spec.md: canonical manifest, Ed25519 envelope, source hash, obligation summary, mutation score, and fail-closed policy.
-- src/ledger/package_trust.py: standard-library-only manifest validation and trust-budget decision.
-- tests/ledger/test_package_trust.py: reference-policy edge-case tests.
-- tests/native_package_trust/: native .sx policy-gate suite, invoked with shera test.
-- CI step for the native policy-gate suite.
+### Implemented in this branch
 
-## Verified acceptance evidence
+- `native/shera_pkg_verify.c` is a standalone C program. It receives exactly two arguments: a manifest path and a public-key PEM path.
+- The C binary reads the manifest itself (maximum 1 MiB), parses JSON with the native `json-c` library, checks `mutation_score >= 0.80`, and rejects `UNKNOWN` or `BREACH` counts in listed realms.
+- For this PoC, every listed realm is treated as critical. This is intentionally fail-closed and conservative because the current manifest contract does not yet carry an authenticated critical-realm policy.
+- Exit contract: 0 means the implemented native policy predicates passed; 1 means malformed/rejected manifest or trust-budget failure; 2 means invocation or input-file failure.
+- `tests/native_package_trust/run_native_poc.py` is only a thin orchestrator: it compiles the C source, launches the resulting executable against three JSON fixtures, and asserts the executable's actual exit code and output. Python does not evaluate the trust decision.
+- CI installs `libjson-c-dev` and runs this binary PoC separately from the existing Shera .sx policy suite.
 
-- Implementation commit: [aa8f065949666d98280169e9a9af2dce57bc6a2b](https://github.com/karyaberkah2025/Shera/commit/aa8f065949666d98280169e9a9af2dce57bc6a2b).
-- GitHub Actions Runner #851, run ID `53151860453`: [API conclusion SUCCESS](https://github.com/karyaberkah2025/Shera/actions/runs/53151860453). The `validate` job and the separate non-blocking M2 archival diagnostics job both completed successfully.
-- The CI step `shera test tests/native_package_trust` reported **5/5 native executable cases passed**: mutation threshold accepted/rejected, critical UNKNOWN rejected without explicit allowance, UNKNOWN accepted only with explicit allowance, and the no-UNKNOWN control.
-- The full unittest discovery acceptance reported **648 tests passed**, repeated twice with `OK`. The nine `PackageTrustTests` reference-policy cases are included in the full discovery output and each reported `ok`.
-- No claim is made that the entire package manager is native yet: the current suite orchestration is Python-hosted, and package JSON/Ed25519 authentication plus the `shera pkg verify` build choke-point remain OPEN as documented below.
+### Explicit limits — not yet implemented
+
+- **Ed25519 is NOT verified by this PoC.** The PEM file is checked for readability only. The fixture signature is test data, not authenticated evidence. Do not use this executable as a production package-authentication gate.
+- Source-hash recomputation, complete schema/canonical-JSON validation, aggregate-versus-per-realm count consistency, authenticated policy loading, and signature binding are not yet implemented in the C binary.
+- `json-c` is an external native C dependency; this PoC removes Python/JavaScript from the verification decision, but it is not yet a self-contained toolchain with zero external libraries.
+- Duplicate JSON object-key rejection is not guaranteed by this PoC's current json-c parsing path and remains a hardening item.
+- The public-key argument is reserved for the next Ed25519 integration step; it must not be interpreted as proof that the signature has been checked.
+
+## Test evidence
+
+- The B2 executable test is wired into GitHub Actions as `B2 native package manifest verifier PoC`.
+- Runner #856, run ID `53154107530`: [GitHub Actions API conclusion SUCCESS](https://github.com/karyaberkah2025/Shera/actions/runs/53154107530). Both `validate` and the separate non-blocking M2 archival diagnostics job completed successfully.
+- Native executable output from that run: `valid.json` exit 0; `low_mutation.json` exit 1 with `mutation_score 0.420000 is below 0.80`; `critical_unknown.json` exit 1 with `UNKNOWN obligation in realm 'demo.unknown'`. Final harness line: `NATIVE PACKAGE VERIFY POC: 3/3 executable cases passed`.
+- The same Runner's repository hygiene test `test_h2_repo_file_domains_and_every_sx_source_parse` passed after the C source was moved to `native/`.
+- **Native verification PoC implemented and tested.** Runner #856 compiled and executed the standalone C binary: valid manifest returned exit 0; low mutation score returned exit 1; critical-realm UNKNOWN returned exit 1. The same Runner completed the full `validate` job with conclusion SUCCESS. The first Runner's file-domain failure was corrected by placing the handwritten C implementation under `native/`.
+- Full-suite status is determined by the complete GitHub Actions run, not by this PoC step alone.
 
 ## Path to Zero Python
 
-The immediate acceptance vector is written in Shera .sx and run in native mode by shera test. Each case is compiled to a standalone executable and the test asserts the executable's real exit/result, so the trust predicates are not validated only by a Python mock. The Python policy module uses only the standard library and is a temporary reference implementation.
+The native C binary is the trust-decision engine in this PoC. Python is used only to compile/launch the executable and assert its process exit codes, analogous to a temporary harness. The next migration removes even that harness from the product path: add a native `shera pkg verify` command that invokes the compiled verifier directly, then move the test orchestration into the already-native `shera test` execution model or a small C/WASM acceptance runner. Python may remain in CI for unrelated legacy suites, but it must not parse the package, calculate trust, authenticate signatures, or decide whether a package may build.
 
-There is an important boundary: the current shera test command still uses the Python CLI as its suite orchestrator, and package JSON/signature handling is not yet native. The next zero-Python step is to move the complete package path—strict JSON parsing, canonical serialization, Ed25519 verification against an external trust anchor, trust-budget evaluation, and the shera pkg verify / build gate—into a native C/WASM implementation or compiled Shera module. Then run the same positive and adversarial manifest corpus directly against that native verifier, without importing Python or JavaScript at runtime. The .sx suite remains the language-level behavioral contract while the runner is migrated.
+## Security boundary
 
-## Explicitly not claimed
-
-- No package registry, network download, or dependency resolver exists in B1.
-- No production shera pkg verify command or build-blocking package-manager integration is claimed yet.
-- The Python reference gate checks Ed25519 envelope shape only; cryptographic authentication remains a required caller precondition and must be implemented in the native package path before end-to-end release.
-- src/dsa/solver.py, DSA proof logic, checker rules, and mutation engine are unchanged.
-
-## Native acceptance boundary
-
-The five native suite cases pass real generated standalone executables, but their inputs are deliberately reduced policy values (mutation score in basis points; critical UNKNOWN count plus explicit allow flag). They prove the native decision-table branches and fail/pass outcomes—not JSON parsing, source-hash recomputation, obligation-summary aggregation, or Ed25519 signature verification. Those remain required components of the future native `shera pkg verify` path. The current result is therefore a native policy-semantics proof, not an end-to-end package-authentication proof.
+This PoC proves native JSON reading and the two specified trust-budget rejection predicates only. It does not yet prove package authenticity. Until Ed25519 verification, canonical payload binding, source-hash recomputation, strict duplicate-key handling, and authenticated policy selection are implemented, a successful PoC result is not sufficient to authorize a production build.
