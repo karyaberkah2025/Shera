@@ -236,8 +236,16 @@ Historical audit notes above remain as dated records and are superseded where th
 
 ## 2027-01-01 — v0.2.0 draft: safe concurrency semantics
 
-- Added `spec/SHERA-SPEC-v0.2.0-draft.md` as a proposed normative extension over canonical v0.1.2; v0.1.2 remains canonical until explicit review and promotion.
+- Added `spec/drafts/SHERA-SPEC-v0.2.0-draft.md` as a proposed normative extension over canonical v0.1.2; v0.1.2 remains canonical until explicit review and promotion.
 - Audited and quoted the existing `bond`, `touch`, and `realm` contracts before extending them. Clarified that current `bond` checks are sequential ownership checks, `touch` is effect declaration/propagation, and `realm` is a verification boundary—not an actor or runtime memory sandbox.
 - Specified proposed `spawn [realm]`, `channel<T>`, FIFO `send`/awaitable `receive`, `await`, and `flow async` semantics; direct bond capture is forbidden and cross-actor bond transfer is channel-only.
 - Added flow-sensitive ownership obligations, structured task lifetime, cooperative cancellation with bond cleanup, scheduler-owned host event resumption, FFI restrictions, deterministic event-trace semantics, deadlock/performance limits, EBNF delta, and explicit OPEN items.
 - Specification-only: no product code, tests, or CI workflow changes. No concurrency implementation or data-race-freedom claim is made.
+
+
+## 2027-01-01 — Runner #787 RED preserved (spec-draft placement)
+
+- Exact tested commit: `08b194073fc09022a7b44d480440ebf14430b950`; [Runner #787](https://github.com/karyaberkah2025/Shera/actions/runs/53123285378) failed the full regression step after `Ran 618 tests` with one failure.
+- Raw failure: `test_exactly_one_current_canonical_spec_is_declared` found both `SHERA-SPEC-v0.1.2.md` and `SHERA-SPEC-v0.2.0-draft.md` in the top-level `spec/` directory. The repository contract requires exactly one canonical spec at that location.
+- Diagnosis: the draft was placed at the canonical-spec root despite being marked draft. Correction: relocate it to `spec/drafts/`; keep v0.1.2 as the sole top-level canonical spec. No product code, test, or CI changes are authorized by this correction.
+- RED evidence is retained; the corrected run must validate the exact corrected commit independently.
