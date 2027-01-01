@@ -62,7 +62,7 @@ class Parser:
         return p
     def parse_type(self):
         tok=self.take()
-        if tok.kind not in ("IDENT", "BOOL", "INT", "INT8", "INT16", "INT32", "INT64", "TEXT", "LIST", "OPTION", "RESULT"):
+        if tok.kind not in ("IDENT", "BOOL", "INT", "INT8", "INT16", "INT32", "INT64", "TEXT", "LIST", "OPTION", "RESULT", "CHANNEL"):
             raise ParseError(f"expected type at {tok.line}:{tok.column}")
         args=[]
         if self.accept("<"):
@@ -156,6 +156,17 @@ class Parser:
         self.expect("}"); return body
     def parse_stmt(self):
         tok=self.t()
+        if self.accept("SPAWN"):
+            self.expect("["); realm=self.dotted(); self.expect("]")
+            moves=[]
+            if self.accept("MOVE"):
+                self.expect("[")
+                if not self.at("]"):
+                    moves.append(self.name())
+                    while self.accept(","): moves.append(self.name())
+                self.expect("]")
+            self.expect("{"); body=self.parse_block_body()
+            return Stmt("spawn",name=realm,body=body,line=tok.line,moves=moves)
         if self.accept("HOLD"):
             n=self.name(); typ=None
             if self.accept("~"): typ=self.parse_type()
@@ -217,6 +228,13 @@ class Parser:
     def unary(self):
         if self.at("-","!"):
             tok=self.take(); return Expr("unary",tok.value,[self.unary()],tok.line,tok.column)
+        if self.at("AWAIT"):
+            tok=self.take()
+            operation=self.unary()
+            cancel_body=None
+            if self.accept("ON_CANCEL"):
+                self.expect("{"); cancel_body=self.parse_block_body()
+            return Expr("await",cancel_body,[operation],tok.line,tok.column)
         return self.postfix()
     def postfix(self):
         x=self.parse_primary()
@@ -233,6 +251,15 @@ class Parser:
         return x
     def parse_primary(self):
         tok=self.t()
+        if self.accept("CHANNEL"):
+            self.expect("<"); payload=self.parse_type(); self.expect(">")
+            return Expr("channel",payload,line=tok.line,column=tok.column)
+        if self.accept("SEND"):
+            self.expect("["); channel=self.expr(); self.expect(","); value=self.expr(); self.expect("]")
+            return Expr("send",children=[channel,value],line=tok.line,column=tok.column)
+        if self.accept("RECEIVE"):
+            self.expect("["); channel=self.expr(); self.expect("]")
+            return Expr("receive",children=[channel],line=tok.line,column=tok.column)
         if self.accept("NUMBER"): return Expr("number",int(tok.value),line=tok.line,column=tok.column)
         if self.accept("TEXT"): return Expr("text",tok.value,line=tok.line,column=tok.column)
         if self.accept("TRUE"): return Expr("bool",True,line=tok.line,column=tok.column)
