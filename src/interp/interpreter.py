@@ -1,6 +1,8 @@
 from __future__ import annotations
 import time
 from src.ast.nodes import *
+from src.runtime.channels import ChannelError, ChannelStatus, SPSCChannel
+from src.runtime.scheduler import Scheduler, SchedulerDeadlock
 from src.runtime.capabilities import HostFunctionRegistry
 from src.runtime.filesystem import FileReadCapability, FileWriteCapability
 from src.runtime.text_abi import TextArena, TextABIError
@@ -39,6 +41,8 @@ class Interpreter:
         self.program=program; self.max_steps=max_steps; self.steps=0
         self.host_functions=host_functions or HostFunctionRegistry()
         self.call_stack=[]
+        self.scheduler=Scheduler(max_steps=max_steps)
+        self.actor_stack=[0]
         self.text_arena=TextArena()
         self.acts={a.name:a for a in program.acts}
         self.forms={f.name:{x.name:str(x.type) for x in f.fields} for f in program.forms}
@@ -134,6 +138,15 @@ class Interpreter:
         if not isinstance(type_ref,TypeRef):
             raise RuntimeGuardError(f"{context}: invalid runtime type descriptor")
         name=type_ref.name
+        if name=="channel":
+            if (
+                not isinstance(value,SPSCChannel)
+                or len(type_ref.args)!=1
+                or value.payload_type!=str(type_ref.args[0])
+            ):
+                expected=str(type_ref.args[0]) if type_ref.args else "Unknown"
+                raise RuntimeGuardError(f"{context}: expected channel<{expected}>")
+            return value
         if name=="FileReadCap":
             if not isinstance(value, FileReadCapability):
                 raise RuntimeGuardError(f"{context}: FileReadCap must be host-minted")
@@ -242,6 +255,14 @@ class Interpreter:
         if e.kind=="number": return hint or "Int"
         if e.kind=="text": return "Text"
         if e.kind=="bool": return "Bool"
+        if e.kind=="channel": return f"channel<{e.value}>"
+        if e.kind=="send": return "Bool"
+        if e.kind=="receive":
+            channel_type=self.expr_type(e.children[0],types) if e.children else "Unknown"
+            parsed=split_generic_type(channel_type or "")
+            return parsed[1][0] if parsed and parsed[0]=="channel" and len(parsed[1])==1 else "Unknown"
+        if e.kind=="await":
+            return self.expr_type(e.children[0],types,hint) if e.children else (hint or "Unknown")
         if e.kind=="ident":
             if e.value in types: return types[e.value]
             if e.value=="OptionNone": return "Option<Unknown>"
@@ -338,6 +359,8 @@ class Interpreter:
                 )
         if not self.call_stack:
             self.text_arena.reset()
+            self.scheduler.reset()
+            self.actor_stack[:]=[0]
         self.call_stack.append(name)
         try:
             env=dict(self.seals); types=dict(self.seal_types)
@@ -392,6 +415,62 @@ class Interpreter:
             except TextABIError as exc:
                 raise RuntimeGuardError(str(exc)) from exc
         if k=="bool": return e.value
+        if k=="channel":
+            try:
+                return self.scheduler.create_channel(str(e.value))
+            except (TypeError,ValueError) as exc:
+                raise RuntimeGuardError(str(exc)) from exc
+        if k=="send":
+            if len(e.children)!=2:
+                raise RuntimeGuardError("send expects channel and payload")
+            channel=self.eval_expr(e.children[0],env,types)
+            if not isinstance(channel,SPSCChannel):
+                raise RuntimeGuardError("send requires a channel endpoint")
+            payload_type=channel.payload_type
+            value_expr=e.children[1]
+            is_bond=payload_type in self.bonds
+            if is_bond:
+                if value_expr.kind!="ident" or value_expr.value not in env or types.get(value_expr.value)!=payload_type:
+                    raise RuntimeGuardError("bond channel send requires a direct owned binding")
+                value=env[value_expr.value]
+            else:
+                value=self.eval_expr(value_expr,env,types,payload_type)
+            try:
+                status=channel.send(value,actor_id=self.actor_stack[-1])
+            except ChannelError as exc:
+                raise RuntimeGuardError(str(exc)) from exc
+            if status is ChannelStatus.PENDING:
+                raise RuntimeGuardError("bounded channel is full; send did not transfer ownership")
+            if is_bond:
+                del env[value_expr.value]
+                types.pop(value_expr.value,None)
+            return True
+        if k=="receive":
+            if len(e.children)!=1:
+                raise RuntimeGuardError("receive expects one channel endpoint")
+            channel=self.eval_expr(e.children[0],env,types)
+            if not isinstance(channel,SPSCChannel):
+                raise RuntimeGuardError("receive requires a channel endpoint")
+            try:
+                result=channel.receive(actor_id=self.actor_stack[-1])
+            except ChannelError as exc:
+                raise RuntimeGuardError(str(exc)) from exc
+            if result.status is ChannelStatus.PENDING:
+                raise RuntimeGuardError("receive is pending; use await receive[channel]")
+            return result.value
+        if k=="await":
+            if len(e.children)!=1:
+                raise RuntimeGuardError("await expects one operation")
+            operation=e.children[0]
+            if operation.kind=="receive" and len(operation.children)==1:
+                channel=self.eval_expr(operation.children[0],env,types)
+                if not isinstance(channel,SPSCChannel):
+                    raise RuntimeGuardError("await receive requires a channel endpoint")
+                try:
+                    return self.scheduler.await_receive(channel,self.actor_stack[-1])
+                except (ChannelError,SchedulerDeadlock) as exc:
+                    raise RuntimeGuardError(str(exc)) from exc
+            return self.eval_expr(operation,env,types,hint)
         if k=="ident":
             if e.value in env: return env[e.value]
             if e.value=="OptionNone": return {"tag":"OptionNone","values":[]}
@@ -549,6 +628,32 @@ class Interpreter:
                 for q in s.body:
                     if not self.eval_expr(q.expr,env,types,"Bool"): raise RuntimeGuardError("proof assertion failed")
             elif s.kind=="assumed": continue
+            elif s.kind=="spawn":
+                child_env={}
+                child_types={}
+                for name,value_type in types.items():
+                    if name not in env:
+                        continue
+                    if (
+                        value_type.startswith("channel<")
+                        or value_type in ("Bool","Text","Int","Int8","Int16","Int32","Int64")
+                    ):
+                        child_env[name]=env[name]
+                        child_types[name]=value_type
+                for moved_name in s.moves:
+                    if moved_name not in env or moved_name not in types:
+                        raise RuntimeGuardError(f"spawn move {moved_name} is not owned by the parent actor")
+                    child_env[moved_name]=env.pop(moved_name)
+                    child_types[moved_name]=types.pop(moved_name)
+                def run_child(actor_id, body=s.body, actor_env=child_env, actor_types=child_types):
+                    self.actor_stack.append(actor_id)
+                    try:
+                        self.exec_block(body,actor_env,actor_types)
+                    except ReturnSignal as ret:
+                        self.scheduler.results[actor_id]=ret.value
+                    finally:
+                        self.actor_stack.pop()
+                self.scheduler.spawn(run_child,name=s.name or "actor")
             elif s.kind=="loop":
                 while self.eval_expr(s.expr,env,types,"Bool"):
                     nested=dict(env); nested_types=dict(types)

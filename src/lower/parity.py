@@ -384,6 +384,38 @@ def lower_native_parity_act(
 ) -> str:
     from src.lower.lower import require_native_semantic_proof
 
+    def contains_concurrency_expr(expr):
+        if expr is None:
+            return False
+        return expr.kind in {"channel", "send", "receive", "await"} or any(
+            contains_concurrency_expr(child) for child in expr.children
+        )
+
+    def contains_concurrency_block(statements):
+        for stmt in statements:
+            if stmt.kind == "spawn" or contains_concurrency_expr(stmt.expr):
+                return True
+            if contains_concurrency_block(stmt.body):
+                return True
+            for _, arm in stmt.arms:
+                if isinstance(arm, Expr) and contains_concurrency_expr(arm):
+                    return True
+                if isinstance(arm, list) and contains_concurrency_block(arm):
+                    return True
+        return False
+
+    if contains_concurrency_block(act.body):
+        from src.lower.concurrency import lower_native_concurrency_act
+        return lower_native_concurrency_act(
+            act, program,
+            source_files_hash=source_files_hash,
+            dsa_semantics=dsa_semantics,
+            range_proof=range_proof,
+            semantic_proof=semantic_proof,
+            elide_guards=elide_guards,
+            target=target,
+        )
+
     shapes, owners = _shape_index(program)
     if str(act.return_type) == _RESULT_INT:
         shapes[_RESULT_INT] = {
