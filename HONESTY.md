@@ -1494,3 +1494,70 @@ Final documentation-and-code commit \`872fd453e8111d3a528b938047a3aca36f3ccab3\`
 - Runner #741 (run ID \`53019129049\`, tested head \`c6236a008b91d69f05c4bca9244608ac81af36a8\`) — raw error: \`NativeAuthenticationError: inclusion certificate act key does not match leaf payload\` in \`test_i6_odd_width_and_single_leaf_paths_verify\`; \`Ran 594 tests in 25.750s\`; \`FAILED (errors=1)\`. Diagnosis: synthetic test payloads did not contain the realm/act identity now required by the verifier. Fix: include canonical identity in each synthetic leaf payload and compute the leaf hash from that payload. The verifier's identity-binding check was retained.
 
 Subsequent Runner #742–#749 revisions passed the P3.1 acceptance step; Runner #749 is the final code-and-full-suite evidence above. No DSA, lowering, emitter, broker, or SSSV fixture was modified. No assertion, mutation gate, or trust budget was weakened.
+
+
+## P4.0 — Re-checkable Obligation Evidence (2027-01-01)
+
+P4.0 adds an on-demand mathematical recheck tier for native proof-carrying artifacts. The producer exports deterministic SMT-LIB2 counterexample queries from the **same Z3 ASTs used by the DSA encoder**. It does not reconstruct a second formula from human-readable obligation expressions. The signed schema-v2 manifest adds the top-level `obligation_queries` array before signing; each act's `obligation_digest` binds its audit obligation records and query records. P3.1 certificate generation and verification use the same expanded digest helper. Schema version and required loader fields are unchanged; legacy schema-v2 artifacts without the additive field retain their old digest calculation.
+
+`shera recheck-artifact PATH --trust-key KEY` verifies the complete signed manifest and artifact digest before starting solver work. It then re-solves the embedded query for each `PROVEN` obligation in a fresh Z3 context and solver. Exit 4 means SAT/counterexample, exit 5 means UNKNOWN/timeout/solver unavailable/original UNKNOWN, and exit 8 means audit or digest mismatch. The total recheck budget is 8 seconds. The regular loader remains solver-free and unchanged; recheck is a deeper, on-demand tier.
+
+The aggregate act query captures the actual DSA assumptions and negated proof goals, including asks, relevant domain and branch conditions, result equalities, and safety checks. Infeasible match-path constraints are captured as counterexample candidates, so a path omitted from symbolic execution must remain infeasible under recheck. Native integer range checks use the same encoder family and their own audit identity. Query capture is opt-in for native manifest production; ordinary DSA verification does not export query payloads.
+
+### P4.0 acceptance evidence
+
+The final code commit for P4.0 was `53657ff826884e2273f8320e86e97abdb006fc02`, validated by GitHub Actions Runner #757 (run ID `53102057027`, API conclusion **SUCCESS**). The dedicated P4.0 step reported the six R1–R6 tests plus the additional match-path test:
+
+```text
+test_r1_valid_artifact_rechecks_every_proven_obligation ... ok
+test_r2_signed_unknown_to_proven_flip_is_caught_by_sat_counterexample ... ok
+test_r3_tampered_smt2_fails_audit_before_solver ... ok
+test_r4_unknown_verdict_remains_unknown_and_is_not_promoted ... ok
+test_r5_obligation_queries_are_deterministic_across_rebuilds ... ok
+test_r6_recheck_never_loads_or_executes_the_artifact ... ok
+test_recheck_query_retains_unsatisfiable_match_path_constraints ... ok
+Ran 7 tests in 0.749s
+```
+
+The R1 fixture contained one PROVEN aggregate act-contract obligation for an act with two vows. The measured recheck time was `18.7 ms`, below the asserted 10-second limit. The same Runner's complete v0.1.1 unit suite reported `Ran 602 tests in 31.174s` and `OK`. The P3, P3.1, and P4.0 acceptance steps, the cross-layer adversarial trust trial, subsequent integration/compatibility checks, and the complete `validate` job all concluded successfully. M2 archival diagnostics were also successful and non-blocking.
+
+### P4.0 RED history — preserved
+
+- **Runner #753**, run ID `53100820955`, tested commit `420f1454acf73efd34580ada1a8905ac56c1185f`, RED. Raw log:
+  ```text
+  ERROR: test_r1_valid_artifact_rechecks_every_proven_obligation
+    File "src/cli/main.py", line 2134, in cmd_recheck_artifact
+      remaining_ms = int((deadline - time.monotonic()) * 1000)
+  NameError: name 'deadline' is not defined
+
+  ERROR: test_r2_signed_unknown_to_proven_flip_is_caught_by_sat_counterexample
+    ... same NameError: name 'deadline' is not defined
+
+  ERROR: test_r6_recheck_never_loads_or_executes_the_artifact
+    ... same NameError: name 'deadline' is not defined
+
+  Ran 601 tests in 35.058s
+  FAILED (errors=3)
+  ```
+  Diagnosis: the 8-second deadline was referenced in the recheck loop but had not been initialized in the committed `cmd_recheck_artifact` try block. Fix: initialize `deadline = time.monotonic() + 8.0` before trust-key and file validation in that same block. The fix was commit `aa72d80a933efbaa0c36bbe333394719e5a13d32`. Runner #754 then completed with API conclusion **SUCCESS**.
+
+- **Runner #756**, run ID `53101831254`, tested commit `5c795e81fa91c27cec42ba69100cf2d3d25dd7ab`, RED. Raw log:
+  ```text
+  ERROR: test_recheck_query_retains_unsatisfiable_match_path_constraints
+  Traceback (most recent call last):
+    File "tests/ledger/test_recheck_artifact.py", line 239, in test_recheck_query_retains_unsatisfiable_match_path_constraints
+      SMTEncoder._path_feasibility(encoder, [impossible_path]),
+    File "src/dsa/solver.py", line 917, in _path_feasibility
+      self.ctx,solver,constraints+self.text_order_constraints,self.backend.mk_true(self.ctx),[],
+  AttributeError: 'SMTEncoder' object has no attribute 'text_order_constraints'
+
+  Ran 602 tests in 26.896s
+  FAILED (errors=1)
+  ```
+  Diagnosis: the targeted test constructed a minimal encoder with `__new__`, bypassing the normal constructor that initializes `text_order_constraints`. Fix: initialize `encoder.text_order_constraints = []` in the test fixture. The path-UNSAT assertion and query recheck were retained; no solver behavior or acceptance gate was weakened. The fix was commit `53657ff826884e2273f8320e86e97abdb006fc02`. Runner #757 completed with API conclusion **SUCCESS**.
+
+### Explicit trust limits
+
+Z3 remains in the trusted computing base. P4.0 re-solves the query independently but does not check an LFSC proof object; a small proof-object checker remains future research and **OPEN**. Recheck verifies the verdict relative to the embedded query; the query/source correspondence remains anchored by the signed `source_files_hash` and source audit, not independently re-derived during recheck. A signer who maliciously rebuilds all evidence consistently represents a full signing-key compromise and is outside scope. R6 primes the Z3 runtime before forbidding `ctypes.CDLL`; it demonstrates that the artifact itself is not loaded or executed, not that the native Z3 solver is outside the TCB.
+
+No lowering, emitter, broker, or SSSV fixture was changed. No assertion, mutation gate, trust budget, or UNKNOWN/PROVEN rule was weakened.
