@@ -1,0 +1,76 @@
+import json
+import math
+import random
+import struct
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from src.ledger.native_auth import canonical_native_json
+
+
+class CanonicalDifferentialFuzzTests(unittest.TestCase):
+    def test_seeded_numeric_and_parser_differential_under_five_seconds(self):
+        binary = Path("./shera-pkg-verify").resolve()
+        self.assertTrue(binary.is_file(), "CI must build native verifier before fuzz test")
+        started = time.monotonic()
+        rng = random.Random(0xB6C0FFEE)
+        values = {}
+        while len(values) < 512:
+            value = struct.unpack(">d", rng.getrandbits(64).to_bytes(8, "big"))[0]
+            if math.isfinite(value):
+                values[f"n{len(values):04d}"] = value
+        values.update({
+            "one": 1.0, "two": 2.0, "half": 0.5, "nine_tenths": 0.9,
+            "forty_two": 0.42, "integer_looking": 123.0, "negative_half": -0.5,
+            "positive_zero": 0.0, "negative_zero": -0.0,
+            "e15": 1e15, "e16": 1e16, "subnormal": 5e-324,
+            "max": float.fromhex("0x1.fffffffffffffp+1023"),
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "numbers.json"
+            source.write_text(json.dumps({"values": values}, allow_nan=False), encoding="utf-8")
+            actual = subprocess.run(
+                [str(binary), "--canonicalize", str(source)],
+                check=True, capture_output=True, timeout=4,
+            ).stdout.rstrip(b"\n")
+            self.assertEqual(actual, canonical_native_json({"values": values}))
+
+            # Syntax agreement: the native command accepts exactly these strict JSON texts.
+            syntax = [
+                ('{"a":1}', True), (' [1,2,3] ', False),
+                ('{"a": [true, null, "x"]}', True), ('{"a":1,}', False),
+                ('{"a":01}', False), ('{"a":"\\q"}', False),
+                ('{"a":1} trailing', False), ('{a:1}', False),
+                ('{"a":-}', False), ('{"a":1.}', False),
+                ('{"a":1e}', False), ('["\\u0061"]', False),
+            ]
+            for index, (raw, accepted) in enumerate(syntax):
+                path = Path(directory) / f"syntax-{index}.json"
+                path.write_text(raw, encoding="utf-8")
+                result = subprocess.run(
+                    [str(binary), "--canonicalize", str(path)],
+                    capture_output=True, timeout=1,
+                )
+                self.assertEqual(result.returncode == 0, accepted, raw)
+
+            # Duplicate policy is separate from syntax and compares decoded keys.
+            for index, raw in enumerate((
+                '{"a":1,"a":2}',
+                '{"a":1,"\\u0061":2}',
+                '{"outer":{"a":1,"\\u0061":2}}',
+            )):
+                path = Path(directory) / f"duplicate-{index}.json"
+                path.write_text(raw, encoding="utf-8")
+                result = subprocess.run(
+                    [str(binary), "--canonicalize", str(path)],
+                    capture_output=True, timeout=1,
+                )
+                self.assertNotEqual(result.returncode, 0, raw)
+        self.assertLess(time.monotonic() - started, 5.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
