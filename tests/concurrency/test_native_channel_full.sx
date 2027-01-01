@@ -2,7 +2,7 @@ realm tests.concurrency.native_boundary
 
 -- Native Phase 1 channel capacity is eight. The ninth send must fail closed
 -- with the documented channel-full process exit (70), never overwrite data.
-act native_channel_full [] give Int32 {
+act native_channel_full [] give Bool {
     hold queue ~ channel<Int32> = channel<Int32>
     send[queue, 1]
     send[queue, 2]
@@ -13,5 +13,5 @@ act native_channel_full [] give Int32 {
     send[queue, 7]
     send[queue, 8]
     send[queue, 9]
-    give 0
+    give false
 }
