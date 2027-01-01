@@ -367,10 +367,13 @@ class _Emitter:
                             child=False, temporary=temporary,
                         )
                     else:
+                        receive_status = f"_shera_receive_status_{len(self.env)}"
                         receive_code = (
-                            f"    {self._ctype(typ)} {temporary} = {{0}};\n"
-                            f"    if (!shera_channel_receive(&{channel_name}, "
-                            f"&{temporary}, sizeof({temporary}), 0)) shera_native_fail(SHERA_EXIT_INVALID_STATE);"
+                            f"    {self._ctype(typ)} {temporary} = {{0}};\\n"
+                            f"    int {receive_status} = shera_channel_receive(&{channel_name}, "
+                            f"&{temporary}, sizeof({temporary}), 0);\\n"
+                            f"    if ({receive_status} != SHERA_CHANNEL_READY) "
+                            "shera_native_fail(SHERA_EXIT_INVALID_STATE);"
                         )
                         value_expr = temporary
                     code.append(receive_code)
