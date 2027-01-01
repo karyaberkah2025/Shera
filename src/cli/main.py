@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, traceback
+import argparse, copy, ctypes, hashlib, json, os, shutil, stat, subprocess, sys, time, traceback
 from pathlib import Path
 from src.parser.parser import parse, ParseError
 from src.compiler.monomorphize import monomorphize_program, GenericInstantiationError
@@ -987,16 +987,17 @@ def _native_exe_wrapper(act):
     return "\n" + "\n".join(lines) + "\n"
 
 
-def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2):
+def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2, native_acts=None):
     """Rebuild project audit evidence from the source programs used by native lowering."""
     audit_acts = []
     audit_obligations = []
+    obligation_queries = []
     for path, entry_program in sorted(loaded, key=lambda item: Path(item[0]).as_posix()):
         program = entry_program
         if program.brings:
             program = load_linked_project(path).program
         program = monomorphize_program(program)
-        reports, _ = verify_with_cache(program, tier)
+        reports = [report.to_dict() for report in verify_program(program, tier, export_queries=True)]
         for act, report in zip(program.acts, reports):
             used_tier = report.get("tier_used", report.get("tier", 2))
             obligations = report.get("obligations") or [{
@@ -1008,12 +1009,16 @@ def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2):
                 "counter_example": report.get("counter_example"),
                 "guard_decision": "retained",
             }]
+            first_obligation_id = None
             for index, obligation in enumerate(obligations):
+                obligation_id = obligation.get("obligation_id", f"{program.realm}.{act.name}.{index}")
+                if first_obligation_id is None:
+                    first_obligation_id = obligation_id
                 audit_obligations.append({
-                    "id": obligation.get("obligation_id", f"{program.realm}.{act.name}.{index}"),
+                    "id": obligation_id,
                     "realm": program.realm,
                     "act": act.name,
-                    "scope": "vow" if obligation.get("obligation_expression") != "<missing vow>" else "act-contract",
+                    "scope": "act-contract" if obligation.get("obligation_expression") in ("<act-contract>", "<missing vow>") else "vow",
                     "expression": obligation.get("obligation_expression"),
                     "verdict": obligation.get("verdict", "UNKNOWN"),
                     "tier": obligation.get("tier_used", used_tier),
@@ -1022,6 +1027,14 @@ def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2):
                     "solver": obligation.get("solver"),
                     "counter_example": obligation.get("counter_example"),
                     "guard_decision": obligation.get("guard_decision", "retained"),
+                })
+            if report.get("smt2") is not None and first_obligation_id is not None:
+                obligation_queries.append({
+                    "id": first_obligation_id,
+                    "realm": program.realm,
+                    "act": act.name,
+                    "smt2": report["smt2"],
+                    "solver_settings": report["solver_settings"],
                 })
             mutation = None
             mutation_error = None
@@ -1039,6 +1052,30 @@ def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2):
                 "mutation_survived_spec_gap": mutation.get("survived_spec_gap") if mutation else None,
                 "mutation_unknown": mutation.get("unknown") if mutation else None,
                 "mutation_error": mutation_error,
+            })
+    native_act_map = {
+        (item.get("realm"), item.get("act")): item
+        for item in (native_acts or [])
+        if isinstance(item, dict)
+    }
+    for (realm, act_name), native_act in sorted(native_act_map.items()):
+        if native_act.get("range_verdict") not in ("PROVEN", "UNKNOWN", "BREACH"):
+            continue
+        range_id = f"{realm}::{act_name}::native-int64-range"
+        audit_obligations.append({
+            "id": range_id, "realm": realm, "act": act_name,
+            "scope": "native-int64-range",
+            "expression": native_act.get("range_obligation"),
+            "verdict": native_act.get("range_verdict"),
+            "tier": 3, "tier_used": 3, "tiers_attempted": [3],
+            "solver": "dsa-range-z3", "counter_example": None,
+            "guard_decision": "verified" if native_act.get("range_verdict") == "PROVEN" else "retained",
+        })
+        if native_act.get("range_smt2") is not None:
+            obligation_queries.append({
+                "id": range_id, "realm": realm, "act": act_name,
+                "smt2": native_act["range_smt2"],
+                "solver_settings": native_act["range_solver_settings"],
             })
     module_summary = []
     for item in module_ledgers:
@@ -1059,6 +1096,7 @@ def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2):
         "compiler_version": COMPILER_VERSION,
         "acts": audit_acts,
         "obligations": audit_obligations,
+        "obligation_queries": obligation_queries,
         "module_ledgers": module_summary,
     }
 
@@ -1320,7 +1358,8 @@ def cmd_build_native(args):
             # require the same DSA range certificate before lowering.
             if _native_contains_int(act) and not text_abi:
                 range_report, range_proof = verify_int_range(
-                    program, act, aggregate_hash, tier=3, native_abi_inputs=True
+                    program, act, aggregate_hash, tier=3, native_abi_inputs=True,
+                    export_query=True,
                 )
                 if range_report.verdict == "BREACH":
                     return reject("BREACH", act.name, range_report.explanation or "Int range BREACH", EXIT["breach"])
@@ -1389,6 +1428,8 @@ def cmd_build_native(args):
                 "tier": semantic.get("tier", 3),
                 "range_verdict": range_report.verdict if range_report else "NOT_REQUIRED",
                 "range_obligation": range_report.obligation if range_report else None,
+                "range_smt2": range_report.smt2 if range_report else None,
+                "range_solver_settings": range_report.solver_settings if range_report else None,
                 "range_input_domain": range_proof.input_domain if range_proof else "NOT_REQUIRED",
                 "semantic_essence": semantic.get("essence"),
                 "semantic_proof": "PROVEN" if semantic_proof is not None else "NOT_ISSUED",
@@ -1464,8 +1505,10 @@ def cmd_build_native(args):
         for item in sorted(ledger["acts"], key=lambda record: record["binary"])
     ]
     audit_chain = _native_audit_chain(
-        loaded, shera_source_hash, ledger["module_ledgers"], getattr(args, "tier", 2)
+        loaded, shera_source_hash, ledger["module_ledgers"], getattr(args, "tier", 2),
+        native_acts=ledger["acts"],
     )
+    obligation_queries = audit_chain.pop("obligation_queries", [])
     manifest = {
         "schema_version": 2,
         "artifact_kind": "wasm-module" if target == "wasm32" else ("standalone-executable" if exe_mode else "shared-object"),
@@ -1484,6 +1527,7 @@ def cmd_build_native(args):
         "binary_label": "unverified" if getattr(args, "tier", 2) == 1 else "verified-partial",
         "module_ledgers": [module_ledgers[realm] for realm in sorted(module_ledgers)],
         "audit_chain": audit_chain,
+        "obligation_queries": obligation_queries,
         "link_sources": [path.as_posix() for path in link_sources],
         "link_source_hashes": link_source_hashes,
         "header_hashes": header_hashes,
@@ -1495,7 +1539,8 @@ def cmd_build_native(args):
     from src.ledger.native_auth import proof_manifest_fields
     try:
         manifest.update(proof_manifest_fields(
-            manifest["audit_chain"], manifest["module_ledgers"], manifest["acts"]
+            manifest["audit_chain"], manifest["module_ledgers"], manifest["acts"],
+            manifest["obligation_queries"],
         ))
     except ValueError as exc:
         return reject("REJECTED", "native-proof-manifest", str(exc), EXIT["audit"])
@@ -1977,6 +2022,7 @@ def _select_proof_key(payload, requested):
 def cmd_verify_artifact(args):
     from src.ledger.native_auth import verify_native_manifest, build_inclusion_certificate
     try:
+        deadline = time.monotonic() + 8.0
         trust_key = _external_key_path(args.trust_key, "Ed25519 public trust anchor")
         artifact_bytes = _read_regular_file_bytes(args.artifact, "artifact")
         artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
@@ -2012,6 +2058,126 @@ def cmd_verify_artifact(args):
         return 0
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
         print(f"artifact authentication error: {exc}", file=sys.stderr)
+        return EXIT["audit"]
+
+
+def cmd_recheck_artifact(args):
+    """Deeply re-solve signed PROVEN obligation queries without executing the artifact."""
+    from src.ledger.native_auth import verify_native_manifest
+    from src.dsa.solver import Z3Ctypes, SolverUnavailable
+
+    try:
+        deadline = time.monotonic() + 8.0
+        trust_key = _external_key_path(args.trust_key, "Ed25519 public trust anchor")
+        artifact_bytes = _read_regular_file_bytes(args.artifact, "artifact")
+        artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
+        artifact_path = Path(args.artifact)
+        manifest_path = artifact_path.parent / "manifest.json"
+        manifest = json.loads(
+            _read_regular_file_bytes(manifest_path, "manifest").decode("utf-8")
+        )
+        payload = verify_native_manifest(
+            manifest, trust_key, artifact_path.name, artifact_hash
+        )
+        audit_chain = payload.get("audit_chain")
+        obligations = audit_chain.get("obligations") if isinstance(audit_chain, dict) else None
+        queries = payload.get("obligation_queries")
+        if not isinstance(obligations, list) or not isinstance(queries, list):
+            raise ValueError("manifest has no re-checkable obligation evidence")
+
+        obligation_index = {}
+        for obligation in obligations:
+            if not isinstance(obligation, dict):
+                raise ValueError("audit-chain obligation is malformed")
+            identity = (obligation.get("id"), obligation.get("realm"), obligation.get("act"))
+            if any(not isinstance(part, str) or not part for part in identity):
+                raise ValueError("audit-chain obligation identity is malformed")
+            if identity in obligation_index:
+                raise ValueError("duplicate audit-chain obligation identity")
+            if obligation.get("verdict") not in ("PROVEN", "UNKNOWN", "BREACH", "NOT_RUN"):
+                raise ValueError("audit-chain obligation verdict is invalid")
+            obligation_index[identity] = obligation
+
+        query_index = {}
+        for query in queries:
+            identity = (query["id"], query["realm"], query["act"])
+            if identity not in obligation_index:
+                raise ValueError("orphan obligation query is not bound to audit_chain")
+            query_index[identity] = query
+
+        proven = [
+            (identity, obligation)
+            for identity, obligation in obligation_index.items()
+            if obligation.get("verdict") == "PROVEN"
+        ]
+        for identity, _ in proven:
+            query = query_index.get(identity)
+            if query is None:
+                raise ValueError(f"PROVEN obligation has no embedded query: {identity[0]}")
+            settings = query.get("solver_settings")
+            if (
+                not isinstance(query.get("smt2"), str) or not query["smt2"].strip()
+                or not isinstance(settings, dict)
+                or settings.get("engine") != "Z3"
+                or settings.get("expected") != "UNSAT"
+                or type(settings.get("timeout_ms")) is not int
+                or not 1 <= settings["timeout_ms"] <= 30000
+                or settings.get("format") != "SMT-LIB2"
+                or settings.get("dsa_semantics") != payload.get("dsa_semantics")
+                or settings.get("producer_verdict") not in ("PROVEN", "UNKNOWN")
+                or not isinstance(settings.get("solver_version"), str)
+                or not settings["solver_version"]
+            ):
+                raise ValueError(f"PROVEN obligation query/settings are malformed: {identity[0]}")
+
+        solver = Z3Ctypes() if proven else None
+        checked = []
+        for identity, _ in proven:
+            remaining_ms = int((deadline - time.monotonic()) * 1000)
+            if remaining_ms <= 0:
+                print(json.dumps({
+                    "status": "UNKNOWN", "reason": "recheck wall-clock budget exhausted",
+                    "rechecked": len(checked), "budget_ms": 8000,
+                    "execution": "NOT_PERFORMED",
+                }, sort_keys=True))
+                return EXIT["unknown"]
+            query = query_index[identity]
+            timeout_ms = min(query["solver_settings"]["timeout_ms"], remaining_ms)
+            verdict, counterexample = solver.recheck_smt2(query["smt2"], timeout_ms)
+            if verdict == "SAT":
+                print(json.dumps({
+                    "status": "BREACH", "obligation_id": identity[0],
+                    "counterexample": counterexample, "rechecked": len(checked) + 1,
+                    "execution": "NOT_PERFORMED",
+                }, ensure_ascii=False, sort_keys=True))
+                return EXIT["breach"]
+            if verdict == "UNKNOWN":
+                print(json.dumps({
+                    "status": "UNKNOWN", "obligation_id": identity[0],
+                    "rechecked": len(checked), "execution": "NOT_PERFORMED",
+                }, ensure_ascii=False, sort_keys=True))
+                return EXIT["unknown"]
+            if query["solver_settings"]["producer_verdict"] != "PROVEN":
+                print(json.dumps({
+                    "status": "UNKNOWN", "obligation_id": identity[0],
+                    "reason": "original producer verdict was UNKNOWN; recheck cannot promote it",
+                    "rechecked": len(checked), "execution": "NOT_PERFORMED",
+                }, ensure_ascii=False, sort_keys=True))
+                return EXIT["unknown"]
+            checked.append(identity[0])
+
+        unknown_count = sum(1 for item in obligations if item.get("verdict") == "UNKNOWN")
+        print(json.dumps({
+            "status": "UNKNOWN" if unknown_count else "RECHECKED",
+            "rechecked": len(checked), "unknown_preserved": unknown_count,
+            "execution": "NOT_PERFORMED", "budget_ms": 8000,
+        }, ensure_ascii=False, sort_keys=True))
+        return EXIT["unknown"] if unknown_count else 0
+    except SolverUnavailable as exc:
+        print(f"artifact re-check solver unavailable: {exc}", file=sys.stderr)
+        return EXIT["unknown"]
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError, RuntimeError) as exc:
+        print(f"artifact re-check error: {exc}", file=sys.stderr)
         return EXIT["audit"]
 
 
@@ -2518,6 +2684,7 @@ def make_parser():
     s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--target",choices=("native","wasm32"),default="native"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
     s=subs.add_parser("verify-artifact",help="authenticate a native/WASM artifact without executing it"); s.add_argument("artifact"); s.add_argument("--trust-key",required=True); s.add_argument("--act",help="proof key or act name; use realm.act when ambiguous"); s.add_argument("--emit-proof",help="write a standalone per-act/module inclusion certificate"); s.set_defaults(func=cmd_verify_artifact)
     s=subs.add_parser("verify-proof",help="verify a standalone Merkle inclusion certificate offline"); s.add_argument("file"); s.add_argument("--trust-key",required=True); s.set_defaults(func=cmd_verify_proof)
+    s=subs.add_parser("recheck-artifact",help="independently re-solve signed obligations without executing the artifact"); s.add_argument("artifact"); s.add_argument("--trust-key",required=True); s.set_defaults(func=cmd_recheck_artifact)
     s=subs.add_parser("exec-native"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_native)
     s=subs.add_parser("exec-wasm"); s.add_argument("artifact"); s.add_argument("--act"); s.add_argument("--args",default="[]",help="JSON array of positional arguments"); s.add_argument("--policy",choices=("strict",),default="strict"); s.add_argument("--trust-key",help="external Ed25519 PEM public trust key; defaults to SHERA_NATIVE_TRUST_PUBLIC_KEY"); s.set_defaults(func=cmd_exec_wasm)
     s=subs.add_parser("run"); s.add_argument("file"); s.add_argument("--act"); s.add_argument("--args",help="JSON array of positional arguments"); s.add_argument("--tier",type=int,choices=(1,2,3),default=1); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_run)

@@ -97,6 +97,8 @@ jobs:
         run: python -m unittest tests.ledger.test_proof_carrying_manifest -v
       - name: P3.1 per-act Merkle inclusion and offline artifact verification acceptance
         run: python -m unittest tests.ledger.test_proof_inclusion -v
+      - name: P4.0 re-checkable obligation evidence acceptance
+        run: python -m unittest tests.ledger.test_recheck_artifact -v
       - name: E5 verified Option and Result primitive collections
         run: |
           set -euo pipefail

@@ -24,14 +24,20 @@ class VerificationReport:
     proof_mode: str | None = None
     proof_scope: str | None = None
     proof_obligations: list[dict] | None = None
+    smt2: str | None = None
+    solver_settings: dict | None = None
     def to_dict(self):
-        return {"verdict":self.verdict,"act":self.act,"realm":self.realm,"tier":self.tier,
-                "obligation":self.obligation,"counter_example":self.counter_example,
-                "counter_examples":self.counter_examples,
-                "explanation":self.explanation,"suggestion":self.suggestion,
-                "essence":self.essence,"solver":self.solver,"elapsed_ms":self.elapsed_ms,"timeout_ms":self.timeout_ms,
-                "proof_mode":self.proof_mode,"proof_scope":self.proof_scope,
-                "proof_obligations":self.proof_obligations}
+        result = {"verdict":self.verdict,"act":self.act,"realm":self.realm,"tier":self.tier,
+                  "obligation":self.obligation,"counter_example":self.counter_example,
+                  "counter_examples":self.counter_examples,
+                  "explanation":self.explanation,"suggestion":self.suggestion,
+                  "essence":self.essence,"solver":self.solver,"elapsed_ms":self.elapsed_ms,"timeout_ms":self.timeout_ms,
+                  "proof_mode":self.proof_mode,"proof_scope":self.proof_scope,
+                  "proof_obligations":self.proof_obligations}
+        if self.smt2 is not None:
+            result["smt2"] = self.smt2
+            result["solver_settings"] = self.solver_settings
+        return result
 
 class SolverUnavailable(RuntimeError): pass
 class UnsupportedFragment(RuntimeError): pass
@@ -43,13 +49,28 @@ def solver_version():
     except Exception:
         return "unavailable"
 
+@lru_cache(maxsize=1)
+def _z3_library_path():
+    path=ctypes.util.find_library("z3")
+    if not path:
+        raise SolverUnavailable("Z3 library is unavailable")
+    return path
+
+
+@lru_cache(maxsize=1)
+def _load_z3_library(path: str):
+    """Load the Z3 runtime once per process; every proof still gets a fresh context/solver."""
+    return ctypes.CDLL(path)
+
+
 class Z3Ctypes:
     """Small, deterministic binding to the system Z3 C API; used when z3py is absent."""
-    def __init__(self):
-        lib=ctypes.util.find_library("z3")
-        if not lib: raise SolverUnavailable("Z3 library is unavailable")
-        self.z=ctypes.CDLL(lib); P=ctypes.c_void_p; I=ctypes.c_int; U=ctypes.c_uint
+    def __init__(self, capture_queries=False):
+        lib=_z3_library_path()
+        self.z=_load_z3_library(lib); P=ctypes.c_void_p; I=ctypes.c_int; U=ctypes.c_uint
         self.P=P
+        self.capture_queries=bool(capture_queries)
+        self.captured_assertions=[]
         def bind(name,args,ret=P):
             fn=getattr(self.z,name); fn.argtypes=args; fn.restype=ret; return fn
         self.cfg=self.z.Z3_mk_config; self.cfg.argtypes=[]; self.cfg.restype=P
@@ -88,6 +109,9 @@ class Z3Ctypes:
         for n in ("bvadd","bvsub","bvmul","bvsdiv","bvsrem","bvslt","bvsle","bvsgt","bvsge"):
             self.__dict__["mk_"+n]=bind("Z3_mk_"+n,[P,P,P])
         self.solver_assert=bind("Z3_solver_assert",[P,P,P],None)
+        self.solver_to_string=bind("Z3_solver_to_string",[P,P],ctypes.c_char_p)
+        self.solver_from_string=bind("Z3_solver_from_string",[P,P,ctypes.c_char_p],None)
+        self.get_error_code=bind("Z3_get_error_code",[P],I)
         self.solver_check=bind("Z3_solver_check",[P,P],I)
         self.solver_model=bind("Z3_solver_get_model",[P,P])
         self.model_str=bind("Z3_model_to_string",[P,P],ctypes.c_char_p)
@@ -109,9 +133,66 @@ class Z3Ctypes:
         finally:
             self.params_dec_ref(ctx,params)
 
-    def check(self, ctx, s, assumptions, negated_goal, variables):
+    def export_counterexample_query(self, ctx):
+        """Export one SMT-LIB2 query whose SAT models are counterexamples to any captured check."""
+        if not self.captured_assertions:
+            return None
+        counterexamples=[]
+        for assertions in self.captured_assertions:
+            if len(assertions)==1:
+                counterexamples.append(assertions[0])
+            else:
+                array=(self.P * len(assertions))(*assertions)
+                counterexamples.append(self.mk_and(ctx,len(assertions),array))
+        if len(counterexamples)==1:
+            root=counterexamples[0]
+        else:
+            array=(self.P * len(counterexamples))(*counterexamples)
+            root=self.mk_or(ctx,len(counterexamples),array)
+        solver=self.mk_solver(ctx)
+        self.solver_inc(ctx,solver)
         try:
-            for x in assumptions+[negated_goal]: self.solver_assert(ctx,s,x)
+            self.solver_assert(ctx,solver,root)
+            rendered=self.solver_to_string(ctx,solver)
+            if not rendered:
+                raise SolverUnavailable("Z3 failed to serialize the re-check query")
+            # Z3's deterministic solver printer emits SMT-LIB2 declarations and assertions.
+            return rendered.decode("utf-8","strict").strip()+"\n"
+        finally:
+            self.solver_dec(ctx,solver)
+
+    def recheck_smt2(self, smt2, timeout_ms):
+        """Parse and solve a stored SMT-LIB2 query in a fresh Z3 context and solver."""
+        config=self.cfg()
+        ctx=self.ctxf(config)
+        self.del_cfg(config)
+        solver=self.mk_solver(ctx)
+        self.solver_inc(ctx,solver)
+        try:
+            self.set_timeout(ctx,solver,timeout_ms)
+            self.solver_from_string(ctx,solver,smt2.encode("utf-8"))
+            if self.get_error_code(ctx)!=0:
+                raise ValueError("stored SMT-LIB2 query could not be parsed by Z3")
+            verdict=self.solver_check(ctx,solver)
+            if verdict==-1:
+                return "UNSAT", None
+            if verdict==0:
+                return "UNKNOWN", None
+            model=self.solver_model(ctx,solver)
+            raw=self.model_str(ctx,model).decode("utf-8","replace") if model else ""
+            return "SAT",raw
+        finally:
+            self.solver_dec(ctx,solver)
+            self.del_ctx(ctx)
+
+    def check(self, ctx, s, assumptions, negated_goal, variables, *, capture=None):
+        try:
+            if capture is None:
+                capture=self.capture_queries
+            assertions=assumptions+[negated_goal]
+            if capture:
+                self.captured_assertions.append(list(assertions))
+            for x in assertions: self.solver_assert(ctx,s,x)
             verdict=self.solver_check(ctx,s)
             if verdict==-1: return "PROVEN", {}, self.version().decode()
             if verdict==0: return "UNKNOWN", {}, self.version().decode()
@@ -141,8 +222,9 @@ class Z3Ctypes:
             pass
 
 class SMTEncoder:
-    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000,forms=None,shapes=None,acts=None):
+    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000,forms=None,shapes=None,acts=None,capture_queries=False):
         self.act=act; self.constants=constants or {}; self.timeout_ms=timeout_ms
+        self.capture_queries=bool(capture_queries)
         self.acts={a.name:a for a in (acts or [])}
         self.forms={f.name:{field.name:str(field.type) for field in f.fields} for f in (forms or [])}
         self.shapes={
@@ -211,7 +293,7 @@ class SMTEncoder:
                 raise UnsupportedFragment(
                     "Text nested in aggregate parameters is deferred to E4"
                 )
-        self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
+        self.backend=Z3Ctypes(capture_queries=self.capture_queries); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
         self.arrays={}; self.list_domain_constraints=[]
         self.text_order_constraints=[]
         self.known_text_inputs=self._fixed_text_inputs()
@@ -832,9 +914,18 @@ class SMTEncoder:
         try:
             self.backend.set_timeout(self.ctx,solver,self.timeout_ms)
             verdict,_,_=self.backend.check(
-                self.ctx,solver,constraints+self.text_order_constraints,self.backend.mk_true(self.ctx),[]
+                self.ctx,solver,constraints+self.text_order_constraints,self.backend.mk_true(self.ctx),[],
+                capture=False
             )
-            if verdict=="PROVEN": return "UNSAT"
+            if verdict=="PROVEN":
+                # An infeasible path is omitted from symbolic execution. Recheck
+                # must prove it stays infeasible, or a newly feasible path could
+                # be absent from every captured postcondition counterexample.
+                if self.backend.capture_queries:
+                    self.backend.captured_assertions.append(
+                        list(constraints+self.text_order_constraints)
+                    )
+                return "UNSAT"
             if verdict=="BREACH": return "SAT"
             return "UNKNOWN"
         finally:
@@ -1823,7 +1914,7 @@ def str_expr(e):
     if e.kind=="ite": return f"flow {str_expr(e.children[0])} then {str_expr(e.children[1])} else {str_expr(e.children[2])}"
     return e.kind
 
-def verify_act(program,act,tier=2,essence=None,_validated=False):
+def verify_act(program,act,tier=2,essence=None,_validated=False,export_query=False):
     start=time.perf_counter()
     try:
         # Public DSA entry point: never let SMT prove a program that the Shera
@@ -1857,24 +1948,36 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
         enc=SMTEncoder(
             act,{s.name:s.value for s in program.seals},
             timeout_ms=timeout_ms,forms=program.forms,shapes=program.shapes,
-            acts=program.acts
+            acts=program.acts,capture_queries=export_query
         )
-        try: report=enc.verify(program.realm,tier,essence)
+        try:
+            report=enc.verify(program.realm,tier,essence)
+            if export_query:
+                report.smt2=enc.backend.export_counterexample_query(enc.ctx)
+            if report.smt2 is not None:
+                report.solver_settings={
+                    "engine":"Z3","timeout_ms":timeout_ms,
+                    "expected":"UNSAT","dsa_semantics":DSA_SEMANTICS,
+                    "solver_version":enc.backend.version().decode("utf-8","replace"),
+                    "format":"SMT-LIB2",
+                }
         finally: enc.close()
         report.timeout_ms=timeout_ms
         if report.verdict=="PROVEN" and act.proof_bounds:
             report.verdict="UNKNOWN"
             report.explanation="pact terbukti pada fragmen DSA, tetapi proof bounds belum didukung; batas statis tidak diklaim"
+        if report.solver_settings is not None:
+            report.solver_settings["producer_verdict"]=report.verdict
     except (SolverUnavailable,UnsupportedFragment,AttributeError,TypeError,ValueError) as exc:
         report=VerificationReport("UNKNOWN",act.name,program.realm,tier,explanation=str(exc),essence=essence,solver="unavailable-or-unsupported")
     report.elapsed_ms=round((time.perf_counter()-start)*1000)
     return report
 
-def verify_program(program,tier=2,essences=None):
+def verify_program(program,tier=2,essences=None,export_queries=False):
     from src.checker.checker import check
     validation=check(program)
     if validation.errors:
         return [VerificationReport("UNKNOWN",a.name,program.realm,tier,
             explanation="type-check failed before DSA: "+"; ".join(validation.errors),
             essence=(essences or {}).get(a.name),solver="checker-gate") for a in program.acts]
-    return [verify_act(program,a,tier,(essences or {}).get(a.name),_validated=True) for a in program.acts]
+    return [verify_act(program,a,tier,(essences or {}).get(a.name),_validated=True,export_query=export_queries) for a in program.acts]

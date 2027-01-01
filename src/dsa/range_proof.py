@@ -18,6 +18,7 @@ def verify_int_range(
     tier: int = 3,
     *,
     native_abi_inputs: bool = False,
+    export_query: bool = False,
 ):
     """Prove Int-to-int64 safety in source or native-ABI input domain.
 
@@ -46,7 +47,8 @@ def verify_int_range(
 
         enc = SMTEncoder(
             act, {seal.name: seal.value for seal in program.seals},
-            timeout_ms=30000, forms=program.forms, shapes=program.shapes, acts=program.acts
+            timeout_ms=30000, forms=program.forms, shapes=program.shapes, acts=program.acts,
+            capture_queries=export_query,
         )
         types = {param.name: str(param.type) for param in act.params}
         terms = {
@@ -257,6 +259,15 @@ def verify_int_range(
             )
         else:
             proof = None
+        if export_query:
+            report.smt2 = enc.backend.export_counterexample_query(enc.ctx)
+        if report.smt2 is not None:
+            report.solver_settings = {
+                "engine": "Z3", "timeout_ms": 30000, "expected": "UNSAT",
+                "dsa_semantics": DSA_SEMANTICS,
+                "solver_version": enc.backend.version().decode("utf-8", "replace"),
+                "format": "SMT-LIB2", "producer_verdict": report.verdict,
+            }
         report.elapsed_ms = round((time.perf_counter() - started) * 1000)
         report.timeout_ms = 30000
         return report, proof
