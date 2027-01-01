@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from src.cli.main import cmd_recheck_artifact
-from src.dsa.solver import Z3Ctypes
+from src.dsa.solver import SMTEncoder, Z3Ctypes
 from src.ledger.native_auth import (
     build_proof_root_statement,
     proof_manifest_fields,
@@ -223,6 +223,28 @@ class RecheckArtifactTests(unittest.TestCase):
             self.valid_manifest["obligation_queries"],
             self.second_manifest["obligation_queries"],
         )
+
+    def test_recheck_query_retains_unsatisfiable_match_path_constraints(self):
+        backend = Z3Ctypes(capture_queries=True)
+        config = backend.cfg()
+        context = backend.ctxf(config)
+        backend.del_cfg(config)
+        encoder = SMTEncoder.__new__(SMTEncoder)
+        encoder.backend = backend
+        encoder.ctx = context
+        encoder.timeout_ms = 5000
+        try:
+            impossible_path = backend.mk_false(context)
+            self.assertEqual(
+                SMTEncoder._path_feasibility(encoder, [impossible_path]),
+                "UNSAT",
+            )
+            self.assertEqual(len(backend.captured_assertions), 1)
+            query = backend.export_counterexample_query(context)
+            verdict, _ = backend.recheck_smt2(query, 5000)
+            self.assertEqual(verdict, "UNSAT")
+        finally:
+            backend.del_ctx(context)
 
     def test_r6_recheck_never_loads_or_executes_the_artifact(self):
         with patch(

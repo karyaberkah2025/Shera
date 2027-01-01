@@ -917,7 +917,15 @@ class SMTEncoder:
                 self.ctx,solver,constraints+self.text_order_constraints,self.backend.mk_true(self.ctx),[],
                 capture=False
             )
-            if verdict=="PROVEN": return "UNSAT"
+            if verdict=="PROVEN":
+                # An infeasible path is omitted from symbolic execution. Recheck
+                # must prove it stays infeasible, or a newly feasible path could
+                # be absent from every captured postcondition counterexample.
+                if self.backend.capture_queries:
+                    self.backend.captured_assertions.append(
+                        list(constraints+self.text_order_constraints)
+                    )
+                return "UNSAT"
             if verdict=="BREACH": return "SAT"
             return "UNKNOWN"
         finally:
