@@ -2066,6 +2066,7 @@ def cmd_recheck_artifact(args):
     from src.dsa.solver import Z3Ctypes, SolverUnavailable
 
     try:
+        deadline = time.monotonic() + 8.0
         trust_key = _external_key_path(args.trust_key, "Ed25519 public trust anchor")
         artifact_bytes = _read_regular_file_bytes(args.artifact, "artifact")
         artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
