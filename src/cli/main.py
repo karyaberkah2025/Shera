@@ -2699,6 +2699,30 @@ def cmd_test(args):
     return 0 if failed==0 else EXIT["test"]
 
 
+
+def cmd_pkg_verify(args):
+    """Dispatch verification to the compiled native verifier; Python makes no trust decision."""
+    root = Path(__file__).resolve().parents[2]
+    source = root / "native" / "shera_pkg_verify.c"
+    compiler = os.environ.get("CC", "cc")
+    with tempfile.TemporaryDirectory(prefix="shera-pkg-verify-") as temporary:
+        binary = Path(temporary) / "shera-pkg-verify"
+        compile_command = [
+            compiler, "-std=c11", "-O2", "-Wall", "-Wextra",
+            str(source), "-o", str(binary), "-ljson-c", "-lcrypto", "-lm",
+        ]
+        built = subprocess.run(compile_command, cwd=root, check=False)
+        if built.returncode != 0:
+            print("package verifier native compilation failed", file=sys.stderr)
+            return built.returncode or 1
+        executed = subprocess.run(
+            [str(binary), str(Path(args.manifest).expanduser()),
+             str(Path(args.public_key).expanduser())],
+            cwd=root, check=False,
+        )
+        return executed.returncode
+
+
 def cmd_mutate(args):
     paths=[args.file] if args.file else project_files()
     try: loaded=load_project(paths)
@@ -2818,6 +2842,11 @@ def make_parser():
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_verify)
     s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
     s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--target",choices=("native","wasm32"),default="native"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
+    pkg=subs.add_parser("pkg",help="local package operations"); pkg_sub=pkg.add_subparsers(dest="pkg_command",required=True)
+    s=pkg_sub.add_parser("verify",help="authenticate and enforce a package manifest using the native verifier")
+    s.add_argument("manifest",help="path to Shera.pkg.json")
+    s.add_argument("--public-key",required=True,help="external Ed25519 PEM trust anchor")
+    s.set_defaults(func=cmd_pkg_verify)
     s=subs.add_parser("verify-artifact",help="authenticate a native/WASM artifact without executing it"); s.add_argument("artifact"); s.add_argument("--trust-key",required=True); s.add_argument("--act",help="proof key or act name; use realm.act when ambiguous"); s.add_argument("--emit-proof",help="write a standalone per-act/module inclusion certificate"); s.set_defaults(func=cmd_verify_artifact)
     s=subs.add_parser("verify-proof",help="verify a standalone Merkle inclusion certificate offline"); s.add_argument("file"); s.add_argument("--trust-key",required=True); s.set_defaults(func=cmd_verify_proof)
     s=subs.add_parser("recheck-artifact",help="independently re-solve signed obligations without executing the artifact"); s.add_argument("artifact"); s.add_argument("--trust-key",required=True); s.set_defaults(func=cmd_recheck_artifact)
