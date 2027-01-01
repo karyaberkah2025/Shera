@@ -536,6 +536,20 @@ def cmd_verify(args):
     if any(x["verdict"]=="UNKNOWN" for x in reports): return EXIT["unknown"]
     return 0
 def cmd_build(args):
+    dependency_manifests = getattr(args, "dependency_manifest", None) or []
+    if dependency_manifests:
+        public_key = getattr(args, "package_public_key", None) or os.environ.get("SHERA_PACKAGE_TRUST_PUBLIC_KEY")
+        if not public_key:
+            print("Build aborted: dependency failed strict trust verification", file=sys.stderr)
+            print("missing --package-public-key or SHERA_PACKAGE_TRUST_PUBLIC_KEY", file=sys.stderr)
+            return EXIT["audit"]
+        dependency_sources = getattr(args, "dependency_source", None) or []
+        for index, manifest in enumerate(dependency_manifests):
+            source = dependency_sources[index] if index < len(dependency_sources) else None
+            status = cmd_pkg_verify(argparse.Namespace(manifest=manifest, public_key=public_key, source=source))
+            if status != 0:
+                print("Build aborted: dependency failed strict trust verification", file=sys.stderr)
+                return EXIT["audit"]
     try: loaded=load_project()
     except ValueError as e: print(e,file=sys.stderr); return EXIT["syntax"]
     if not loaded: print("no .sx source files found",file=sys.stderr); return EXIT["syntax"]
@@ -2717,7 +2731,8 @@ def cmd_pkg_verify(args):
             return built.returncode or 1
         executed = subprocess.run(
             [str(binary), str(Path(args.manifest).expanduser()),
-             str(Path(args.public_key).expanduser())],
+             str(Path(args.public_key).expanduser())] +
+            ([str(Path(args.source).expanduser())] if getattr(args, "source", None) else []),
             cwd=root, check=False,
         )
         return executed.returncode
@@ -2840,12 +2855,12 @@ def make_parser():
     s=subs.add_parser("doc",help="extract act/form documentation and contracts"); s.add_argument("file"); s.add_argument("--format",choices=("json","markdown"),default="json"); s.add_argument("--output"); s.set_defaults(func=cmd_doc)
     s=subs.add_parser("check"); s.add_argument("file"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_check)
     s=subs.add_parser("verify"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("file"); s.add_argument("--format",choices=("json","text"),default="json"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_verify)
-    s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.set_defaults(func=cmd_build)
+    s=subs.add_parser("build"); s.add_argument("--tier",type=parse_tier,choices=(1,2,3,"auto"),default=2); s.add_argument("--strict",action="store_true",help="reject any non-PROVEN obligation"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--dependency-manifest",action="append",default=[],help="local external dependency manifest; repeatable"); s.add_argument("--dependency-source",action="append",default=[],help="source file for dependency manifests, in order"); s.add_argument("--package-public-key",help="Ed25519 trust key (or SHERA_PACKAGE_TRUST_PUBLIC_KEY)"); s.set_defaults(func=cmd_build)
     s=subs.add_parser("build-native"); s.add_argument("file",nargs="?"); s.add_argument("--target",choices=("native","wasm32"),default="native"); s.add_argument("--output",default=".shera/native"); s.add_argument("--cc",default="cc"); s.add_argument("--tier",type=int,choices=(2,3),default=2); s.add_argument("--opt-level",choices=("0","1","2","3","s"),default="2"); s.add_argument("--signing-key",help="external Ed25519 PEM private key; defaults to SHERA_NATIVE_SIGNING_KEY"); s.add_argument("--exe",action="store_true",help="emit standalone scalar-argv executable with main()"); s.add_argument("--strict",action="store_true",help="legacy alias for --policy=strict"); s.add_argument("--policy",choices=("development","strict"),default="development"); s.add_argument("--policy-file",default="strict.policy"); s.add_argument("--link-source",action="append",default=[],help="C source file linked into foreign native stubs; may be repeated"); s.set_defaults(func=cmd_build_native)
     pkg=subs.add_parser("pkg",help="local package operations"); pkg_sub=pkg.add_subparsers(dest="pkg_command",required=True)
     s=pkg_sub.add_parser("verify",help="authenticate and enforce a package manifest using the native verifier")
     s.add_argument("manifest",help="path to Shera.pkg.json")
-    s.add_argument("--public-key",required=True,help="external Ed25519 PEM trust anchor")
+    s.add_argument("--public-key",required=True,help="external Ed25519 PEM trust anchor"); s.add_argument("--source",help="source file checked against manifest.source_hash")
     s.set_defaults(func=cmd_pkg_verify)
     s=subs.add_parser("verify-artifact",help="authenticate a native/WASM artifact without executing it"); s.add_argument("artifact"); s.add_argument("--trust-key",required=True); s.add_argument("--act",help="proof key or act name; use realm.act when ambiguous"); s.add_argument("--emit-proof",help="write a standalone per-act/module inclusion certificate"); s.set_defaults(func=cmd_verify_artifact)
     s=subs.add_parser("verify-proof",help="verify a standalone Merkle inclusion certificate offline"); s.add_argument("file"); s.add_argument("--trust-key",required=True); s.set_defaults(func=cmd_verify_proof)

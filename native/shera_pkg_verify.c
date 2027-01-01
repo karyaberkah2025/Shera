@@ -94,6 +94,41 @@ static int decode_signature(const char *encoded, unsigned char signature[64]) {
     return 1;
 }
 
+
+static void skip_json_ws(const char **p) { while (**p==' '||**p=='\n'||**p=='\r'||**p=='\t') ++(*p); }
+static const char *json_string_end(const char *p) { const char *q=p+1; while (*q) { if (*q=='\\') { if (!q[1]) return NULL; q+=2; continue; } if (*q=='"') return q+1; ++q; } return NULL; }
+static char *decode_json_key(const char *start,const char *end) { struct json_tokener *t=json_tokener_new(); struct json_object *v; char *s; if (!t) return NULL; v=json_tokener_parse_ex(t,start,(int)(end-start)); if (json_tokener_get_error(t)!=json_tokener_success || !v || !json_object_is_type(v,json_type_string)) { if(v) json_object_put(v); json_tokener_free(t); return NULL; } s=malloc(strlen(json_object_get_string(v))+1U); if(s) memcpy(s,json_object_get_string(v),strlen(json_object_get_string(v))+1U); json_object_put(v); json_tokener_free(t); return s; }
+static int scan_json_value(const char **p);
+static int scan_json_object(const char **p) {
+ char **keys=NULL; size_t n=0U,cap=0U,i; ++(*p); skip_json_ws(p); if (**p=='}') { ++(*p); return 1; }
+ for (;;) { const char *start,*end; char *key; if (**p!='"') goto invalid; start=*p; end=json_string_end(start); if(!end) goto invalid; key=decode_json_key(start,end); if(!key) goto invalid;
+  for(i=0;i<n;++i) if(strcmp(keys[i],key)==0) { free(key); for(i=0;i<n;++i) free(keys[i]); free(keys); fprintf(stderr,"TRUST REJECTED: duplicate keys in manifest\n"); return 0; }
+  if(n==cap) { size_t next=cap?cap*2U:8U; char **grown=realloc(keys,next*sizeof(*keys)); if(!grown){free(key);goto invalid;} keys=grown;cap=next; }
+  keys[n++]=key; *p=end; skip_json_ws(p); if(**p!=':') goto invalid; ++(*p); skip_json_ws(p); if(!scan_json_value(p)) goto invalid; skip_json_ws(p);
+  if(**p=='}'){++(*p);break;} if(**p!=',') goto invalid; ++(*p); skip_json_ws(p);
+ }
+ for(i=0;i<n;++i) free(keys[i]); free(keys); return 1;
+invalid: for(i=0;i<n;++i) free(keys[i]); free(keys); return 0;
+}
+static int scan_json_value(const char **p) {
+ skip_json_ws(p); if(**p=='{') return scan_json_object(p);
+ if(**p=='['){++(*p);skip_json_ws(p);if(**p==']'){++(*p);return 1;}for(;;){if(!scan_json_value(p))return 0;skip_json_ws(p);if(**p==']'){++(*p);return 1;}if(**p!=',')return 0;++(*p);}}
+ if(**p=='"'){const char *end=json_string_end(*p);if(!end)return 0;*p=end;return 1;}
+ while(**p&&**p!=','&&**p!=']'&&**p!='}'&&**p!=' '&&**p!='\n'&&**p!='\r'&&**p!='\t')++(*p);return 1;
+}
+static int reject_duplicate_keys(const char *json) { const char *p=json; return scan_json_value(&p); }
+static int verify_source_hash(struct json_object *root,const char *source_path) {
+ struct json_object *field=NULL; const char *expected; FILE *file; EVP_MD_CTX *ctx; unsigned char buf[16384],digest[EVP_MAX_MD_SIZE]; unsigned int digest_len=0U; size_t n,i; char actual[65];
+ if(!json_object_object_get_ex(root,"source_hash",&field)||!json_object_is_type(field,json_type_string)) goto mismatch;
+ expected=json_object_get_string(field); file=fopen(source_path,"rb"); if(!file) goto mismatch; ctx=EVP_MD_CTX_new();
+ if(!ctx||EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)!=1){if(ctx)EVP_MD_CTX_free(ctx);fclose(file);fprintf(stderr,"source hash computation failed\n");return 0;}
+ while((n=fread(buf,1U,sizeof(buf),file))>0U){if(EVP_DigestUpdate(ctx,buf,n)!=1){EVP_MD_CTX_free(ctx);fclose(file);fprintf(stderr,"source hash computation failed\n");return 0;}}
+ if(ferror(file)||EVP_DigestFinal_ex(ctx,digest,&digest_len)!=1||digest_len!=32U){EVP_MD_CTX_free(ctx);fclose(file);fprintf(stderr,"source hash computation failed\n");return 0;}
+ EVP_MD_CTX_free(ctx);fclose(file);for(i=0;i<32U;++i)snprintf(actual+i*2U,3U,"%02x",digest[i]);actual[64]='\0';
+ if(strcmp(actual,expected)!=0)goto mismatch;return 1;
+mismatch: fprintf(stderr,"TRUST REJECTED: source_hash mismatch\n");return 0;
+}
+
 static int verify_ed25519(struct json_object *root, const char *key_path) {
     struct json_object *envelope = NULL, *algorithm = NULL, *key_id = NULL, *signature_value = NULL;
     struct json_object *payload = NULL;
@@ -203,7 +238,7 @@ static int verify_manifest(struct json_object *root) {
 int main(int argc, char **argv) {
     char *manifest = NULL; size_t length = 0U; struct json_tokener *tokener;
     struct json_object *root; enum json_tokener_error error; size_t parsed; int result;
-    if (argc != 3) { fprintf(stderr, "usage: %s Shera.pkg.json public_key.pem\n", argv[0]); return 2; }
+    if (argc != 3 && argc != 4) { fprintf(stderr, "usage: %s Shera.pkg.json public_key.pem [source_file]\n", argv[0]); return 2; }
     if (!read_file(argv[1], &manifest, &length)) return 2;
     tokener = json_tokener_new();
     if (!tokener) { free(manifest); return 2; }
@@ -218,8 +253,10 @@ int main(int argc, char **argv) {
         free(manifest);
         return 1;
     }
+    if (!reject_duplicate_keys(manifest)) { json_object_put(root); json_tokener_free(tokener); free(manifest); return 1; }
     /* Authenticate before reading or trusting any policy-bearing manifest field. */
     if (!verify_ed25519(root, argv[2])) result = 1;
+    else if (argc == 4 && !verify_source_hash(root, argv[3])) result = 1;
     else result = verify_manifest(root);
     json_object_put(root); json_tokener_free(tokener); free(manifest); return result;
 }
