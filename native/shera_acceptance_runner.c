@@ -14,7 +14,7 @@
 #define DEFAULT_TIMEOUT_MS 3000
 
 static void ws(const char **p) {
-    while (**p == ' ' || **p == '\\n' || **p == '\\r' || **p == '\\t') ++*p;
+    while (**p == ' ' || **p == '\n' || **p == '\r' || **p == '\t') ++*p;
 }
 static const char *string_end(const char *p) {
     const char *q = p + 1;
@@ -90,7 +90,7 @@ static int scan_value(const char **p) {
         }
     }
     if (**p == '"') { const char *e = string_end(*p); if (!e) return 0; *p = e; return 1; }
-    while (**p && !strchr(",]} \\r\\n\\t", **p)) ++*p;
+    while (**p && !strchr(",]} \r\n\t", **p)) ++*p;
     return 1;
 }
 static int unique_keys(const char *s) {
@@ -166,7 +166,7 @@ static int run_case(struct json_object *test, int number) {
         fclose(log);
     }
     unlink(log_path);
-    printf("%s native-case-%02d exit=%s%ld timeout=%s stderr-match=%s\\n",
+    printf("%s native-case-%02d exit=%s%ld timeout=%s stderr-match=%s\n",
            ok ? "PASS" : "FAIL", number,
            WIFEXITED(status) ? "" : "signal/", WIFEXITED(status) ? (long)WEXITSTATUS(status) : (long)WTERMSIG(status),
            timed_out ? "yes" : "no", expected_stderr[0] ? (ok ? "yes" : "no") : "n/a");
@@ -177,27 +177,27 @@ done:
 int main(int argc, char **argv) {
     FILE *f; long n; char *data; struct json_tokener *t;
     struct json_object *root, *cases; size_t i; int passed = 0, failed = 0;
-    if (argc != 2) { fprintf(stderr, "usage: %s suite.json\\n", argv[0]); return 2; }
+    if (argc != 2) { fprintf(stderr, "usage: %s suite.json\n", argv[0]); return 2; }
     f = fopen(argv[1], "rb"); if (!f) { perror(argv[1]); return 2; }
     fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
     if (n < 0 || n > 1024 * 1024) { fclose(f); return 2; }
     data = calloc((size_t)n + 1, 1); if (!data) { fclose(f); return 2; }
     if (fread(data, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(data); return 2; }
     fclose(f);
-    if (!unique_keys(data)) { fprintf(stderr, "suite JSON duplicate or invalid keys\\n"); free(data); return 2; }
+    if (!unique_keys(data)) { fprintf(stderr, "suite JSON duplicate or invalid keys\n"); free(data); return 2; }
     t = json_tokener_new(); json_tokener_set_flags(t, JSON_TOKENER_STRICT);
     root = json_tokener_parse_ex(t, data, (int)n);
     if (json_tokener_get_error(t) != json_tokener_success || !root ||
         !json_object_object_get_ex(root, "cases", &cases) ||
         !json_object_is_type(cases, json_type_array)) {
-        fprintf(stderr, "invalid acceptance suite\\n");
+        fprintf(stderr, "invalid acceptance suite\n");
         if (root) json_object_put(root);\n        json_tokener_free(t);\n        free(data);\n        return 2;
     }
     for (i = 0; i < json_object_array_length(cases); ++i) {
         if (run_case(json_object_array_get_idx(cases, i), (int)i + 1)) ++passed;
         else ++failed;
     }
-    printf("NATIVE ACCEPTANCE: %d passed, %d failed, %zu total\\n",
+    printf("NATIVE ACCEPTANCE: %d passed, %d failed, %zu total\n",
            passed, failed, json_object_array_length(cases));
     json_object_put(root); json_tokener_free(t); free(data);
     return failed ? 1 : 0;
