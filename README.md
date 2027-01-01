@@ -55,7 +55,7 @@ See the [quick-start tutorial](docs/tutorials/quick-start.md) for installation, 
 
 ## Engineering and evidence policy
 
-A design document is not an implementation. A parser acceptance is not a runtime guarantee. A GREEN workflow applies only to the exact commit it tested. RED history is retained alongside corrective evidence. Claims about safety, performance, and production readiness must be backed by reproducible tests and explicit scope.
+A design document is not an implementation. A parser acceptance is not a runtime guarantee. A successful workflow validates only the exact commit it tested. Claims about safety, performance, and production readiness must be backed by reproducible tests and explicit scope.
 
 ## Project direction
 

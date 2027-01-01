@@ -319,16 +319,8 @@ The host bootstraps only FileReadCap and FileWriteCap. Shera main reads the inpu
 See docs/architecture/sssv-threat-model.md for the threat model, proof boundary, quarantine record fields, capability flow, and explicit limitations. This is a Phase 1 bounded prototype, not a general JSON parser or a production ingestion service.
 
 
-## Safe Generics (E4 — implementation in progress)
+## Safe Generics (bounded E4 support)
 
-Shera's E4 design uses bounded monomorphization with proof-carrying traits, not runtime type erasure or dynamic dispatch. The intended declaration form is:
+E4 is accepted only for the bounded Phase 1 specialization scope of the existing max[T ~ Ord] fixture, with concrete Int and direct-Text specializations. The implementation uses bounded monomorphization and proof-carrying trait checks for that admitted fixture.
 
-```shera
-act same[T ~ Eq] [left ~ T, right ~ T] give Bool {
-    give left == right
-}
-```
-
-The initial trait set is deliberately limited to `Eq` (`==`, `!=`) and `Ord` (`<`, `>`, `<=`, `>=`). The intended concrete argument set is `Int`, `Bool`, and `Text`, with no more than eight concrete instantiations per generic act. Custom forms and nested generic types are excluded.
-
-**Important:** this syntax is an implementation-in-progress feature, not a production-supported generic-call or backend capability yet. Do not rely on generic instantiation, C/WASM monomorphization, or per-specialization DSA until the E4 acceptance gate in [docs/E4-BOUNDED-GENERICS.md](../tooling/bounded-generics.md) is GREEN on one exact Runner commit.
+This acceptance does not establish unrestricted user-defined generics, arbitrary trait definitions, nested generic types, aggregate generic lowering, or general higher-order functions. Consult the [bounded generics design](../tooling/bounded-generics.md) and the [current capability boundaries](../../HONESTY.md) before relying on a generic construct.

@@ -1,6 +1,6 @@
 # Shera v0.1.1
 
-Shera is a new contract-semantic programming language. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.1 specification](spec/SHERA-SPEC-v0.1.1.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
+Shera is a new contract-semantic programming language. Its canonical design, syntax, semantics, and implementation requirements are defined by [the binding v0.1.1 specification](spec/archive/SHERA-SPEC-v0.1.1.md). That specification is the single source of truth: when implementation or documentation conflicts with it, the implementation or documentation must be corrected.
 
 Shera's four design requirements are **easy**, **fast**, **very safe**, and **lightweight**. "Easy" includes being understandable and learnable by both people and AI systems. "Fast" includes incremental compilation/verification and runtime without proof overhead. These are requirements to engineer and measure; they are not automatic performance claims.
 
@@ -12,7 +12,7 @@ The v0.1 growth path and non-goals are specified in the canonical document. Sher
 
 ## Current implementation
 
-The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. This list describes implementation components, not a claim that every specification feature is complete. Exact implementation boundaries and verified evidence are recorded in [HONESTY.md](HONESTY.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md).
+The repository contains a UTF-8 lexer, handwritten recursive-descent parser aligned with the checked-in EBNF, static checker, Z3-backed DSA fragment, structural Essence Hash, tier-aware proof cache, mutation engine, trust ledger and audit gate, SGR JSON emitter, tier lowering metadata, a tree-walking interpreter, CLI, tests, and benchmark harnesses. This list describes implementation components, not a claim that every specification feature is complete. Exact implementation boundaries and verified evidence are recorded in [HONESTY.md](HONESTY.md) and [docs/engineering/implementation-status.md](IMPLEMENTATION.md).
 
 ## CLI
 

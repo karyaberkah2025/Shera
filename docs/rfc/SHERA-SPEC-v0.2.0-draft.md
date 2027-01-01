@@ -5,7 +5,7 @@
 **Draft version:** 0.2.0  
 **Status:** Proposed normative concurrency extension; NOT canonical and NOT implemented  
 **Base contract:** `spec/SHERA-SPEC-v0.1.2.md`  
-**Design record:** `docs/CONCURRENCY-DESIGN.md` (PR #65, merged)  
+**Design record:** `docs/concurrency/actor-model.md` (PR #65, merged)  
 **Scope:** Specification-only. This draft does not authorize compiler, parser, checker, interpreter, runtime, host, test, or CI implementation in this change.
 
 ---

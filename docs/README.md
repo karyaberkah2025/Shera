@@ -1,36 +1,45 @@
-# Documentation Index
+# Shera documentation
 
-This index groups maintained documents by their role. The root [README](../README.md) is the project entry point; [HONESTY.md](../HONESTY.md) is the authoritative capability-boundary record.
+This index groups the maintained documentation by subject. The binding language contract is [SHERA-SPEC v0.1.2](../spec/SHERA-SPEC-v0.1.2.md).
+
+## Start here
+
+- [Repository overview](../README.md)
+- [Quick-start tutorial](tutorials/quick-start.md)
+- [Contributing guide](../CONTRIBUTING.md)
+- [Current capability boundaries](../HONESTY.md)
+- [Implementation status](engineering/implementation-status.md)
 
 ## Architecture
-- [Architecture overview](architecture/overview.md) — identity, trust pipeline, language vocabulary, and document authority.
-- [Professional language blueprint](architecture/blueprint.md) — strategic architecture and dependency-ordered roadmap.
-- [Proof-carrying artifacts](architecture/proof-carrying-artifacts.md) — artifact evidence and loader trust.
-- [Proof-object checker design](architecture/proof-object-checker.md) — independent proof-checking feasibility and limits.
-- [Re-checkable evidence](architecture/recheckable-evidence.md) — evidence re-verification model.
-- [SSSV host adapter](architecture/sssv-host-adapter.md), [Phase 4 E2E](architecture/sssv-phase4-e2e.md), and [threat model](architecture/sssv-threat-model.md).
+
+- [Architecture overview](architecture/overview.md)
+- [Professional language blueprint](architecture/blueprint.md)
+- [Native backend design](architecture/native-backend.md)
+- [Proof-carrying artifacts](architecture/proof-carrying-artifacts.md)
+- [Proof-object checker design](architecture/proof-object-checker.md)
+- [Re-checkable evidence](architecture/recheckable-evidence.md)
+- [SSSV host adapter](architecture/sssv-host-adapter.md)
+- [SSSV Phase 4 end-to-end design](architecture/sssv-phase4-e2e.md)
+- [SSSV threat model](architecture/sssv-threat-model.md)
 
 ## Concurrency
-- [Safe concurrency architecture](concurrency/actor-model.md) — actor, ownership, channel, scheduler, and host-boundary design.
 
-## RFCs
-- [Safe Concurrency Semantics v0.2.0](rfc/SHERA-SPEC-v0.2.0-draft.md) — proposed normative extension; not canonical and not implemented.
+- [Safe concurrency model](concurrency/actor-model.md)
+- [v0.2.0 concurrency RFC draft](rfc/SHERA-SPEC-v0.2.0-draft.md)
 
 ## Engineering
-- [Implementation status](engineering/implementation-status.md) — compiler, verifier, runtime, and backend boundaries.
-- [Engineering capability ledger](engineering/capability-ledger.md) — evidence-based capability inventory.
-- [Data and error handling design](engineering/data-and-error-handling.md) — F2 technical design.
+
+- [Implementation status](engineering/implementation-status.md)
+- [Capability ledger](engineering/capability-ledger.md)
+- [Data and error handling](engineering/data-and-error-handling.md)
 
 ## Tooling
-- [Native Text ABI](tooling/native-text-abi.md) — direct Text ABI and lifetime contract.
-- [Bounded generics](tooling/bounded-generics.md) — proof-carrying trait design and accepted scope.
 
-## Tutorials
-- [Quick-start tutorial](tutorials/quick-start.md) — install, write, verify, test, and build.
+- [Native Text ABI](tooling/native-text-abi.md)
+- [Bounded generics](tooling/bounded-generics.md)
 
-## Other maintained documentation
-- [Standard-library readiness](../stdlib/README.md)
-- Benchmark protocols and reports live under `bench/`.
-- Example-specific guidance lives beside each example under `examples/`.
-- Historical source and provenance are preserved under `history/`.
-- The canonical specification and historical specification archive live under `spec/`.
+## Reference
+
+- [Standard library status](../stdlib/README.md)
+- [Specification changelog](../CHANGELOG-SPEC.md)
+- [Project changelog](../CHANGELOG.md)

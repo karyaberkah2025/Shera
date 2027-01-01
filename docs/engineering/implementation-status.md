@@ -48,4 +48,4 @@ Not implemented: generic user-defined types; complete ownership and borrowing/re
 
 ## Reproducible checks
 
-CI runs acceptance suites for WASM B3, B1 static/runtime capabilities, F2-C and F2-D, trust ledger, native executable, module mutation gates, and remaining compiler/test suites. Refer to [HONESTY.md](../../HONESTY.md) for exact gate evidence and historical failures. GREEN validates the exact commit/tree under test; it does not mean every roadmap capability is complete.
+CI runs acceptance suites for WASM B3, B1 static/runtime capabilities, F2-C and F2-D, trust ledger, native executable, module mutation gates, and remaining compiler/test suites. Refer to [HONESTY.md](../../HONESTY.md) for current capability boundaries and supported acceptance scope. GREEN validates the exact commit/tree under test; it does not mean every roadmap capability is complete.
