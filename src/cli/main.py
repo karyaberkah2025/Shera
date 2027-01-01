@@ -997,7 +997,7 @@ def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2, native_acts
         if program.brings:
             program = load_linked_project(path).program
         program = monomorphize_program(program)
-        reports = [report.to_dict() for report in verify_program(program, tier)]
+        reports = [report.to_dict() for report in verify_program(program, tier, export_queries=True)]
         for act, report in zip(program.acts, reports):
             used_tier = report.get("tier_used", report.get("tier", 2))
             obligations = report.get("obligations") or [{
@@ -1358,7 +1358,8 @@ def cmd_build_native(args):
             # require the same DSA range certificate before lowering.
             if _native_contains_int(act) and not text_abi:
                 range_report, range_proof = verify_int_range(
-                    program, act, aggregate_hash, tier=3, native_abi_inputs=True
+                    program, act, aggregate_hash, tier=3, native_abi_inputs=True,
+                    export_query=True,
                 )
                 if range_report.verdict == "BREACH":
                     return reject("BREACH", act.name, range_report.explanation or "Int range BREACH", EXIT["breach"])

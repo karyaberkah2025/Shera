@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -135,7 +136,14 @@ class RecheckArtifactTests(unittest.TestCase):
             len(proven),
             len(self.valid_manifest["obligation_queries"]),
         )
+        started = time.perf_counter()
         status, result, errors = self._invoke(self.valid_artifact)
+        elapsed = time.perf_counter() - started
+        self.assertLess(elapsed, 10.0, f"fixture recheck took {elapsed:.3f}s")
+        print(
+            f"P4.0 R1 measured: {len(proven)} PROVEN obligation(s) "
+            f"rechecked in {elapsed * 1000:.1f} ms"
+        )
         self.assertEqual(errors, "")
         self.assertEqual(status, 0)
         self.assertEqual(result["status"], "RECHECKED")

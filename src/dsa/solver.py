@@ -65,10 +65,11 @@ def _load_z3_library(path: str):
 
 class Z3Ctypes:
     """Small, deterministic binding to the system Z3 C API; used when z3py is absent."""
-    def __init__(self):
+    def __init__(self, capture_queries=False):
         lib=_z3_library_path()
         self.z=_load_z3_library(lib); P=ctypes.c_void_p; I=ctypes.c_int; U=ctypes.c_uint
         self.P=P
+        self.capture_queries=bool(capture_queries)
         self.captured_assertions=[]
         def bind(name,args,ret=P):
             fn=getattr(self.z,name); fn.argtypes=args; fn.restype=ret; return fn
@@ -184,8 +185,10 @@ class Z3Ctypes:
             self.solver_dec(ctx,solver)
             self.del_ctx(ctx)
 
-    def check(self, ctx, s, assumptions, negated_goal, variables, *, capture=True):
+    def check(self, ctx, s, assumptions, negated_goal, variables, *, capture=None):
         try:
+            if capture is None:
+                capture=self.capture_queries
             assertions=assumptions+[negated_goal]
             if capture:
                 self.captured_assertions.append(list(assertions))
@@ -219,8 +222,9 @@ class Z3Ctypes:
             pass
 
 class SMTEncoder:
-    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000,forms=None,shapes=None,acts=None):
+    def __init__(self,act:ActDecl,constants=None,timeout_ms=5000,forms=None,shapes=None,acts=None,capture_queries=False):
         self.act=act; self.constants=constants or {}; self.timeout_ms=timeout_ms
+        self.capture_queries=bool(capture_queries)
         self.acts={a.name:a for a in (acts or [])}
         self.forms={f.name:{field.name:str(field.type) for field in f.fields} for f in (forms or [])}
         self.shapes={
@@ -289,7 +293,7 @@ class SMTEncoder:
                 raise UnsupportedFragment(
                     "Text nested in aggregate parameters is deferred to E4"
                 )
-        self.backend=Z3Ctypes(); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
+        self.backend=Z3Ctypes(capture_queries=self.capture_queries); self.ctx=None; self.vars={}; self.sorts={}; self.widths={}
         self.arrays={}; self.list_domain_constraints=[]
         self.text_order_constraints=[]
         self.known_text_inputs=self._fixed_text_inputs()
@@ -1902,7 +1906,7 @@ def str_expr(e):
     if e.kind=="ite": return f"flow {str_expr(e.children[0])} then {str_expr(e.children[1])} else {str_expr(e.children[2])}"
     return e.kind
 
-def verify_act(program,act,tier=2,essence=None,_validated=False):
+def verify_act(program,act,tier=2,essence=None,_validated=False,export_query=False):
     start=time.perf_counter()
     try:
         # Public DSA entry point: never let SMT prove a program that the Shera
@@ -1936,11 +1940,12 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
         enc=SMTEncoder(
             act,{s.name:s.value for s in program.seals},
             timeout_ms=timeout_ms,forms=program.forms,shapes=program.shapes,
-            acts=program.acts
+            acts=program.acts,capture_queries=export_query
         )
         try:
             report=enc.verify(program.realm,tier,essence)
-            report.smt2=enc.backend.export_counterexample_query(enc.ctx)
+            if export_query:
+                report.smt2=enc.backend.export_counterexample_query(enc.ctx)
             if report.smt2 is not None:
                 report.solver_settings={
                     "engine":"Z3","timeout_ms":timeout_ms,
@@ -1960,11 +1965,11 @@ def verify_act(program,act,tier=2,essence=None,_validated=False):
     report.elapsed_ms=round((time.perf_counter()-start)*1000)
     return report
 
-def verify_program(program,tier=2,essences=None):
+def verify_program(program,tier=2,essences=None,export_queries=False):
     from src.checker.checker import check
     validation=check(program)
     if validation.errors:
         return [VerificationReport("UNKNOWN",a.name,program.realm,tier,
             explanation="type-check failed before DSA: "+"; ".join(validation.errors),
             essence=(essences or {}).get(a.name),solver="checker-gate") for a in program.acts]
-    return [verify_act(program,a,tier,(essences or {}).get(a.name),_validated=True) for a in program.acts]
+    return [verify_act(program,a,tier,(essences or {}).get(a.name),_validated=True,export_query=export_queries) for a in program.acts]
