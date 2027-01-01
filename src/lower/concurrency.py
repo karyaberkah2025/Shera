@@ -137,7 +137,7 @@ class _Emitter:
         scheduler_ref = "scheduler" if child else "&scheduler"
         payload = channels[channel_expr.value]
         ctype = self._ctype(payload)
-        failure = "return 0;" if child else "shera_native_fail(SHERA_EXIT_INVALID_STATE);"
+        failure = "shera_native_fail(SHERA_EXIT_DEADLOCK);"
         code = (
             f"    {ctype} {temporary} = {{0}};\n"
             f"    if (!shera_scheduler_await_receive({scheduler_ref}, {channel_ref}, "
