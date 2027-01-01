@@ -2079,7 +2079,7 @@ def cmd_recheck_artifact(args):
         payload = verify_native_manifest(
             manifest, trust_key, artifact_path.name, artifact_hash
         )
-    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError, RuntimeError) as exc:
         print(f"artifact re-check error: {exc}", file=sys.stderr)
         return EXIT["audit"]
 
