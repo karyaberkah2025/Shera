@@ -45,7 +45,7 @@ class CanonicalDifferentialFuzzTests(unittest.TestCase):
                 ('{"a":01}', False), ('{"a":"\\q"}', False),
                 ('{"a":1} trailing', False), ('{a:1}', False),
                 ('{"a":-}', False), ('{"a":1.}', False),
-                ('{"a":1e}', False), ('["\\u0061"]', False),
+                ('{"a":1e}', False), ('{"a":"\\u0061"}', True),
             ]
             for index, (raw, accepted) in enumerate(syntax):
                 path = Path(directory) / f"syntax-{index}.json"
