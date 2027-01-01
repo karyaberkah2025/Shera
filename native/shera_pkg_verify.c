@@ -97,7 +97,7 @@ static int decode_signature(const char *encoded, unsigned char signature[64]) {
 
 static void skip_json_ws(const char **p) { while (**p==' '||**p=='\n'||**p=='\r'||**p=='\t') ++(*p); }
 static const char *json_string_end(const char *p) { const char *q=p+1; while (*q) { if (*q=='\\') { if (!q[1]) return NULL; q+=2; continue; } if (*q=='"') return q+1; ++q; } return NULL; }
-static char *decode_json_key(const char *start,const char *end) { struct json_tokener *t=json_tokener_new(); struct json_object *v; char *s; if (!t) return NULL; v=json_tokener_parse_ex(t,start,(int)(end-start)); if (json_tokener_get_error(t)!=json_tokener_success || !v || !json_object_is_type(v,json_type_string)) { if(v) json_object_put(v); json_tokener_free(t); return NULL; } s=strdup(json_object_get_string(v)); json_object_put(v); json_tokener_free(t); return s; }
+static char *decode_json_key(const char *start,const char *end) { struct json_tokener *t=json_tokener_new(); struct json_object *v; char *s; if (!t) return NULL; v=json_tokener_parse_ex(t,start,(int)(end-start)); if (json_tokener_get_error(t)!=json_tokener_success || !v || !json_object_is_type(v,json_type_string)) { if(v) json_object_put(v); json_tokener_free(t); return NULL; } s=malloc(strlen(json_object_get_string(v))+1U); if(s) memcpy(s,json_object_get_string(v),strlen(json_object_get_string(v))+1U); json_object_put(v); json_tokener_free(t); return s; }
 static int scan_json_value(const char **p);
 static int scan_json_object(const char **p) {
  char **keys=NULL; size_t n=0U,cap=0U,i; ++(*p); skip_json_ws(p); if (**p=='}') { ++(*p); return 1; }
