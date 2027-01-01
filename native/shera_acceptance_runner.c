@@ -94,7 +94,7 @@ static int scan_value(const char **p) {
     return 1;
 }
 static int unique_keys(const char *s) {
-    const char *p = s; int ok = scan_value(&p); ws(&p); return ok && *p == '\\0';
+    const char *p = s; int ok = scan_value(&p); ws(&p); return ok && *p == '\0';
 }
 static long integer_field(struct json_object *o, const char *name, long fallback) {
     struct json_object *v;
@@ -158,9 +158,13 @@ static int run_case(struct json_object *test, int number) {
         char *data = NULL; long n;
         fseek(log, 0, SEEK_END); n = ftell(log); rewind(log);
         data = calloc((size_t)(n < 0 ? 0 : n) + 1, 1);
-        if (data) { fread(data, 1, (size_t)(n < 0 ? 0 : n), log);
-            ok = !timed_out && WIFEXITED(status) && WEXITSTATUS(status) == expected_exit &&
-                 (!expected_stderr[0] || strstr(data, expected_stderr) != NULL);
+        if (data) {
+            size_t wanted = (size_t)(n < 0 ? 0 : n);
+            size_t received = fread(data, 1, wanted, log);
+            if (received == wanted) {
+                ok = !timed_out && WIFEXITED(status) && WEXITSTATUS(status) == expected_exit &&
+                     (!expected_stderr[0] || strstr(data, expected_stderr) != NULL);
+            }
             free(data);
         }
         fclose(log);
