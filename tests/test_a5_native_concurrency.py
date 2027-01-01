@@ -27,6 +27,15 @@ class NativeConcurrencyBoundaryTests(unittest.TestCase):
                     encryption_algorithm=serialization.NoEncryption(),
                 )
             )
+            checked = subprocess.run(
+                [sys.executable, "-m", "src.cli.main", "check", str(FIXTURE)],
+                cwd=ROOT, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(
+                checked.returncode, 0,
+                msg=f"fixture must pass Shera checker ({checked.returncode})\\n{checked.stdout}\\n{checked.stderr}",
+            )
+
             output = work / "native"
             build = subprocess.run(
                 [
