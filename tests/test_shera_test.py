@@ -30,8 +30,8 @@ class SheraTestCommandTests(unittest.TestCase):
             self.assertEqual(code,0,output)
             data=json.loads(report.read_text(encoding="utf-8"))
             self.assertEqual(data["status"],"PASS")
-            self.assertEqual(data["total"],19)
-            self.assertEqual(data["passed"],19)
+            self.assertEqual(data["total"],21)
+            self.assertEqual(data["passed"],21)
             self.assertEqual(data["failed"],0)
             self.assertIn("golden.max_bug",output)
             self.assertIn("counterexample:",output)
@@ -93,7 +93,7 @@ class SheraTestCommandTests(unittest.TestCase):
             }),encoding="utf-8")
             code,output=self.invoke(root)
             self.assertEqual(code,EXIT["syntax"])
-            self.assertIn("mode must be run, prove, breach, or unknown",output)
+            self.assertIn("mode must be run, prove, breach, unknown, or native",output)
 
 
 if __name__=="__main__":
