@@ -211,7 +211,7 @@ class TrustBootTests(unittest.TestCase):
         with self.assertRaisesRegex(TrustBootError, "UNKNOWN"):
             SSSVHostValidator(
                 self.unknown_artifact, self.public_key,
-                deep_recheck=True,
+                act_name="uncertain", deep_recheck=True,
             )
 
     def test_tampered_embedded_query_is_rejected_before_solver_helper(self):

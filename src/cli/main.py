@@ -2087,7 +2087,7 @@ def cmd_recheck_artifact(args):
         print(result["stderr"], file=sys.stderr)
     if result.get("stdout") is not None:
         print(json.dumps(result["stdout"], ensure_ascii=False, sort_keys=True))
-    return EXIT[result["exit"]]
+    return 0 if result["exit"] == "ok" else EXIT[result["exit"]]
 
 
 def cmd_verify_proof(args):
