@@ -33,7 +33,7 @@ def main():
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
         ))
 
-        def signed_fixture(name, mutate=None):
+        def signed_fixture(name, output_name, mutate=None):
             payload = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
             payload.pop("signature", None)
             if mutate:
@@ -44,14 +44,14 @@ def main():
                 "key_id": hashlib.sha256(raw_public).hexdigest(),
                 "value": base64.b64encode(signature).decode("ascii"),
             }
-            path = work / name
+            path = work / output_name
             path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
             return path
 
-        valid = signed_fixture("valid.json")
-        low = signed_fixture("low_mutation.json")
-        unknown = signed_fixture("critical_unknown.json")
-        tampered = signed_fixture("valid.json")
+        valid = signed_fixture("valid.json", "valid-signed.json")
+        low = signed_fixture("low_mutation.json", "low-signed.json")
+        unknown = signed_fixture("critical_unknown.json", "unknown-signed.json")
+        tampered = signed_fixture("valid.json", "tampered.json")
         tampered_data = json.loads(tampered.read_text(encoding="utf-8"))
         tampered_data["mutation_score"] = 0.99
         tampered.write_text(json.dumps(tampered_data), encoding="utf-8")
