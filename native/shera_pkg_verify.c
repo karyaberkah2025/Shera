@@ -44,118 +44,109 @@ static int put_zeros(char **out, size_t *remaining, int n) {
     return 1;
 }
 
-/* Rebuild objects in lexicographic key order, recursively, matching SheraCanonicalJSON. */
-static struct json_object *canonical_copy(struct json_object *value) {
+/* Rebuild objects in lexicographic key order. NULL is a valid json-c value for JSON null. */
+static int canonical_copy(struct json_object *value, struct json_object **out) {
     enum json_type type = json_object_get_type(value);
+    *out = NULL;
     if (type == json_type_object) {
         size_t count = json_object_object_length(value), i = 0U;
         const char **keys = calloc(count ? count : 1U, sizeof(*keys));
         struct json_object *copy = json_object_new_object(), *child;
-        if (!keys || !copy) { free(keys); if (copy) json_object_put(copy); return NULL; }
+        if (!keys || !copy) { free(keys); if (copy) json_object_put(copy); return 0; }
         json_object_object_foreach(value, key, item) { (void)item; keys[i++] = key; }
         qsort(keys, count, sizeof(*keys), key_compare);
         for (i = 0U; i < count; ++i) {
-            if (!json_object_object_get_ex(value, keys[i], &child)) { free(keys); json_object_put(copy); return NULL; }
-            struct json_object *nested = canonical_copy(child);
-            if ((!nested && json_object_get_type(child) != json_type_null) ||
+            struct json_object *nested = NULL;
+            if (!json_object_object_get_ex(value, keys[i], &child) ||
+                !canonical_copy(child, &nested) ||
                 json_object_object_add(copy, keys[i], nested) != 0) {
                 if (nested) json_object_put(nested);
-                free(keys);
-                json_object_put(copy);
-                return NULL;
+                free(keys); json_object_put(copy); return 0;
             }
         }
-        free(keys); return copy;
+        free(keys); *out = copy; return 1;
     }
     if (type == json_type_double) {
         char scientific[64], digits[32], canonical[128];
         double original = json_object_get_double(value);
         int precision, exponent = 0, digit_count = 0, decimal_point;
-        const char *cursor;
-        char *end = NULL;
-        if (!isfinite(original)) return NULL;
+        const char *cursor; char *end = NULL;
+        if (!isfinite(original)) return 0;
         if (original == 0.0) {
             const char *zero = signbit(original) ? "-0.0" : "0.0";
-            return json_object_new_double_s(original, zero);
+            *out = json_object_new_double_s(original, zero); return *out != NULL;
         }
         for (precision = 1; precision <= 17; ++precision) {
             double roundtrip;
-            int written = snprintf(scientific, sizeof(scientific), "%.*e",
-                                   precision - 1, original);
-            if (written <= 0 || (size_t)written >= sizeof(scientific)) return NULL;
+            int written = snprintf(scientific, sizeof(scientific), "%.*e", precision - 1, original);
+            if (written <= 0 || (size_t)written >= sizeof(scientific)) return 0;
             roundtrip = strtod(scientific, &end);
-            if (!end || *end != '\0') return NULL;
+            if (!end || *end != '\0') return 0;
             if (roundtrip == original) break;
         }
-        if (precision > 17) return NULL;
+        if (precision > 17) return 0;
         cursor = scientific;
         if (*cursor == '-' || *cursor == '+') ++cursor;
         for (; *cursor && *cursor != 'e' && *cursor != 'E'; ++cursor) {
             if (*cursor >= '0' && *cursor <= '9') {
-                if (digit_count >= (int)sizeof(digits) - 1) return NULL;
+                if (digit_count >= (int)sizeof(digits) - 1) return 0;
                 digits[digit_count++] = *cursor;
             }
         }
-        if (!digit_count || (*cursor != 'e' && *cursor != 'E')) return NULL;
+        if (!digit_count || (*cursor != 'e' && *cursor != 'E')) return 0;
         exponent = (int)strtol(cursor + 1, &end, 10);
-        if (!end || *end != '\0') return NULL;
+        if (!end || *end != '\0') return 0;
         while (digit_count > 1 && digits[digit_count - 1] == '0') --digit_count;
         digits[digit_count] = '\0';
         decimal_point = exponent + 1;
         {
-            char *out = canonical;
-            size_t remaining = sizeof(canonical);
-            int n;
-            if (signbit(original)) { *out++ = '-'; --remaining; }
+            char *outp = canonical; size_t remaining = sizeof(canonical); int n;
+            if (signbit(original)) { *outp++ = '-'; --remaining; }
             if (decimal_point <= -4 || decimal_point > 16) {
-                *out++ = digits[0]; --remaining;
+                *outp++ = digits[0]; --remaining;
                 if (digit_count > 1) {
-                    n = snprintf(out, remaining, ".%.*s", digit_count - 1, digits + 1);
-                    if (n < 0 || (size_t)n >= remaining) return NULL;
-                    out += n; remaining -= (size_t)n;
+                    n = snprintf(outp, remaining, ".%.*s", digit_count - 1, digits + 1);
+                    if (n < 0 || (size_t)n >= remaining) return 0;
+                    outp += n; remaining -= (size_t)n;
                 }
-                n = snprintf(out, remaining, "e%c%02d", exponent < 0 ? '-' : '+',
-                             exponent < 0 ? -exponent : exponent);
-                if (n < 0 || (size_t)n >= remaining) return NULL;
+                n = snprintf(outp, remaining, "e%c%02d", exponent < 0 ? '-' : '+', exponent < 0 ? -exponent : exponent);
+                if (n < 0 || (size_t)n >= remaining) return 0;
             } else if (decimal_point <= 0) {
-                n = snprintf(out, remaining, "0.");
-                if (n < 0 || (size_t)n >= remaining) return NULL;
-                out += n; remaining -= (size_t)n;
-                if (!put_zeros(&out, &remaining, -decimal_point)) return NULL;
-                n = snprintf(out, remaining, "%s", digits);
-                if (n < 0 || (size_t)n >= remaining) return NULL;
+                n = snprintf(outp, remaining, "0.");
+                if (n < 0 || (size_t)n >= remaining) return 0;
+                outp += n; remaining -= (size_t)n;
+                if (!put_zeros(&outp, &remaining, -decimal_point)) return 0;
+                n = snprintf(outp, remaining, "%s", digits);
+                if (n < 0 || (size_t)n >= remaining) return 0;
             } else if (decimal_point >= digit_count) {
-                n = snprintf(out, remaining, "%s", digits);
-                if (n < 0 || (size_t)n >= remaining) return NULL;
-                out += n; remaining -= (size_t)n;
-                if (!put_zeros(&out, &remaining, decimal_point - digit_count)) return NULL;
-                n = snprintf(out, remaining, ".0");
-                if (n < 0 || (size_t)n >= remaining) return NULL;
+                n = snprintf(outp, remaining, "%s", digits);
+                if (n < 0 || (size_t)n >= remaining) return 0;
+                outp += n; remaining -= (size_t)n;
+                if (!put_zeros(&outp, &remaining, decimal_point - digit_count)) return 0;
+                n = snprintf(outp, remaining, ".0");
+                if (n < 0 || (size_t)n >= remaining) return 0;
             } else {
-                n = snprintf(out, remaining, "%.*s.%s", decimal_point,
-                             digits, digits + decimal_point);
-                if (n < 0 || (size_t)n >= remaining) return NULL;
+                n = snprintf(outp, remaining, "%.*s.%s", decimal_point, digits, digits + decimal_point);
+                if (n < 0 || (size_t)n >= remaining) return 0;
             }
         }
-        return json_object_new_double_s(original, canonical);
+        *out = json_object_new_double_s(original, canonical); return *out != NULL;
     }
     if (type == json_type_array) {
         size_t i, count = json_object_array_length(value);
         struct json_object *copy = json_object_new_array();
-        if (!copy) return NULL;
+        if (!copy) return 0;
         for (i = 0U; i < count; ++i) {
+            struct json_object *nested = NULL;
             struct json_object *item = json_object_array_get_idx(value, i);
-            struct json_object *nested = canonical_copy(item);
-            if ((!nested && json_object_get_type(item) != json_type_null) ||
-                json_object_array_add(copy, nested) != 0) {
+            if (!canonical_copy(item, &nested) || json_object_array_add(copy, nested) != 0) {
                 if (nested) json_object_put(nested);
-                json_object_put(copy);
-                return NULL;
+                json_object_put(copy); return 0;
             }
         }
-        return copy;
+        *out = copy; return 1;
     }
-    return json_object_get(value);
+    *out = json_object_get(value); return 1;
 }
 
 static int decode_signature(const char *encoded, unsigned char signature[64]) {
@@ -382,7 +373,8 @@ static int verify_ed25519(struct json_object *root, const char *key_path) {
         }
     }
     {
-        struct json_object *ordered = canonical_copy(payload);
+        struct json_object *ordered = NULL;
+        if (!canonical_copy(payload, &ordered)) goto rejected;
         if (!ordered) goto rejected;
         canonical = json_object_to_json_string_ext(ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
         context = EVP_MD_CTX_new();
@@ -479,7 +471,7 @@ static int canonicalize_manifest(const char *path) {
             }
         }
     }
-    ordered = canonical_copy(payload);
+    if (!canonical_copy(payload, &ordered)) goto done;
     if (!ordered) goto done;
     serialized = json_object_to_json_string_ext(
         ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);

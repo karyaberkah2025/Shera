@@ -19,7 +19,7 @@ static void ws(const char **p) {
 static const char *string_end(const char *p) {
     const char *q = p + 1;
     while (*q) {
-        if (*q == '\\\\') { if (!q[1]) return NULL; q += 2; continue; }
+        if (*q == '\\') { if (!q[1]) return NULL; q += 2; continue; }
         if (*q == '"') return q + 1;
         ++q;
     }
