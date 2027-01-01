@@ -2062,9 +2062,9 @@ def cmd_verify_artifact(args):
 
 
 def cmd_recheck_artifact(args):
-    """Deeply re-solve signed PROVEN obligation queries without executing the artifact."""
+    """Authenticate evidence, then re-solve signed PROVEN obligations without execution."""
     from src.ledger.native_auth import verify_native_manifest
-    from src.dsa.solver import Z3Ctypes, SolverUnavailable
+    from src.ledger.native_recheck import recheck_authenticated_obligations
 
     try:
         deadline = time.monotonic() + 8.0
@@ -2079,106 +2079,18 @@ def cmd_recheck_artifact(args):
         payload = verify_native_manifest(
             manifest, trust_key, artifact_path.name, artifact_hash
         )
-        audit_chain = payload.get("audit_chain")
-        obligations = audit_chain.get("obligations") if isinstance(audit_chain, dict) else None
-        queries = payload.get("obligation_queries")
-        if not isinstance(obligations, list) or not isinstance(queries, list):
-            raise ValueError("manifest has no re-checkable obligation evidence")
-
-        obligation_index = {}
-        for obligation in obligations:
-            if not isinstance(obligation, dict):
-                raise ValueError("audit-chain obligation is malformed")
-            identity = (obligation.get("id"), obligation.get("realm"), obligation.get("act"))
-            if any(not isinstance(part, str) or not part for part in identity):
-                raise ValueError("audit-chain obligation identity is malformed")
-            if identity in obligation_index:
-                raise ValueError("duplicate audit-chain obligation identity")
-            if obligation.get("verdict") not in ("PROVEN", "UNKNOWN", "BREACH", "NOT_RUN"):
-                raise ValueError("audit-chain obligation verdict is invalid")
-            obligation_index[identity] = obligation
-
-        query_index = {}
-        for query in queries:
-            identity = (query["id"], query["realm"], query["act"])
-            if identity not in obligation_index:
-                raise ValueError("orphan obligation query is not bound to audit_chain")
-            query_index[identity] = query
-
-        proven = [
-            (identity, obligation)
-            for identity, obligation in obligation_index.items()
-            if obligation.get("verdict") == "PROVEN"
-        ]
-        for identity, _ in proven:
-            query = query_index.get(identity)
-            if query is None:
-                raise ValueError(f"PROVEN obligation has no embedded query: {identity[0]}")
-            settings = query.get("solver_settings")
-            if (
-                not isinstance(query.get("smt2"), str) or not query["smt2"].strip()
-                or not isinstance(settings, dict)
-                or settings.get("engine") != "Z3"
-                or settings.get("expected") != "UNSAT"
-                or type(settings.get("timeout_ms")) is not int
-                or not 1 <= settings["timeout_ms"] <= 30000
-                or settings.get("format") != "SMT-LIB2"
-                or settings.get("dsa_semantics") != payload.get("dsa_semantics")
-                or settings.get("producer_verdict") not in ("PROVEN", "UNKNOWN")
-                or not isinstance(settings.get("solver_version"), str)
-                or not settings["solver_version"]
-            ):
-                raise ValueError(f"PROVEN obligation query/settings are malformed: {identity[0]}")
-
-        solver = Z3Ctypes() if proven else None
-        checked = []
-        for identity, _ in proven:
-            remaining_ms = int((deadline - time.monotonic()) * 1000)
-            if remaining_ms <= 0:
-                print(json.dumps({
-                    "status": "UNKNOWN", "reason": "recheck wall-clock budget exhausted",
-                    "rechecked": len(checked), "budget_ms": 8000,
-                    "execution": "NOT_PERFORMED",
-                }, sort_keys=True))
-                return EXIT["unknown"]
-            query = query_index[identity]
-            timeout_ms = min(query["solver_settings"]["timeout_ms"], remaining_ms)
-            verdict, counterexample = solver.recheck_smt2(query["smt2"], timeout_ms)
-            if verdict == "SAT":
-                print(json.dumps({
-                    "status": "BREACH", "obligation_id": identity[0],
-                    "counterexample": counterexample, "rechecked": len(checked) + 1,
-                    "execution": "NOT_PERFORMED",
-                }, ensure_ascii=False, sort_keys=True))
-                return EXIT["breach"]
-            if verdict == "UNKNOWN":
-                print(json.dumps({
-                    "status": "UNKNOWN", "obligation_id": identity[0],
-                    "rechecked": len(checked), "execution": "NOT_PERFORMED",
-                }, ensure_ascii=False, sort_keys=True))
-                return EXIT["unknown"]
-            if query["solver_settings"]["producer_verdict"] != "PROVEN":
-                print(json.dumps({
-                    "status": "UNKNOWN", "obligation_id": identity[0],
-                    "reason": "original producer verdict was UNKNOWN; recheck cannot promote it",
-                    "rechecked": len(checked), "execution": "NOT_PERFORMED",
-                }, ensure_ascii=False, sort_keys=True))
-                return EXIT["unknown"]
-            checked.append(identity[0])
-
-        unknown_count = sum(1 for item in obligations if item.get("verdict") == "UNKNOWN")
-        print(json.dumps({
-            "status": "UNKNOWN" if unknown_count else "RECHECKED",
-            "rechecked": len(checked), "unknown_preserved": unknown_count,
-            "execution": "NOT_PERFORMED", "budget_ms": 8000,
-        }, ensure_ascii=False, sort_keys=True))
-        return EXIT["unknown"] if unknown_count else 0
-    except SolverUnavailable as exc:
-        print(f"artifact re-check solver unavailable: {exc}", file=sys.stderr)
-        return EXIT["unknown"]
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError, RuntimeError) as exc:
         print(f"artifact re-check error: {exc}", file=sys.stderr)
         return EXIT["audit"]
+
+    result = recheck_authenticated_obligations(
+        payload, budget_ms=8000, deadline=deadline
+    )
+    if result.get("stderr") is not None:
+        print(result["stderr"], file=sys.stderr)
+    if result.get("stdout") is not None:
+        print(json.dumps(result["stdout"], ensure_ascii=False, sort_keys=True))
+    return 0 if result["exit"] == "ok" else EXIT[result["exit"]]
 
 
 def cmd_verify_proof(args):
