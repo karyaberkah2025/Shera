@@ -15,6 +15,28 @@ FIXTURE = ROOT / "tests" / "concurrency" / "test_native_channel_full.sx"
 
 
 class NativeConcurrencyBoundaryTests(unittest.TestCase):
+    def test_native_bond_send_invalidates_sender_slot_after_success(self):
+        from src.dsa.solver import DSA_SEMANTICS
+        from src.lower.lower import lower_native_act
+        from src.parser.parser import parse
+        from src.checker.checker import check
+
+        program = parse((ROOT / "tests" / "concurrency" / "test_e2e_actor_transfer.sx").read_text(encoding="utf-8"))
+        validation = check(program)
+        self.assertFalse(validation.errors, msg="bond transfer fixture must pass checker")
+        act = next(item for item in program.acts if item.name == "main_bond")
+        generated = lower_native_act(
+            act,
+            source_files_hash="a" * 64,
+            dsa_semantics=DSA_SEMANTICS,
+            program=program,
+            target="native",
+        )
+        send = "int _shera_send_status_0 = shera_channel_send("
+        self.assertIn(send, generated)
+        self.assertIn("if (_shera_send_status_0 != SHERA_CHANNEL_READY) shera_native_fail(SHERA_EXIT_INVALID_STATE);", generated)
+        self.assertIn("memset(&h, 0, sizeof(h));", generated)
+
     def test_full_bounded_channel_fails_closed_with_documented_exit(self):
         with tempfile.TemporaryDirectory(prefix="shera-a5-native-") as temporary:
             work = Path(temporary)
