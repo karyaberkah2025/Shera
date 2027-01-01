@@ -73,6 +73,14 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
           chmod +x ./shera-pkg-verify
           tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
+      - name: B6 native acceptance orchestration and canonical conformance (shell-only)
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_acceptance_runner.c -o ./shera-acceptance-runner -ljson-c
+          chmod +x ./shera-pkg-verify ./shera-acceptance-runner
+          ./shera-acceptance-runner tests/fixtures/canonical_json/acceptance-suite.json
+          tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
       - name: B1 package trust policy native executable acceptance
         run: shera test tests/native_package_trust
       - name: E2-A runner internals and negative-control acceptance
