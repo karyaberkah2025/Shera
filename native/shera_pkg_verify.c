@@ -481,8 +481,8 @@ static int canonicalize_manifest(const char *path) {
     serialized = json_object_to_json_string_ext(
         ordered, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
     if (!serialized) goto done;
-    if (fwrite(serialized, 1U, strlen(serialized), stdout) != strlen(serialized) ||
-        fputc('\\n', stdout) == EOF) goto done;
+    if (fwrite(serialized, 1U, strlen(serialized), stdout) != strlen(serialized))
+        goto done;
     result = 0;
 done:
     if (ordered) json_object_put(ordered);
