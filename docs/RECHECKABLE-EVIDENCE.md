@@ -123,3 +123,64 @@ The same Runner's full v0.1.1 unit suite reported `Ran 602 tests in 31.174s` and
 4. **The solver is native code; the artifact is not.** A clean process may load the Z3 shared library through `ctypes` as part of the solver TCB. R6 primes that solver runtime before patching `ctypes.CDLL` to raise, then demonstrates that the recheck path does not dynamically load the artifact. Do not interpret R6 as a claim that Z3 itself is not native code.
 
 The trust claim is therefore specific: after signature and Merkle verification, Shera can independently ask Z3 to re-solve the exact embedded DSA counterexample query. It is not a claim that the solver has been removed from the TCB or that source-to-query correspondence is itself proof-object checked.
+
+## P7 — Strict Policy Trust Mandate
+
+P4.0 introduced re-checkable query capture as an opt-in producer capability. The default DSA entry points still do not capture SMT-LIB2:
+
+```python
+def verify_act(program, act, tier=2, essence=None, _validated=False, export_query=False):
+```
+
+`verify_program(..., export_queries=True)` and `verify_int_range(..., export_query=True)` are the native producer's explicit capture paths. Development builds retain opt-in behavior: when the caller does not request export, `obligation_queries` may be absent or empty. If query serialization fails in development, the already-computed DSA/range verdict remains the same; the query is simply unavailable.
+
+### Strict policy is now mandatory-capture
+
+For `build-native --policy strict`, P7 enforces a stronger producer contract:
+
+1. Load the CLI policy with `load_cli_policy` and require `reject_unknown=true` plus a `critical_realms` list. The same loaded policy is passed to `check(program, policy=capability_policy)`.
+2. Strict native builds reject semantic verdicts other than `PROVEN`. In particular, a foreign-boundary `UNKNOWN` is not an exception for strict WASM: the external implementation has no DSA-produced SMT query and cannot be independently re-solved. It is rejected as UNKNOWN rather than being represented as proven or given a synthetic query.
+3. Before manifest emission, every audit-chain obligation whose producer verdict is `PROVEN` or producer `UNKNOWN` must have exactly one query with the same `(id, realm, act)`, non-empty SMT-LIB2 text, and `solver_settings.producer_verdict` matching that obligation.
+4. Duplicate identities, malformed records, missing queries, and producer-verdict mismatches reject the build with audit exit code 8. The output contains only the diagnostic `ledger.json` with `artifact_emitted=false`; no binary or manifest is published.
+5. Query-export exceptions are isolated from the underlying proof result. Strict fails closed because the required evidence is absent. Development remains optional and can still emit an artifact without that query evidence.
+
+The strict coverage gate runs after the audit chain has been produced and before manifest construction. It does not convert `UNKNOWN` to `PROVEN`, and it does not change solver semantics.
+
+### Query-aware proof digest and legacy compatibility
+
+The proof-leaf digest already has two intentional forms:
+
+```python
+def _act_obligation_digest(obligations, obligation_queries=None):
+    if obligation_queries is None:
+        return _sha256_canonical({"obligations": obligations})
+    return _sha256_canonical({
+        "obligations": obligations,
+        "obligation_queries": obligation_queries,
+    })
+```
+
+Strict manifests always include `obligation_queries`, so their proof leaves and proof root bind the exact query evidence. The verifier/loader's required schema-v2 fields are unchanged. For a legacy schema-v2 manifest that has no `obligation_queries` field, the loader retains the legacy digest calculation and continues to authenticate it. Loading a legacy artifact is not the same as accepting it for deep Trust Boot: `deep_recheck=True` requires re-checkable queries and rejects an artifact with no query records.
+
+### Development versus strict
+
+| Producer policy | Query capture | Missing/failed query export |
+| --- | --- | --- |
+| `development` | Opt-in | Does not alter the underlying DSA/range verdict; build can proceed without the optional query evidence. |
+| `strict` | Mandatory for all checked `PROVEN` and producer-`UNKNOWN` obligations | Fail closed before manifest/binary publication. |
+
+Strict rebuild determinism is checked by comparing the complete `obligation_queries` array and `proof_root` across two builds with the same source and `SOURCE_DATE_EPOCH`.
+
+### P7 demo boot
+
+The reference SSSV WSGI demo no longer exposes a weaker `--deep-recheck` opt-in. `main()` always constructs `SSSVHostValidator(..., deep_recheck=True)` before application creation or socket binding. `/healthz` therefore reports `deep-verified` only after successful startup re-solving; it returns no artifact or key paths.
+
+### P7 acceptance evidence
+
+Runner #776 (run ID `53112646360`, tested code head `1318ad9fc45acca0806d78616cee5168286c3e49`) completed with GitHub Actions API status `completed` and conclusion `success`. The `validate` job and M2 archival diagnostics job both concluded `success`. Unified v0.1.1, P4.0, P5, P6, and P7 acceptance steps all completed successfully.
+
+P7's six focused tests reported `Ran 6 tests in 1.150s` and `OK`; the full unit suite reported `Ran 618 tests in 36.995s` and `OK`. The exact test names and complete RED history are preserved in `HONESTY.md`.
+
+### P7 trust limits
+
+Z3 remains in the trusted computing base. Query re-solving is not LFSC proof-object checking; LFSC remains OPEN. The relationship between signed SMT-LIB2 and source is anchored by the signed source audit/digest, not independently re-derived by the rechecker. The WSGI sample remains single-threaded and process-local; concurrency, GC/lifetime stress and durable transactional state remain OPEN.

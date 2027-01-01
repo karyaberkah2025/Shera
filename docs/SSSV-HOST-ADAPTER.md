@@ -255,3 +255,36 @@ OK
 `verified` means the signed manifest/proof evidence and artifact digest were authenticated; it does not mean every embedded obligation was independently re-solved. Use `deep_recheck=True` when startup must also re-solve all signed `PROVEN` obligations. Z3 remains in the trusted computing base; this is not an LFSC proof-object checker.
 
 The reference WSGI server remains single-threaded and state remains process-local/in-memory. Durable transactional state, concurrent/multi-process coordination, and GC/lifetime stress remain OPEN. The P6 result validates the checked-in SSSV Phase 3 integration path only; it is not blanket production certification.
+
+## 8. P7 — Strict Policy Trust Mandate
+
+P7 makes the demo's startup recheck mandatory. The `--deep-recheck` CLI switch has been removed from the reference web demo, and its `main()` function always constructs the validator as follows:
+
+```python
+validator = SSSVHostValidator(
+    args.artifact, args.trust_key, act_name=args.act,
+    deep_recheck=True,
+)
+```
+
+The validator is constructed before `make_application()` and before `make_server()` opens the listening socket. An artifact without re-checkable obligation queries raises `TrustBootError`; the WSGI application is never created and no request is served.
+
+`GET /healthz` now reports only:
+
+```json
+{"status":"ok","trust":"deep-verified"}
+```
+
+The response contains no trust-key path, artifact path, manifest path, or key bytes. The integration test starts the demo with a socket-free server stub, inspects the generated application and confirms `deep-verified`.
+
+### Relationship to strict producer policy
+
+P7 strict native builds must capture query evidence for every checked `PROVEN` or producer-`UNKNOWN` obligation. A strict build with failed/missing query capture is rejected before artifact/manifest publication. Strict foreign-boundary `UNKNOWN` is also rejected because its external body has no DSA-recheckable query. Development builds retain optional capture.
+
+Legacy schema-v2 manifests without `obligation_queries` remain valid inputs to the existing manifest loader and legacy digest path. They are not bootable through this demo's mandatory deep Trust Boot: missing query evidence results in `TrustBootError`. This keeps loader compatibility separate from the stronger application startup mandate.
+
+### P7 verified outcome and limits
+
+Runner #776 (run ID `53112646360`) tested code head `1318ad9fc45acca0806d78616cee5168286c3e49`; GitHub Actions API reported `completed/success` for the whole `validate` job. P7's six focused tests and the 618-test unit suite both passed. Full raw RED and GREEN details are maintained in `HONESTY.md`.
+
+Z3 remains in the trusted computing base; LFSC proof-object checking remains OPEN. The WSGI sample remains single-threaded and state remains in-memory; concurrency, GC/lifetime stress and durable state remain OPEN.
