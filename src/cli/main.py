@@ -1099,11 +1099,11 @@ def _native_audit_chain(loaded, source_hash, module_ledgers, tier=2, native_acts
     return _native_json_safe({
         "dsa_semantics": DSA_SEMANTICS,
         "source_files_hash": source_hash,
-        "artifact_hash": sha256_payload({
+        "artifact_hash": sha256_payload(_native_json_safe({
             "source_files_hash": source_hash,
             "acts": audit_acts,
             "obligations": audit_obligations,
-        }),
+        })),
         "compiler_version": COMPILER_VERSION,
         "acts": audit_acts,
         "obligations": audit_obligations,
