@@ -50,9 +50,19 @@ expect_reject() {
 }
 FIXTURES="tests/native_package_trust/fixtures"
 CANONICAL="tests/fixtures/canonical_json"
-"$VERIFIER" --canonicalize "$CANONICAL/cases.input.json" > "$WORK/canonical.actual.json"
-cmp "$CANONICAL/cases.expected.json" "$WORK/canonical.actual.json"
-(cd "$CANONICAL" && sha256sum -c cases.expected.sha256)
+if ! "$VERIFIER" --canonicalize "$CANONICAL/cases.input.json" > "$WORK/canonical.actual.json"; then
+    echo "FAIL native canonicalize rejected canonical corpus" >&2
+    exit 1
+fi
+if ! cmp -s "$CANONICAL/cases.expected.json" "$WORK/canonical.actual.json"; then
+    echo "FAIL native canonical bytes differ from Python expected bytes" >&2
+    diff -u "$CANONICAL/cases.expected.json" "$WORK/canonical.actual.json" >&2 || true
+    exit 1
+fi
+if ! (cd "$CANONICAL" && sha256sum -c cases.expected.sha256); then
+    echo "FAIL canonical corpus SHA-256 check" >&2
+    exit 1
+fi
 printf 'PASS native canonical corpus byte-identical (numeric edges, escape, Unicode, nested, key order)\\n'
 
 sign_fixture "$FIXTURES/valid.json" "$WORK/valid.json" "$SOURCE_HASH" 1

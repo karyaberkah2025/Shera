@@ -36,7 +36,9 @@ The following are literal value-to-token vectors emitted by the Python producer:
 | `sys.float_info.max` | `1.7976931348623157e+308` |
 | `None` (JSON null) | `null` |
 
-The corpus places JSON null in both an object member and an array element, including nested containers. The expected file stores the complete canonical UTF-8 bytes; its adjacent SHA-256 file verifies the byte sequence.\n\nThe conformance corpus under `tests/fixtures/canonical_json/` is the executable source of expected full-object bytes and SHA-256 digests. It includes numeric edge classes, escaping, Unicode, nested containers, and key-order permutations. Python and native tests compare byte-for-byte, not parsed-object equivalence.
+The corpus places JSON null in both an object member and an array element, including nested containers. The expected file stores the complete canonical UTF-8 bytes; its adjacent SHA-256 file verifies the byte sequence.
+
+The conformance corpus under `tests/fixtures/canonical_json/` is the executable source of expected full-object bytes and SHA-256 digests. It includes numeric edge classes, escaping, Unicode, nested containers, and key-order permutations. Python and native tests compare byte-for-byte, not parsed-object equivalence.
 
 ## Failure policy
 
