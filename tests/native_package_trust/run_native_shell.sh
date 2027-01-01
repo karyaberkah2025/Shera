@@ -13,9 +13,10 @@ openssl pkey -in "$PRIVATE" -pubout -out "$PUBLIC" >/dev/null 2>&1
 KEY_ID="$(openssl pkey -in "$PRIVATE" -pubout -outform DER | tail -c 32 | sha256sum | cut -d ' ' -f1)"
 sign_fixture() {
     local input="$1" output="$2" source_hash="$3" score="$4"
-    jq -S -c --arg hash "$source_hash" --argjson score "$score" \
+    jq --arg hash "$source_hash" --argjson score "$score" \
       '.source_hash = $hash | .mutation_score = $score | del(.signature)' \
-      "$input" | tr -d '\n' > "$WORK/payload.json"
+      "$input" > "$WORK/unsigned.json"
+    "$VERIFIER" --canonicalize "$WORK/unsigned.json" > "$WORK/payload.json"
     openssl pkeyutl -sign -rawin -inkey "$PRIVATE" -in "$WORK/payload.json" -out "$WORK/signature.bin"
     openssl pkeyutl -verify -pubin -inkey "$PUBLIC" -rawin -in "$WORK/payload.json" \
       -sigfile "$WORK/signature.bin" >/dev/null 2>&1
