@@ -33,7 +33,10 @@
 ## Test evidence
 
 - The B2 executable test is wired into GitHub Actions as `B2 native package manifest verifier PoC`.
-- **Native verification PoC implemented and tested** is not yet claimed: the first Runner caught a repository file-domain violation. The C source has been moved to `native/` and the workflow will re-run the executable cases. The claim becomes factual only after all three binary exit-code cases and the full workflow pass.
+- Runner #856, run ID `53154107530`: [GitHub Actions API conclusion SUCCESS](https://github.com/karyaberkah2025/Shera/actions/runs/53154107530). Both `validate` and the separate non-blocking M2 archival diagnostics job completed successfully.
+- Native executable output from that run: `valid.json` exit 0; `low_mutation.json` exit 1 with `mutation_score 0.420000 is below 0.80`; `critical_unknown.json` exit 1 with `UNKNOWN obligation in realm 'demo.unknown'`. Final harness line: `NATIVE PACKAGE VERIFY POC: 3/3 executable cases passed`.
+- The same Runner's repository hygiene test `test_h2_repo_file_domains_and_every_sx_source_parse` passed after the C source was moved to `native/`.
+- **Native verification PoC implemented and tested.** Runner #856 compiled and executed the standalone C binary: valid manifest returned exit 0; low mutation score returned exit 1; critical-realm UNKNOWN returned exit 1. The same Runner completed the full `validate` job with conclusion SUCCESS. The first Runner's file-domain failure was corrected by placing the handwritten C implementation under `native/`.
 - Full-suite status is determined by the complete GitHub Actions run, not by this PoC step alone.
 
 ## Path to Zero Python
