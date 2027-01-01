@@ -71,7 +71,7 @@ static struct json_object *canonical_copy(struct json_object *value) {
 static int decode_signature(const char *encoded, unsigned char signature[64]) {
     size_t length = strlen(encoded); int decoded;
     unsigned char temporary[66];
-    if (length != 88U || encoded[86] != '=' || encoded[87] != '=') return 0;
+    if (length != 88U || encoded[87] != '=' || encoded[86] == '=') return 0;
     decoded = EVP_DecodeBlock(temporary, (const unsigned char *)encoded, (int)length);
     if (decoded != 66) return 0;
     memcpy(signature, temporary, 64U);
