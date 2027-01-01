@@ -2375,7 +2375,7 @@ def _load_shera_test_manifest(directory):
             raise ValueError(f"{label} must be an object")
         mode=item.get("mode")
         required={"id","file","act","mode"}
-        allowed=required|({"args"} if mode in ("run","native") else set())|({"expected"} if mode=="run" or (mode=="native" and "expected" in item) else set())|({"expected_exit"} if mode=="native" else set())
+        allowed=required|({"args"} if mode in ("run","native") else set())|({"expected"} if mode in ("run","native") and "expected" in item else set())|({"expected_exit"} if mode=="native" else set())
         if set(item)!=allowed:
             missing=sorted(required-set(item))
             extra=sorted(set(item)-allowed)
