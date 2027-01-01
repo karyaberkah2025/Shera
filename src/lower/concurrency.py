@@ -137,11 +137,14 @@ class _Emitter:
         scheduler_ref = "scheduler" if child else "&scheduler"
         payload = channels[channel_expr.value]
         ctype = self._ctype(payload)
-        failure = "shera_native_fail(SHERA_EXIT_DEADLOCK);"
         code = (
             f"    {ctype} {temporary} = {{0}};\n"
-            f"    if (!shera_scheduler_await_receive({scheduler_ref}, {channel_ref}, "
-            f"{actor_id}, &{temporary}, sizeof({temporary}))) {failure}"
+            f"    int _shera_await_status_{temporary} = shera_scheduler_await_receive("
+            f"{scheduler_ref}, {channel_ref}, {actor_id}, &{temporary}, sizeof({temporary}));\n"
+            f"    if (_shera_await_status_{temporary} == SHERA_CHANNEL_PENDING) "
+            "shera_native_fail(SHERA_EXIT_DEADLOCK);\n"
+            f"    if (_shera_await_status_{temporary} != SHERA_CHANNEL_READY) "
+            "shera_native_fail(SHERA_EXIT_INVALID_STATE);"
         )
         return code, temporary, payload
 
@@ -587,10 +590,14 @@ static int shera_scheduler_await_receive(
     shera_scheduler *scheduler, shera_channel *channel, int actor_id,
     void *value, size_t size
 ) {
-    while (!shera_channel_receive(channel, value, size, actor_id)) {
-        if (!scheduler->count || !shera_scheduler_run_cycle(scheduler)) return SHERA_CHANNEL_PENDING;
+    for (;;) {
+        int receive_status = shera_channel_receive(channel, value, size, actor_id);
+        if (receive_status == SHERA_CHANNEL_READY) return SHERA_CHANNEL_READY;
+        if (receive_status == SHERA_CHANNEL_INVALID) return SHERA_CHANNEL_INVALID;
+        if (!scheduler->count || !shera_scheduler_run_cycle(scheduler)) {
+            return SHERA_CHANNEL_PENDING;
+        }
     }
-    return SHERA_CHANNEL_READY;
 }
 """
         bond_declarations = []
