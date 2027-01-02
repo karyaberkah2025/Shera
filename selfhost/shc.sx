@@ -149,4 +149,196 @@ act lex_string[src ~ Text, start ~ Int, line ~ Int] give Tok {
         hold bad ~ Int = fail["line " + num[line] + ": unterminated text"]
     }
     | _ -> {}
-    give Tok { kind = "str", val = out + slice[src, run, i], pos = i + 1
+    give Tok { kind = "str", val = out + slice[src, run, i], pos = i + 1, line = line }
+}
+
+## ---------- token helpers ----------
+
+act adv[src ~ Text, t ~ Tok] give Tok {
+    give lex[src, t.pos, t.line]
+}
+
+act is_sym[t ~ Tok, s ~ Text] give Bool {
+    give t.kind == "sym" && t.val == s
+}
+
+act is_word[t ~ Tok, s ~ Text] give Bool {
+    give t.kind == "id" && t.val == s
+}
+
+act expect[src ~ Text, t ~ Tok, s ~ Text] give Tok {
+    flow is_sym[t, s]
+    | true -> {}
+    | _ -> {
+        hold bad ~ Int = err[t, "expected " + s]
+    }
+    give adv[src, t]
+}
+
+act is_reserved[w ~ Text] give Bool {
+    hold words ~ Text = " realm bring act give hold flow pact ask vow touch form shape bond seal then else true false old result spawn send receive await channel move proof assert assumed budget bounds foreign implies Int Bool Text List "
+    hold i ~ Int = 0
+    hold begin ~ Int = 0
+    flow i < words.len {
+        flow byte_at[words, i] == 32
+        | true -> {
+            flow i > begin && slice[words, begin, i] == w
+            | true -> { give true }
+            | _ -> {}
+            begin = i + 1
+        }
+        | _ -> {}
+        i = i + 1
+    }
+    give false
+}
+
+act ident[t ~ Tok] give Text {
+    flow t.kind == "id" && !is_reserved[t.val]
+    | true -> {}
+    | _ -> {
+        hold bad ~ Int = err[t, "expected a name"]
+    }
+    give t.val
+}
+
+## ---------- symbol tables ----------
+
+act find_bind[list ~ List<Bind>, name ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < list.len {
+        flow list[i].name == name
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+act find_form[c ~ Ctx, name ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < c.forms.len {
+        flow c.forms[i].name == name
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+act find_shape[c ~ Ctx, name ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < c.shapes.len {
+        flow c.shapes[i] == name
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+act find_variant[c ~ Ctx, name ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < c.variants.len {
+        flow c.variants[i].name == name
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+act find_act[c ~ Ctx, name ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < c.acts.len {
+        flow c.acts[i].name == name
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+act is_list[ty ~ Text] give Bool {
+    give flow ty.len > 5 then slice[ty, 0, 5] == "List<" else false
+}
+
+act elem_of[ty ~ Text] give Text {
+    give slice[ty, 5, ty.len - 1]
+}
+
+act check_type[c ~ Ctx, ty ~ Text, t ~ Tok] give Int {
+    flow is_list[ty]
+    | true -> { give check_type[c, elem_of[ty], t] }
+    | _ -> {}
+    flow ty == "Int" || ty == "Bool" || ty == "Text" || find_form[c, ty] >= 0 || find_shape[c, ty] >= 0
+    | true -> { give 0 }
+    | _ -> { give err[t, "unknown type " + ty] }
+}
+
+act need[want ~ Text, got ~ Text, t ~ Tok] give Int {
+    flow want == got
+    | true -> { give 0 }
+    | _ -> { give err[t, "type mismatch: expected " + want + ", got " + got] }
+}
+
+## ---------- declarations ----------
+
+act parse_type[src ~ Text, t ~ Tok] give R {
+    flow is_word[t, "Int"] || is_word[t, "Bool"] || is_word[t, "Text"]
+    | true -> { give R { ty = t.val, code = "", tok = adv[src, t] } }
+    | _ -> {}
+    flow is_word[t, "List"]
+    | true -> {
+        hold inner ~ R = parse_type[src, expect[src, adv[src, t], "<"]]
+        give R { ty = "List<" + inner.ty + ">", code = "", tok = expect[src, inner.tok, ">"] }
+    }
+    | _ -> {}
+    hold name ~ Text = ident[t]
+    give R { ty = name, code = "", tok = adv[src, t] }
+}
+
+## Parses `name ~ Type, ...` up to the closing symbol.
+act parse_fields[src ~ Text, first ~ Tok, close ~ Text] give Fields {
+    hold items ~ List<Bind> = empty_list_of[Bind]
+    hold t ~ Tok = first
+    flow !is_sym[t, close] {
+        hold name ~ Text = ident[t]
+        flow find_bind[items, name] >= 0
+        | true -> {
+            hold bad ~ Int = err[t, "duplicate name"]
+        }
+        | _ -> {}
+        hold ty ~ R = parse_type[src, expect[src, adv[src, t], "~"]]
+        items = push[items, Bind { name = name, ty = ty.ty }]
+        t = ty.tok
+        flow is_sym[t, ","]
+        | true -> { t = adv[src, t] }
+        | _ -> {
+            flow is_sym[t, close]
+            | true -> {}
+            | _ -> {
+                hold bad ~ Int = err[t, "expected , or " + close]
+            }
+        }
+    }
+    give Fields { items = items, tok = adv[src, t] }
+}
+
+act skip_braces[src ~ Text, first ~ Tok] give Tok {
+    hold t ~ Tok = first
+    flow !is_sym[t, "{"] {
+        flow t.kind == "eof"
+        | true -> {
+            hold bad ~ Int = err[t, "missing body"]
+        }
+        | _ -> {}
+        t = adv[src, t]
+    }
+    hold depth ~ Int = 1
+    flow depth > 0 {
+        t = adv[src, t]
+        flow t.kind == "eof"
+        | true -> {
+            hold bad ~ Int = err[t, "unterminated block"]
+   
