@@ -31,10 +31,10 @@ FIXTURES = {
 }
 # Replaced with CI-measured values before the enforcing B8 commit.
 PINNED_BUDGETS = {
-    "F1.exe": 0,
-    "F2.exe": 0,
-    "F1.wasm": 0,
-    "F2.wasm": 0,
+    "F1.exe": 17408,
+    "F2.exe": 17408,
+    "F1.wasm": 2048,
+    "F2.wasm": 2048,
 }
 
 
@@ -275,8 +275,8 @@ def main() -> int:
     print("B8_METRICS_JSON=" + json.dumps(results, sort_keys=True))
 
     if args.enforce:
-        if selected != "s":
-            print("B8 budget pin expects -Os; measured selection changed", flush=True)
+        if selected != "2":
+            print("B8 budget pin expects -O2; measured selection changed", flush=True)
             return 1
         failures = []
         for name in FIXTURES:
