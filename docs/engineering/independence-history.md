@@ -80,3 +80,21 @@ ASCII identifiers only; no decoded escape parity, full UTF-8 validation, Unicode
 
 ### Next
 SIP-1B native expression parser and AST for a declared subset of Shera expressions, with positive precedence/associativity cases and malformed/trailing-token negative controls. The Python parser remains the compatibility reference, not a runtime dependency for the native expression parser.
+
+
+## 2027-01-02 — SIP-1B native expression parser and AST CI-verified
+
+**Status:** IMPLEMENTED; final CI GREEN; PR open pending explicit merge authorization.
+
+- PR: [#85](https://github.com/karyaberkah2025/Shera/pull/85).
+- Final head commit: `87833365b333bbb2e108163b9bcebfdab6e34bb8`.
+- Runner #953: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53270415571), run ID `53270415571`, `status=completed`, `conclusion=success`, matching `head_sha=87833365b333bbb2e108163b9bcebfdab6e34bb8`.
+- Both required jobs completed successfully; no failed steps.
+- Native parser unit acceptance: 7 assertion groups passed, including precedence, associativity, unary operators, lists, member access, bracket calls/indexing, old-state references, malformed input, and nesting-limit rejection.
+- Unified v0.1.1: 660 tests passed.
+- B7 standalone static native build passed; the standalone binary-only acceptance (Python and compiler unavailable in PATH) passed positive and negative `shera expr` cases.
+- F3 authenticity, F4 hygiene, all existing validation gates, and the advisory M2 archival job completed successfully.
+- Parser input is capped at 1 MiB and recursive expression nesting at 256 levels. Fixtures use `.expr`, not `.sx`, so repository-wide Shera source validation remains strict.
+
+### SIP-1B boundary retained
+This is an expression parser, not a complete program parser. Declarations, statements, flow/channel constructs, match patterns, full AST/source-span parity, Unicode lexer parity, and decoded string-escape parity remain unimplemented. The Python program parser remains in place.

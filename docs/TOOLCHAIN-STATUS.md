@@ -13,7 +13,7 @@ This inventory distinguishes the statically linked B7 toolchain executable from 
 | OpenSSL source | System OpenSSL development package, pinned to 3.5.5 | OpenSSL source is not vendored. `third_party/openssl/` contains only `LICENSE.txt`. |
 | json-c | Source and headers vendored under `third_party/json-c` | Included in the B7 static executable. |
 | General CLI and build orchestration | Python in `src/cli/main.py` | Not zero-Python. |
-| Parser | Python program parser; native C expression Pratt parser/AST is being added under SIP-1B | Native expression subset only; full program parser and AST remain Python-based. |
+| Parser | Python program parser; native C expression Pratt parser/AST implemented in PR #85 (pending merge) | Native expression subset only; full program parser and AST remain Python-based. |
 | Type checker | Python | Not self-hosted. |
 | DSA / proof solver | Python with Z3 integration | Not a native Shera implementation. |
 | Lowering / code generation | Python orchestration emits C for external native compilation | Native program output does not make the compiler implementation self-hosted. |
