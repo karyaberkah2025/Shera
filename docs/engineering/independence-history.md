@@ -159,7 +159,7 @@ SIP-1D: parse native act-body statements into a structured statement AST, beginn
 - Python lexer now enforces ASCII identifiers and decimal digits, rejects raw newlines in text, and enforces strict UTF-8 scalar/1 MiB input bounds.
 - Native C lexer validates UTF-8 before scanning, reports the invalid-UTF-8 category, counts columns by code point, decodes the five permitted text escapes before emitting `TEXT`, rejects raw LF/CR, and preserves the 1 MiB limit.
 - Native TSV serialization remains lossless: decoded backslash, TAB, LF, and CR are escaped in the transport representation and can be reconstructed without ambiguity.
-- CI runs the differential harness after the standalone binary build against every repository `.sx` file and 82 deterministic adversarial cases (fixed seed `0x51A1C0DE`), comparing token kind, decoded value, line, and code-point column. Rejection parity is checked for malformed input.
+- CI runs the differential harness after the standalone binary build against every repository `.sx` file and 83 deterministic adversarial cases (fixed seed `0x51A1C0DE`), comparing token kind, decoded value, line, and code-point column. Rejection parity is checked for malformed input.
 
 ### Framing correction
 The earlier SIP-1A history described ASCII-only identifiers as a native limitation and Unicode acceptance as a Python feature gap. That framing is corrected: **ASCII-only identifiers and ASCII decimal digits are the canonical spec rule; C was already aligned on those rules, while Python was over-accepting Unicode.** This entry does not claim complete parser/AST parity, does not route build/check/verify through native parsing, and does not advance SIP-1D.

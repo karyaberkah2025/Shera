@@ -87,6 +87,7 @@ def adversarial_cases():
         ("invalid-utf8-surrogate", bytes([0xED, 0xA0, 0x80])),
         ("invalid-utf8-truncated", bytes([0xF0, 0x9F, 0x92])),
         ("invalid-utf8-out-of-range", bytes([0xF4, 0x90, 0x80, 0x80])),
+        ("nul-byte", b"realm x\x00"),
         ("exact-1mib", b" " * LIMIT),
         ("over-1mib", b" " * (LIMIT + 1)),
     ]
@@ -107,7 +108,20 @@ def main():
     if not binary.is_file():
         raise SystemExit(f"native lexer binary missing: {binary}")
     corpus = sorted(p for p in ROOT.rglob("*.sx") if ".git" not in p.parts)
-    cases = [(f"corpus:{p.relative_to(ROOT)}", p.read_bytes()) for p in corpus]
+    corpus_inputs = [(f"corpus:{p.relative_to(ROOT)}", p.read_bytes()) for p in corpus]
+    corpus_violations = []
+    for name, data in corpus_inputs:
+        _, error = python_result(data)
+        if error:
+            corpus_violations.append((name, error))
+    if corpus_violations:
+        for name, error in corpus_violations:
+            print(f"CORPUS CONTRACT VIOLATION: {name}: {error}", file=sys.stderr)
+        raise SystemExit(
+            f"RED: {len(corpus_violations)} existing .sx files violate spec §5; "
+            "review/report this list before changing any fixture"
+        )
+    cases = list(corpus_inputs)
     cases.extend(adversarial_cases())
     divergences = []
     for name, data in cases:

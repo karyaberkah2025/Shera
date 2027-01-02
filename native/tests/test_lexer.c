@@ -20,8 +20,8 @@ static int cb(void *v, const char *k, const char *s, size_t n,
         x->realm_line = line;
         x->realm_col = col;
     }
-    if (!strcmp(k, "TEXT") && n == 6 &&
-        !memcmp(s, "a\n\r\t\"\\z", 6)) x->saw_text = 1;
+    if (!strcmp(k, "TEXT") && n == 7 &&
+        !memcmp(s, "a\n\r\t\"\\z", 7)) x->saw_text = 1;
     return 0;
 }
 

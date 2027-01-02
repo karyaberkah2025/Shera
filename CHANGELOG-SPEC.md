@@ -249,3 +249,8 @@ Historical audit notes above remain as dated records and are superseded where th
 - Raw failure: `test_exactly_one_current_canonical_spec_is_declared` found both `SHERA-SPEC-v0.1.2.md` and `SHERA-SPEC-v0.2.0-draft.md` in the top-level `spec/` directory. The repository contract requires exactly one canonical spec at that location.
 - Diagnosis: the draft was placed at the canonical-spec root despite being marked draft. Correction: relocate it to `spec/drafts/`; keep v0.1.2 as the sole top-level canonical spec. No product code, test, or CI changes are authorized by this correction.
 - RED evidence is retained; the corrected run must validate the exact corrected commit independently.
+
+
+## 2027-01-02 — v0.1.2 §5 lexical contract clarification
+
+Clarified the existing canonical §5 without creating a second specification: strict UTF-8 validation; ASCII identifier and decimal-digit classes; the five permitted Text escapes and decoded token values; rejection of raw LF/CR inside Text; 1-based Unicode-code-point columns; and the four accepted comment forms (`///`, `##`, `--`, `--[[ ... ]]`). Both Python and native C lexer implementations are required to conform and are checked by a differential CI gate.

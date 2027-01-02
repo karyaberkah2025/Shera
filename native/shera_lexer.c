@@ -206,7 +206,7 @@ int shera_lex(const unsigned char *src, size_t n, SheraTokenFn cb,
                 return bad(&x, "callback failed");
             continue;
         }
-        if (strchr("{}[](),;~.=+-*/%<>!|", c)) {
+        if (c && strchr("{}[](),;~.=+-*/%<>!|", c)) {
             size_t a = x.i; char z[2] = {(char)c, 0}; g(&x);
             if (emit(&x, z, (const char *)x.s + a, x.i - a, l, k))
                 return bad(&x, "callback failed");
