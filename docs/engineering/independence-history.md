@@ -128,8 +128,8 @@ This is an expression parser, not a complete program parser. Declarations, state
 **Status:** IMPLEMENTED; full CI GREEN at the recorded final implementation head. PR #86 remains open pending merge authorization.
 
 - PR: [#86](https://github.com/karyaberkah2025/Shera/pull/86).
-- Final implementation commit: `a426a7d69fa1250b84f4bcddc080470b8efa78a9`.
-- Runner #959: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53272656591), run ID `53272656591`, `status=completed`, `conclusion=success`, matching `head_sha=a426a7d69fa1250b84f4bcddc080470b8efa78a9`.
+- Final implementation commit: `142643245c2dbf26ca806022811669632e6c1616`.
+- Runner #961: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53273143840), run ID `53273143840`, `status=completed`, `conclusion=success`, matching `head_sha=142643245c2dbf26ca806022811669632e6c1616`.
 - Both `validate` and the non-blocking M2 archival job completed successfully; no failed steps.
 - Native program parser acceptance: 10 assertion groups passed. The positive case checks realm paths containing reserved path components, selective imports, record fields, shape variants, seal expression AST, bounded generic act parameters, contract/bounds/touch/foreign metadata handling, return type, and copied act body source.
 - Negative controls reject empty/missing realm, unknown top-level declaration, malformed fields/types, missing act body, malformed seal expression, unterminated act body, and source above 1 MiB.
