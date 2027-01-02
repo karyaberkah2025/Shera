@@ -1,0 +1,44 @@
+name: Shera self-host
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  no-python:
+    # Alpine has no Python. This job is the independence gate.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: alpine:3.20
+    steps:
+      - name: Install native build tools
+        run: apk add --no-cache gcc musl-dev gzip
+        shell: sh
+      - uses: actions/checkout@v4
+      - name: Prove Python is absent
+        run: '! command -v python && ! command -v python3'
+        shell: sh
+      - name: Bootstrap from seed and reach the fixed point
+        run: sh selfhost/build.sh
+        shell: sh
+      - name: Behaviour and negative tests
+        run: sh selfhost/test.sh
+        shell: sh
+  seed-audit:
+    # Independent check: the reference interpreter must derive the same seed
+    # from shc.sx. Audit only, not needed to build.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libz3-4
+      - run: python -m pip install -e .
+      - run: python selfhost/bootstrap_seed.py selfhost/shc.sx > /tmp/seed.c
+      - run: gzip -dc native/selfhost/seed.c.gz > /tmp/committed-seed.c
+      - run: cmp /tmp/seed.c /tmp/committed-seed.c

@@ -225,3 +225,28 @@ The differential case count, full regression result, B8 budget result, and SIP-1
 - Dedicated B12 gate: Shera lexer -> Shera parser -> Shera lowerer emitted C for an add act; `cc` compiled it and the generated program returned 42.
 - The separate self-hosting litmus explicitly reported BLOCKED: the current parser cannot yet parse `compiler.sx` helper-call/control-flow syntax. No v1/v2 self-recompile or Python-removal claim is made.
 - PR #90 remains open and unmerged at the time of this record.
+
+
+## 2027-01-02 — SIP self-host core compiler: Alpine no-Python fixed point verified
+
+**Status:** VERIFIED for the documented core subset only. This is not a claim that the complete Shera toolchain is self-hosted.
+
+### Implementation
+- Adds `selfhost/shc.sx`, a Shera-authored single-file Shera-to-C compiler, with its C bootstrap seed and minimal runtime under `native/selfhost/`.
+- The normal build path inflates the deterministic committed seed, compiles stage 1, has stage 1 compile `shc.sx` to stage 2 C, compiles stage 2, then repeats to stage 3. The resulting stage-3 compiler recompiles `shc.sx` to stage-4 C; the build requires stage 3 and stage 4 to be byte-identical and verifies the committed seed is current.
+- The CI independence job runs in Alpine 3.20, installs only GCC, musl headers, and gzip, asserts that neither `python` nor `python3` is available, and executes the bootstrap and behavioral/negative tests.
+- A separate, non-independence audit job uses the existing Python reference interpreter to regenerate the seed and compare it byte-for-byte with the committed compressed seed. This audit does not participate in the Alpine build path.
+
+### GitHub evidence
+- PR: [#91](https://github.com/karyaberkah2025/Shera/pull/91).
+- Verified implementation head: `d2f62899455b8a853a37725b173b272642fed329`.
+- GitHub Actions run #3: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53311147531), run ID `53311147531`, event `pull_request`, `status=completed`, `conclusion=success`, exact matching `head_sha=d2f62899455b8a853a37725b173b272642fed329`.
+- The Alpine `no-python` job passed all stages: Python absence assertion, compiler bootstrap/fixed-point check, and behavioral/negative test pack.
+- The behavioral pack passed shape construction/matching, List and loop behavior, pact ask/vow guards, overflow and bounds guards, plus rejection of type mismatch, unknown name, duplicate binding, untyped hold, unsupported touch/bond/bring declarations, and unterminated blocks.
+- The separate seed audit passed: the Python reference implementation regenerated `seed.c`, and the result matched the committed compressed seed after decompression.
+- First-run diagnosis was corrected before acceptance: the initial runtime header uploaded to the branch was not the ZIP header and did not match the generated C ABI or musl portability requirements. The final verified head contains the exact portable runtime header from the package.
+
+### Capability boundary
+- This establishes a reproducible self-hosting fixed point for the compiler subset implemented in `selfhost/shc.sx`, not for the complete Shera language/compiler pipeline.
+- The subset has no DSA/Z3 static verification and no linear-ownership checking. The C compiler, libc, minimal `shera_rt.h`, and committed C seed remain trusted bootstrap components.
+- Imports, bonds/linear ownership, seals, effects/touch, generics, Option/Result, fixed-width integer families, concurrency, and FFI are explicitly unsupported and rejected. The broader Shera CLI, parser/checker/DSA/lowering/toolchain remains separate and is not replaced by this milestone.
