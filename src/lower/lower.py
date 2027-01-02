@@ -1040,7 +1040,7 @@ def lower_native_act(
         and not wasm_result_abi_only and not wasm_list_building
     ):
         raise NativeLoweringError(
-            "wasm32 aggregate lowering admits only the bounded B10 List<Int> value subset"
+            "wasm32 currently admits only the scalar F3-A1 emitter subset and the bounded B10 List<Int> value subset"
         )
     if has_advanced:
         from src.lower.parity import lower_native_parity_act
