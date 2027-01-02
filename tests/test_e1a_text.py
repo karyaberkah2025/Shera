@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 
 from src.parser.parser import parse
+from src.lexer.lexer import LexError
 from src.dsa.solver import verify_program
 from src.interp.interpreter import Interpreter, RuntimeGuardError
 
@@ -141,14 +142,13 @@ act get_len [t ~ Text] give Int
         with self.assertRaisesRegex(RuntimeGuardError,"valid UTF-8"):
             Interpreter(program).call("get_len",["\ud800"])
 
-    def test_runtime_rejects_non_utf8_surrogate_literal(self):
-        program=parse('''realm e1a.invalid_literal
+    def test_lexer_rejects_non_utf8_surrogate_in_source_literal(self):
+        with self.assertRaisesRegex(LexError, "invalid UTF-8 input"):
+            parse('''realm e1a.invalid_literal
 act invalid_literal [] give Int
 {
     give "x\ud800"
 }''')
-        with self.assertRaisesRegex(RuntimeGuardError,"valid UTF-8"):
-            Interpreter(program).call("invalid_literal",[])
 
 
 if __name__=="__main__":
