@@ -22,7 +22,7 @@ jobs:
       - name: Install native and WASM system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libz3-4 clang-18 lld-18 libjson-c-dev libssl-dev jq
+          sudo apt-get install -y --no-install-recommends libz3-4 clang-18 lld-18 libjson-c-dev libssl-dev zlib1g-dev libzstd-dev jq
       - name: Install pinned WASM toolchain
         run: |
           python -m pip install --disable-pip-version-check wasmtime==30.0.0
@@ -65,19 +65,17 @@ jobs:
         run: python -m unittest tests.test_e1a_text -v
       - name: E2-A pure-Shera pact test pack
         run: shera test suite
-      - name: B2 native package manifest verifier PoC
-        run: python tests/native_package_trust/run_native_poc.py
       - name: B5 prebuilt native verifier zero-Python package path
         run: |
           set -euo pipefail
-          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify_compat_main.c native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
           chmod +x ./shera-pkg-verify
           tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
       - name: B6 native acceptance orchestration and canonical conformance (shell-only)
         run: |
           set -euo pipefail
-          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
-          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_acceptance_runner.c -o ./shera-acceptance-runner -ljson-c
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_pkg_verify_compat_main.c native/shera_pkg_verify.c -o ./shera-pkg-verify -ljson-c -lcrypto -lm
+          cc -std=c11 -O2 -Wall -Wextra -Werror native/shera_acceptance_runner_compat_main.c native/shera_acceptance_runner.c -o ./shera-acceptance-runner -ljson-c
           chmod +x ./shera-pkg-verify ./shera-acceptance-runner
           ./shera-acceptance-runner tests/fixtures/canonical_json/acceptance-suite.json
           printf '{"cases":[],"cases":[]}\\n' > /tmp/shera-duplicate-suite.json
@@ -89,6 +87,58 @@ jobs:
           tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
       - name: B6 seeded canonical differential fuzz
         run: python -m unittest tests.test_b6_canonical_json tests.test_b6_canonical_fuzz -v
+      - name: B7 build standalone static native binary
+        run: |
+          set -euo pipefail
+          bash native/build.sh dist/shera
+          file ./dist/shera | tee /tmp/shera-file.txt
+          grep -Eiq "static.*linked" /tmp/shera-file.txt
+          ldd ./dist/shera >/tmp/shera-ldd.txt 2>&1 || true
+          cat /tmp/shera-ldd.txt
+          grep -Fq "not a dynamic executable" /tmp/shera-ldd.txt
+          size="$(stat -c %s ./dist/shera)"
+          echo "SHERA_BINARY_SIZE_BYTES=$size"
+          if [ "$size" -le 3145728 ]; then
+            echo "SHERA_BINARY_BUDGET=PASS (<= 3 MiB)"
+          else
+            echo "SHERA_BINARY_BUDGET=OVER (measured size retained; see standalone-binary.md)"
+          fi
+          python -m unittest tests.test_b7_prebuilt_cli -v
+      - name: B7 standalone binary acceptance (no Python or compiler in PATH)
+        run: |
+          set -euo pipefail
+          tools="$(mktemp -d)"
+          trap 'rm -rf "$tools"' EXIT
+          for tool in bash env realpath mktemp sha256sum cut openssl jq base64 tail sed grep cmp diff rm mv basename cat; do
+            target="$(command -v "$tool")"
+            ln -s "$target" "$tools/$tool"
+          done
+          export PATH="$tools"
+          for forbidden in python python3 cc gcc clang clang-18 cmake make; do
+            if command -v "$forbidden" >/dev/null 2>&1; then
+              echo "forbidden tool present in acceptance PATH: $forbidden" >&2
+              exit 1
+            fi
+          done
+          ./dist/shera version
+          ./dist/shera test tests/fixtures/canonical_json/standalone-acceptance-suite.json
+          printf '{"cases":[],"cases":[]}\\n' > /tmp/shera-duplicate-suite.json
+          if ./dist/shera test /tmp/shera-duplicate-suite.json 2>/tmp/shera-duplicate-suite.log; then
+            echo "duplicate suite keys were accepted" >&2
+            exit 1
+          fi
+          grep -Fq "duplicate or invalid keys" /tmp/shera-duplicate-suite.log
+          bash tests/native_package_trust/run_native_shell.sh "$PWD/dist/shera" standalone
+          echo "B7 STANDALONE STATIC NATIVE ACCEPTANCE: PASS (binary-only; no Python/compiler available)"
+      - name: Publish standalone static native binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: shera-b7-linux-x86_64-static
+          path: dist/shera
+          if-no-files-found: error
+          retention-days: 30
+      - name: B2 native package manifest verifier PoC
+        run: python tests/native_package_trust/run_native_poc.py
       - name: B1 package trust policy native executable acceptance
         run: shera test tests/native_package_trust
       - name: E2-A runner internals and negative-control acceptance

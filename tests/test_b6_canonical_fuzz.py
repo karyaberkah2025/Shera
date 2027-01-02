@@ -33,6 +33,7 @@ class CanonicalDifferentialFuzzTests(unittest.TestCase):
             binary = Path(directory) / "shera-pkg-verify"
             compiled = subprocess.run(
                 ["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                 str(repo_root / "native" / "shera_pkg_verify_compat_main.c"),
                  str(repo_root / "native" / "shera_pkg_verify.c"),
                  "-o", str(binary), "-ljson-c", "-lcrypto", "-lm"],
                 cwd=repo_root, capture_output=True, text=True, timeout=4,

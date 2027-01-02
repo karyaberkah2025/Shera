@@ -2714,41 +2714,42 @@ def cmd_test(args):
 
 
 
-def _native_package_verifier_path(root):
-    source = root / "native" / "shera_pkg_verify.c"
-    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-    cache_dir = root / ".shera" / "cache" / "native"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    return source, cache_dir / f"shera-pkg-verify-{source_hash}"
+def _standalone_shera_binary(root):
+    """Prefer the distributed static executable; use the build cache only as fallback."""
+    candidates = (root / "dist" / "shera", root / ".shera" / "cache" / "shera")
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    return None
 
 
 def cmd_pkg_verify(args):
-    """Run the cached native verifier; Python only hashes, builds on cache miss, and dispatches."""
+    """Dispatch package verification to the standalone native driver."""
     root = Path(__file__).resolve().parents[2]
-    source, binary = _native_package_verifier_path(root)
-    if not binary.is_file() or not os.access(binary, os.X_OK):
-        compiler = os.environ.get("CC", "cc")
-        temporary_binary = binary.with_name(f"{binary.name}.tmp-{os.getpid()}")
-        compile_command = [
-            compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-            str(source), "-o", str(temporary_binary), "-ljson-c", "-lcrypto", "-lm",
-        ]
+    binary = _standalone_shera_binary(root)
+    if binary is None:
+        binary = root / ".shera" / "cache" / "shera"
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        build_script = root / "native" / "build.sh"
         built = subprocess.run(
-            compile_command, cwd=root, check=False, capture_output=True, text=True
+            ["bash", str(build_script), str(binary)],
+            cwd=root, check=False, capture_output=True, text=True,
         )
         if built.returncode != 0:
-            temporary_binary.unlink(missing_ok=True)
-            detail = (built.stderr or built.stdout or "native compiler failed").strip()
-            print(f"package verifier native compilation failed: {detail}", file=sys.stderr)
+            detail = (built.stderr or built.stdout or "standalone native build failed").strip()
+            print(f"package verifier standalone native build failed: {detail}", file=sys.stderr)
             return built.returncode or 1
-        os.chmod(temporary_binary, 0o755)
-        os.replace(temporary_binary, binary)
-    executed = subprocess.run(
-        [str(binary), str(Path(args.manifest).expanduser()),
-         str(Path(args.public_key).expanduser())] +
-        ([str(Path(args.source).expanduser())] if getattr(args, "source", None) else []),
-        cwd=root, check=False,
-    )
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            print("package verifier standalone native build did not produce an executable", file=sys.stderr)
+            return 1
+    command = [
+        str(binary), "pkg", "verify",
+        str(Path(args.manifest).expanduser()),
+        str(Path(args.public_key).expanduser()),
+    ]
+    if getattr(args, "source", None):
+        command.append(str(Path(args.source).expanduser()))
+    executed = subprocess.run(command, cwd=root, check=False)
     return executed.returncode
 
 

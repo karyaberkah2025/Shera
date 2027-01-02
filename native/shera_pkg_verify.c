@@ -553,7 +553,7 @@ done:
     return result;
 }
 
-int main(int argc, char **argv) {
+int shera_pkg_verify_main(int argc, char **argv) {
     if (!setlocale(LC_NUMERIC, "C")) { fprintf(stderr, "cannot set C numeric locale\n"); return 2; }
     if (argc == 3 && strcmp(argv[1], "--canonicalize") == 0)
         return canonicalize_manifest(argv[2]);

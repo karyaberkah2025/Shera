@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "dependencies": [
+    {
+      "name": "json-c",
+      "version": "0.18",
+      "upstream": "https://github.com/json-c/json-c",
+      "ref": "json-c-0.18-20240915",
+      "commit": "41a55cfcedb54d9c1874f2f0eb07b504091d7e37",
+      "source_archive": "https://s3.amazonaws.com/json-c_releases/releases/json-c-0.18.tar.gz",
+      "source_archive_sha256": "876ab046479166b869afc6896d288183bbc0e5843f141200c677b3e8dfb11724",
+      "license": "MIT",
+      "license_file": "third_party/json-c/COPYING",
+      "vendored_source": "third_party/json-c/",
+      "build": "Vendored json-c 0.18 C sources compiled into the standalone executable."
+    },
+    {
+      "name": "OpenSSL libcrypto",
+      "version": "3.5.5",
+      "upstream": "https://github.com/openssl/openssl",
+      "ref": "openssl-3.5.5",
+      "commit": "67b5686b4419b4cb8caa502711c41815f5279751",
+      "source_archive": "https://github.com/openssl/openssl/releases/download/openssl-3.5.5/openssl-3.5.5.tar.gz",
+      "source_archive_sha256": "b28c91532a8b65a1f983b4c28b7488174e4a01008e29ce8e69bd789f28bc2a89",
+      "license": "Apache-2.0",
+      "license_file": "third_party/openssl/LICENSE.txt",
+      "build": "Link the pinned OpenSSL 3.5.5 libcrypto.a statically; do not link libssl or a shared library."
+    },
+    {
+      "name": "jitterentropy-library (static link support for distribution OpenSSL libcrypto.a)",
+      "version": "runner package version recorded by CI",
+      "upstream": "https://github.com/smuellerDD/jitterentropy-library",
+      "ref": "Ubuntu 26.04 libjitterentropy-dev package",
+      "commit": "distribution package source; see Ubuntu resolute source package metadata",
+      "source_archive": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/jitterentropy/3.5.0-1/jitterentropy_3.5.0.orig.tar.gz",
+      "source_archive_sha256": "not pinned: distribution package archive is supplied by runner; must be replaced by source-vendored build before claiming fully vendored crypto closure",
+      "license": "BSD-3-Clause",
+      "license_file": "third_party/jitterentropy/LICENSE",
+      "vendored_source": "not vendored",
+      "build": "Static link helper required by Ubuntu's OpenSSL 3.5.5 libcrypto.a when JITTERENTROPY provider support is enabled."
+    }
+  ]
+}
