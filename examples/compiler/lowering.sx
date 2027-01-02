@@ -52,8 +52,8 @@ act lower_body[body ~ List<Stmt>] give Text {
     give output
 }
 
-act lower_act[act ~ Act] give Text {
-    give "int64_t shera_act_" + act.name + "(" + lower_parameters[act.params] + ") {\n" + lower_body[act.body] + "}\n"
+act lower_act[definition ~ Act] give Text {
+    give "int64_t shera_act_" + definition.name + "(" + lower_parameters[definition.params] + ") {\n" + lower_body[definition.body] + "}\n"
 }
 
 act lower_to_c[prog ~ Program] give Text {

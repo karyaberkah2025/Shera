@@ -14,7 +14,8 @@ act parse_integer[text ~ Text] give Int {
     hold value ~ Int = 0
     flow index < text.len {
         hold digit ~ Int = byte_at[text, index] - 48
-        flow digit >= 0 && digit <= 9 {
+        flow digit >= 0 && digit <= 9
+        | true -> {
             value = value * 10 + digit
             index = index + 1
         }
