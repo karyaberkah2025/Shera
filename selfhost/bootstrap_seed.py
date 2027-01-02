@@ -65,9 +65,19 @@ if __name__ == "__main__":
     threading.stack_size(512 * 1024 * 1024)
     source = Path(sys.argv[1]).read_text(encoding="utf-8")
     box = []
-    worker = threading.Thread(target=lambda: box.append(compile_with_python(source)))
+    failures = []
+
+    def worker_main():
+        try:
+            box.append(compile_with_python(source))
+        except BaseException as exc:
+            failures.append(exc)
+
+    worker = threading.Thread(target=worker_main)
     worker.start()
     worker.join()
+    if failures:
+        raise SystemExit(f"stage-0 bootstrap failed: {failures[0]}")
     if not box:
-        raise SystemExit(1)
+        raise SystemExit("stage-0 bootstrap produced no output")
     sys.stdout.write(box[0])
