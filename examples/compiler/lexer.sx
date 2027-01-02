@@ -36,32 +36,15 @@ act digit_at[source ~ Text, index ~ Int] give Bool {
 }
 
 act is_keyword[word ~ Text] give Bool {
-    give word == "act" || word == "give" || word == "hold" ||
-         word == "flow" || word == "pact" || word == "ask" || word == "vow"
+    give word == "act" || word == "give" || word == "hold" || word == "flow" || word == "pact" || word == "ask" || word == "vow"
 }
 
 act utf8_width[first_byte ~ Int] give Int {
-    give flow first_byte < 128 then 1 else
-         flow first_byte < 224 then 2 else
-         flow first_byte < 240 then 3 else 4
+    give flow first_byte < 128 then 1 else flow first_byte < 224 then 2 else flow first_byte < 240 then 3 else 4
 }
 
 act punctuation_kind[b ~ Int] give Text {
-    give flow b == 91 then "LBRACKET" else
-         flow b == 93 then "RBRACKET" else
-         flow b == 123 then "LBRACE" else
-         flow b == 125 then "RBRACE" else
-         flow b == 40 then "LPAREN" else
-         flow b == 41 then "RPAREN" else
-         flow b == 61 then "EQUAL" else
-         flow b == 59 then "SEMICOLON" else
-         flow b == 44 then "COMMA" else
-         flow b == 46 then "DOT" else
-         flow b == 43 then "PLUS" else
-         flow b == 45 then "MINUS" else
-         flow b == 60 then "LESS" else
-         flow b == 62 then "GREATER" else
-         flow b == 33 then "BANG" else "ERROR"
+    give flow b == 91 then "LBRACKET" else flow b == 93 then "RBRACKET" else flow b == 123 then "LBRACE" else flow b == 125 then "RBRACE" else flow b == 40 then "LPAREN" else flow b == 41 then "RPAREN" else flow b == 61 then "EQUAL" else flow b == 59 then "SEMICOLON" else flow b == 44 then "COMMA" else flow b == 46 then "DOT" else flow b == 43 then "PLUS" else flow b == 45 then "MINUS" else flow b == 60 then "LESS" else flow b == 62 then "GREATER" else flow b == 33 then "BANG" else "ERROR"
 }
 
 act tokenize[source ~ Text] give List<Token> {
@@ -204,8 +187,7 @@ act token_list_cow[] give Bool {
     hold first ~ List<Token> = push[source, token]
     hold alias ~ List<Token> = first
     hold second ~ List<Token> = push[first, token]
-    give source.len == 0 && first.len == 1 && alias.len == 1 &&
-         second.len == 2 && first[0].value == "x" && alias[0].value == "x"
+    give source.len == 0 && first.len == 1 && alias.len == 1 && second.len == 2 && first[0].value == "x" && alias[0].value == "x"
 }
 
 act generic_list_unknown[] give List<Token>
