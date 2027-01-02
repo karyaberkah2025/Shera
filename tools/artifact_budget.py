@@ -187,6 +187,7 @@ def main() -> int:
                 name, "native", temp_root / f"{name}-baseline",
                 temp_root, profile="baseline", signing_key=signing_key,
             )
+            baseline_startup = measure_startup(baseline, fixture["args"])
             candidates = {}
             for level in ("2", "s"):
                 binary, manifest = build_fixture(
@@ -203,6 +204,7 @@ def main() -> int:
                 }
             results[name] = {
                 "baseline_bytes": baseline.stat().st_size,
+                "baseline_startup_ms": baseline_startup,
                 "candidates": {
                     level: {key: value for key, value in item.items() if key != "path"}
                     for level, item in candidates.items()
@@ -256,7 +258,7 @@ def main() -> int:
             f"exe_before_bytes={item['baseline_bytes']} "
             f"exe_after_bytes={item['after_bytes']} "
             f"exe_delta_bytes={item['after_bytes'] - item['baseline_bytes']} "
-            f"startup_before_ms={item['candidates']['2']['startup_ms']:.6f} "
+            f"startup_before_ms={item['baseline_startup_ms']:.6f} "
             f"startup_after_ms={item['after_startup_ms']:.6f} "
             f"wasm_bytes={item['wasm_bytes']}"
         )
