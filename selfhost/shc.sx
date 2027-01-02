@@ -3,12 +3,18 @@ realm selfhost.shc
 ## shc: a Shera-to-C compiler written in Shera. It compiles its own source.
 ## Anything outside the supported subset is rejected, never silently dropped.
 
-form Tok { kind ~ Text, val ~ Text, pos ~ Int, line ~ Int }
+form Tok { kind ~ Text, val ~ Text, pos ~ Int, line ~ Int, col ~ Int, next_col ~ Int, file ~ Text }
 form Bind { name ~ Text, ty ~ Text }
 form FormSig { name ~ Text, fields ~ List<Bind> }
 form VarSig { name ~ Text, owner ~ Text, tag ~ Int, fields ~ List<Bind> }
 form ActSig { name ~ Text, params ~ List<Bind>, ret ~ Text }
 form Ctx { forms ~ List<FormSig>, shapes ~ List<Text>, variants ~ List<VarSig>, acts ~ List<ActSig> }
+form Bring { realm ~ Text, names ~ List<Text>, all ~ Bool, tok ~ Tok }
+form Module { realm ~ Text, realm_tok ~ Tok, file ~ Text, text ~ Text, brings ~ List<Bring>, first ~ Tok }
+form Name { value ~ Text, tok ~ Tok }
+form Selection { realm ~ Text, names ~ List<Text>, all ~ Bool, tok ~ Tok }
+form Export { realm ~ Text, name ~ Text, kind ~ Text, owner ~ Text, tok ~ Tok }
+form Corpus { ctx ~ Ctx, exports ~ List<Export> }
 form R { ty ~ Text, code ~ Text, tok ~ Tok }
 form S { code ~ Text, tok ~ Tok, env ~ List<Bind> }
 form G { asks ~ Text, vows ~ Text, tok ~ Tok }
@@ -29,7 +35,7 @@ act num[v ~ Int] give Text {
 }
 
 act err[t ~ Tok, msg ~ Text] give Int {
-    give fail["line " + num[t.line] + ": " + msg + " (at '" + t.val + "')"]
+    give fail[t.file + ":" + num[t.line] + ":" + num[t.col] + ": " + msg + " (at '" + t.val + "')"]
 }
 
 ## ---------- lexer ----------
@@ -46,9 +52,10 @@ act is_digit[b ~ Int] give Bool {
     give b >= 48 && b <= 57
 }
 
-act lex[src ~ Text, start ~ Int, first_line ~ Int] give Tok {
+act lex[src ~ Text, file ~ Text, start ~ Int, first_line ~ Int, first_col ~ Int] give Tok {
     hold i ~ Int = start
     hold line ~ Int = first_line
+    hold col ~ Int = first_col
     hold skipping ~ Bool = true
     flow skipping {
         hold c ~ Int = byte_or_zero[src, i]
@@ -56,8 +63,9 @@ act lex[src ~ Text, start ~ Int, first_line ~ Int] give Tok {
         flow c == 32 || c == 9 || c == 13 || c == 10
         | true -> {
             flow c == 10
-            | true -> { line = line + 1 }
-            | _ -> {}
+            | true -> { line = line + 1
+                col = 1 }
+            | _ -> { col = col + 1 }
             i = i + 1
         }
         | _ -> {
@@ -65,14 +73,16 @@ act lex[src ~ Text, start ~ Int, first_line ~ Int] give Tok {
             | true -> {
                 flow i < src.len && byte_or_zero[src, i] != 10 {
                     i = i + 1
+                    col = col + 1
                 }
             }
             | _ -> { skipping = false }
         }
     }
     flow i >= src.len
-    | true -> { give Tok { kind = "eof", val = "", pos = i, line = line } }
+    | true -> { give Tok { kind = "eof", val = "", pos = i, line = line, col = col, next_col = col, file = file } }
     | _ -> {}
+    hold token_col ~ Int = col
     hold first ~ Int = byte_at[src, i]
     hold end ~ Int = i + 1
     flow is_alpha[first]
@@ -80,7 +90,7 @@ act lex[src ~ Text, start ~ Int, first_line ~ Int] give Tok {
         flow is_alpha[byte_or_zero[src, end]] || is_digit[byte_or_zero[src, end]] {
             end = end + 1
         }
-        give Tok { kind = "id", val = slice[src, i, end], pos = end, line = line }
+        give Tok { kind = "id", val = slice[src, i, end], pos = end, line = line, col = token_col, next_col = token_col + end - i, file = file }
     }
     | _ -> {}
     flow is_digit[first]
@@ -88,11 +98,11 @@ act lex[src ~ Text, start ~ Int, first_line ~ Int] give Tok {
         flow is_digit[byte_or_zero[src, end]] {
             end = end + 1
         }
-        give Tok { kind = "int", val = slice[src, i, end], pos = end, line = line }
+        give Tok { kind = "int", val = slice[src, i, end], pos = end, line = line, col = token_col, next_col = token_col + end - i, file = file }
     }
     | _ -> {}
     flow first == 34
-    | true -> { give lex_string[src, i, line] }
+    | true -> { give lex_string[src, file, i, line, token_col] }
     | _ -> {}
     hold second ~ Int = byte_or_zero[src, end]
     flow (first == 45 && second == 62) || (first == 38 && second == 38) || (first == 124 && second == 124) || (second == 61 && (first == 61 || first == 33 || first == 60 || first == 62))
@@ -100,21 +110,21 @@ act lex[src ~ Text, start ~ Int, first_line ~ Int] give Tok {
     | _ -> {}
     flow first >= 128
     | true -> {
-        hold bad ~ Int = fail["line " + num[line] + ": non-ASCII character outside text"]
+        hold bad ~ Int = fail[file + ":" + num[line] + ":" + num[token_col] + ": non-ASCII character outside text"]
     }
     | _ -> {}
-    give Tok { kind = "sym", val = slice[src, i, end], pos = end, line = line }
+    give Tok { kind = "sym", val = slice[src, i, end], pos = end, line = line, col = token_col, next_col = token_col + end - i, file = file }
 }
-
-act lex_string[src ~ Text, start ~ Int, line ~ Int] give Tok {
+act lex_string[src ~ Text, file ~ Text, start ~ Int, line ~ Int, col ~ Int] give Tok {
     hold i ~ Int = start + 1
     hold run ~ Int = start + 1
+    hold current_col ~ Int = col + 1
     hold out ~ Text = ""
     flow i < src.len && byte_or_zero[src, i] != 34 {
         hold c ~ Int = byte_at[src, i]
         flow c == 10 || c == 13
         | true -> {
-            hold bad ~ Int = fail["line " + num[line] + ": raw newline in text"]
+            hold bad ~ Int = fail[file + ":" + num[line] + ":" + num[current_col] + ": raw newline in text"]
         }
         | _ -> {}
         flow c == 92
@@ -133,29 +143,30 @@ act lex_string[src ~ Text, start ~ Int, line ~ Int] give Tok {
                         flow e == 34 || e == 92
                         | true -> { plain = text_from_byte[e] }
                         | _ -> {
-                            hold bad ~ Int = fail["line " + num[line] + ": invalid escape"]
+                            hold bad ~ Int = fail[file + ":" + num[line] + ":" + num[current_col] + ": invalid escape"]
                         }
                     }
                 }
             }
             out = out + slice[src, run, i] + plain
             i = i + 2
+            current_col = current_col + 2
             run = i
         }
-        | _ -> { i = i + 1 }
+        | _ -> { i = i + 1
+            current_col = current_col + 1 }
     }
     flow i >= src.len
     | true -> {
-        hold bad ~ Int = fail["line " + num[line] + ": unterminated text"]
+        hold bad ~ Int = fail[file + ":" + num[line] + ":" + num[col] + ": unterminated text"]
     }
     | _ -> {}
-    give Tok { kind = "str", val = out + slice[src, run, i], pos = i + 1, line = line }
+    give Tok { kind = "str", val = out + slice[src, run, i], pos = i + 1, line = line, col = col, next_col = current_col + 1, file = file }
 }
-
 ## ---------- token helpers ----------
 
 act adv[src ~ Text, t ~ Tok] give Tok {
-    give lex[src, t.pos, t.line]
+    give lex[src, t.file, t.pos, t.line, t.next_col]
 }
 
 act is_sym[t ~ Tok, s ~ Text] give Bool {
@@ -354,7 +365,7 @@ act skip_braces[src ~ Text, first ~ Tok] give Tok {
 }
 
 act skip_realm[src ~ Text] give Tok {
-    hold t ~ Tok = lex[src, 0, 1]
+    hold t ~ Tok = lex[src, "", 0, 1, 1]
     flow is_word[t, "realm"]
     | true -> {}
     | _ -> {
@@ -365,6 +376,331 @@ act skip_realm[src ~ Text] give Tok {
         t = adv[src, adv[src, t]]
     }
     give t
+}
+
+## ---------- multi-file module graph ----------
+
+act path_ident[t ~ Tok] give Bool {
+    give t.kind == "id" && (!is_reserved[t.val] || t.val == "bond" || t.val == "result")
+}
+
+act dotted_path[src ~ Text, first ~ Tok] give Name {
+    flow path_ident[first]
+    | true -> {}
+    | _ -> { hold bad ~ Int = err[first, "expected realm path"] }
+    hold value ~ Text = first.val
+    hold t ~ Tok = adv[src, first]
+    flow is_sym[t, "."] && !is_sym[adv[src, t], "{"] {
+        hold part ~ Tok = adv[src, t]
+        flow path_ident[part]
+        | true -> {}
+        | _ -> { hold bad ~ Int = err[part, "expected realm path component"] }
+        value = value + "." + part.val
+        t = adv[src, part]
+    }
+    give Name { value = value, tok = t }
+}
+
+act parse_module[src ~ Text, file ~ Text] give Module {
+    hold t ~ Tok = lex[src, file, 0, 1, 1]
+    flow is_word[t, "realm"]
+    | true -> {}
+    | _ -> { hold bad ~ Int = err[t, "expected realm"] }
+    hold realm_tok ~ Tok = adv[src, t]
+    hold parsed ~ Name = dotted_path[src, realm_tok]
+    hold realm ~ Text = parsed.value
+    t = parsed.tok
+    hold brings ~ List<Bring> = empty_list_of[Bring]
+    flow is_word[t, "bring"] {
+        hold at ~ Tok = t
+        hold target ~ Name = dotted_path[src, adv[src, t]]
+        t = target.tok
+        hold names ~ List<Text> = empty_list_of[Text]
+        hold all ~ Bool = true
+        flow is_sym[t, "."]
+        | true -> {
+            all = false
+            hold open ~ Tok = adv[src, t]
+            t = expect[src, open, "{"]
+            flow !is_sym[t, "}"] {
+                hold symbol ~ Text = ident[t]
+                hold i ~ Int = 0
+                flow i < names.len {
+                    flow names[i] == symbol
+                    | true -> { hold bad ~ Int = err[t, "duplicate bring selector"] }
+                    | _ -> {}
+                    i = i + 1
+                }
+                names = push[names, symbol]
+                t = adv[src, t]
+                flow is_sym[t, ","]
+                | true -> {
+                    t = adv[src, t]
+                    flow is_sym[t, "}"]
+                    | true -> { hold bad ~ Int = err[t, "expected name after ,"] }
+                    | _ -> {}
+                }
+                | _ -> {
+                    flow is_sym[t, "}"]
+                    | true -> {}
+                    | _ -> { hold bad ~ Int = err[t, "expected , or } in bring selector"] }
+                }
+            }
+            flow names.len > 0
+            | true -> {}
+            | _ -> { hold bad ~ Int = err[at, "bring selector cannot be empty"] }
+            t = adv[src, t]
+        }
+        | _ -> {}
+        brings = push[brings, Bring { realm = target.value, names = names, all = all, tok = at }]
+    }
+    give Module { realm = realm, realm_tok = realm_tok, file = file, text = src, brings = brings, first = t }
+}
+
+act path_for_realm[realm ~ Text] give Text {
+    hold out ~ Text = flow realm.len > 4 && slice[realm, 0, 4] == "std." then "stdlib/" else ""
+    hold i ~ Int = flow out.len > 0 then 4 else 0
+    flow i < realm.len {
+        flow byte_at[realm, i] == 46
+        | true -> { out = out + "/" }
+        | _ -> { out = out + slice[realm, i, i + 1] }
+        i = i + 1
+    }
+    give out + ".sx"
+}
+
+act realm_from_path[file ~ Text, at ~ Tok] give Text {
+    flow file.len > 3 && slice[file, file.len - 3, file.len] == ".sx"
+    | true -> {}
+    | _ -> { hold bad ~ Int = err[at, "module source must end in .sx"] }
+    flow byte_at[file, 0] != 47
+    | true -> {}
+    | _ -> { hold bad ~ Int = err[at, "module path must be relative to project root"] }
+    hold stem ~ Text = slice[file, 0, file.len - 3]
+    hold out ~ Text = ""
+    hold start ~ Int = 0
+    hold i ~ Int = 0
+    flow i <= stem.len {
+        flow i == stem.len || byte_or_zero[stem, i] == 47
+        | true -> {
+            hold part ~ Text = slice[stem, start, i]
+            flow part != "" && part != "." && part != ".."
+            | true -> {}
+            | _ -> { hold bad ~ Int = err[at, "unsafe module path"] }
+            flow out == ""
+            | true -> { out = part }
+            | _ -> { out = out + "." + part }
+            start = i + 1
+        }
+        | _ -> {}
+        i = i + 1
+    }
+    flow out.len >= 7 && slice[out, 0, 7] == "stdlib."
+    | true -> { out = "std." + slice[out, 7, out.len] }
+    | _ -> {}
+    give out
+}
+
+act find_text[items ~ List<Text>, value ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < items.len {
+        flow items[i] == value
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+act find_module[items ~ List<Module>, realm ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < items.len {
+        flow items[i].realm == realm
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+## Dependencies are visited before their importer. Active-path membership rejects cycles.
+act visit_module[module ~ Module, modules ~ List<Module>, active ~ List<Text>, via ~ Tok] give List<Module> {
+    flow find_text[active, module.realm] >= 0
+    | true -> { hold bad ~ Int = err[via, "cyclic bring is not supported"] }
+    | _ -> {}
+    flow find_module[modules, module.realm] >= 0
+    | true -> { give modules }
+    | _ -> {}
+    flow active.len < 64 && modules.len < 128
+    | true -> {}
+    | _ -> { hold bad ~ Int = err[module.first, "module graph limit exceeded"] }
+    hold next_active ~ List<Text> = push[active, module.realm]
+    hold out ~ List<Module> = modules
+    hold i ~ Int = 0
+    flow i < module.brings.len {
+        hold bring ~ Bring = module.brings[i]
+        hold path ~ Text = path_for_realm[bring.realm]
+        flow __shc_file_exists[path]
+        | true -> {}
+        | _ -> { hold bad ~ Int = err[bring.tok, "missing realm " + bring.realm + " (expected " + path + ")"] }
+        hold dependency ~ Module = parse_module[__shc_read_file[path], path]
+        hold expected ~ Text = realm_from_path[path, dependency.first]
+        flow dependency.realm == expected && dependency.realm == bring.realm
+        | true -> {}
+        | _ -> { hold bad ~ Int = err[dependency.realm_tok, "realm/path mismatch: expected " + bring.realm + ", got " + dependency.realm] }
+        out = visit_module[dependency, out, next_active, bring.tok]
+        i = i + 1
+    }
+    give push[out, module]
+}
+
+act find_selection[items ~ List<Selection>, realm ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < items.len {
+        flow items[i].realm == realm
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+act add_names[old ~ List<Text>, extra ~ List<Text>] give List<Text> {
+    hold out ~ List<Text> = old
+    hold i ~ Int = 0
+    flow i < extra.len {
+        flow find_text[out, extra[i]] >= 0
+        | true -> {}
+        | _ -> { out = push[out, extra[i]] }
+        i = i + 1
+    }
+    give out
+}
+
+act replace_selection[items ~ List<Selection>, index ~ Int, value ~ Selection] give List<Selection> {
+    hold out ~ List<Selection> = empty_list_of[Selection]
+    hold i ~ Int = 0
+    flow i < items.len {
+        out = push[out, flow i == index then value else items[i]]
+        i = i + 1
+    }
+    give out
+}
+
+act make_selections[modules ~ List<Module>, entry ~ Text] give List<Selection> {
+    hold out ~ List<Selection> = push[empty_list_of[Selection], Selection { realm = entry, names = empty_list_of[Text], all = true, tok = modules[modules.len - 1].first }]
+    hold i ~ Int = 0
+    flow i < modules.len {
+        hold j ~ Int = 0
+        flow j < modules[i].brings.len {
+            hold b ~ Bring = modules[i].brings[j]
+            hold k ~ Int = find_selection[out, b.realm]
+            flow k < 0
+            | true -> {
+                out = push[out, Selection { realm = b.realm, names = b.names, all = b.all, tok = b.tok }]
+            }
+            | _ -> {
+                flow b.all
+                | true -> { out = replace_selection[out, k, Selection { realm = b.realm, names = out[k].names, all = true, tok = out[k].tok }] }
+                | _ -> {
+                    flow !out[k].all
+                    | true -> { out = replace_selection[out, k, Selection { realm = b.realm, names = add_names[out[k].names, b.names], all = false, tok = out[k].tok }] }
+                    | _ -> {}
+                }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    give out
+}
+
+act selected[selections ~ List<Selection>, realm ~ Text, name ~ Text] give Bool {
+    hold k ~ Int = find_selection[selections, realm]
+    flow k < 0
+    | true -> { give false }
+    | _ -> {}
+    give selections[k].all || find_text[selections[k].names, name] >= 0
+}
+
+act selected_shape[selections ~ List<Selection>, realm ~ Text, owner ~ Text, variants ~ List<Text>] give Bool {
+    flow selected[selections, realm, owner]
+    | true -> { give true }
+    | _ -> {}
+    hold i ~ Int = 0
+    flow i < variants.len {
+        flow selected[selections, realm, variants[i]]
+        | true -> { give true }
+        | _ -> {}
+        i = i + 1
+    }
+    give false
+}
+
+act find_export[items ~ List<Export>, realm ~ Text, name ~ Text] give Int {
+    hold i ~ Int = 0
+    flow i < items.len {
+        flow items[i].realm == realm && items[i].name == name
+        | true -> { give i }
+        | _ -> {}
+        i = i + 1
+    }
+    give 0 - 1
+}
+
+act export_selected[exports ~ List<Export>, selections ~ List<Selection>, item ~ Export] give Bool {
+    flow item.kind == "variant"
+    | true -> {
+        flow selected[selections, item.realm, item.owner]
+        | true -> { give true }
+        | _ -> {}
+        hold i ~ Int = 0
+        flow i < exports.len {
+            flow exports[i].kind == "variant" && exports[i].realm == item.realm && exports[i].owner == item.owner && selected[selections, item.realm, exports[i].name]
+            | true -> { give true }
+            | _ -> {}
+            i = i + 1
+        }
+        give false
+    }
+    | _ -> { give selected[selections, item.realm, item.name] }
+}
+
+act validate_exports[corpus ~ Corpus, selections ~ List<Selection>] give Int {
+    hold i ~ Int = 0
+    flow i < corpus.exports.len {
+        hold item ~ Export = corpus.exports[i]
+        flow export_selected[corpus.exports, selections, item]
+        | true -> {
+            hold j ~ Int = 0
+            flow j < i {
+                flow export_selected[corpus.exports, selections, corpus.exports[j]] && corpus.exports[j].name == item.name
+                | true -> {
+                    flow corpus.exports[j].realm == item.realm
+                    | true -> { hold bad ~ Int = err[item.tok, "duplicate module symbol " + item.name] }
+                    | _ -> { hold bad ~ Int = err[item.tok, "ambiguous imported symbol " + item.name] }
+                }
+                | _ -> {}
+                j = j + 1
+            }
+        }
+        | _ -> {}
+        i = i + 1
+    }
+    hold s ~ Int = 0
+    flow s < selections.len {
+        flow !selections[s].all {
+            hold n ~ Int = 0
+            flow n < selections[s].names.len {
+                flow find_export[corpus.exports, selections[s].realm, selections[s].names[n]] >= 0
+                | true -> {}
+                | _ -> { hold bad ~ Int = err[selections[s].tok, "realm " + selections[s].realm + " does not export " + selections[s].names[n]] }
+                n = n + 1
+            }
+        }
+        s = s + 1
+    }
+    give 0
 }
 
 act new_type_name[c ~ Ctx, t ~ Tok] give Text {
@@ -378,84 +714,107 @@ act new_type_name[c ~ Ctx, t ~ Tok] give Text {
 }
 
 ## Pass 1: collect every signature so declaration order does not matter.
-act collect[src ~ Text] give Ctx {
+act collect[modules ~ List<Module>, selections ~ List<Selection>] give Corpus {
     hold forms ~ List<FormSig> = empty_list_of[FormSig]
     hold shapes ~ List<Text> = empty_list_of[Text]
     hold variants ~ List<VarSig> = empty_list_of[VarSig]
     hold acts ~ List<ActSig> = empty_list_of[ActSig]
-    hold t ~ Tok = skip_realm[src]
-    flow t.kind != "eof" {
-        hold c ~ Ctx = Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
-        flow is_word[t, "form"]
-        | true -> {
-            hold at ~ Tok = adv[src, t]
-            hold name ~ Text = new_type_name[c, at]
-            hold fs ~ Fields = parse_fields[src, expect[src, adv[src, at], "{"], "}"]
-            forms = push[forms, FormSig { name = name, fields = fs.items }]
-            t = fs.tok
-        }
-        | _ -> {
-            flow is_word[t, "shape"]
+    hold exports ~ List<Export> = empty_list_of[Export]
+    hold mi ~ Int = 0
+    flow mi < modules.len {
+        hold module ~ Module = modules[mi]
+        hold src ~ Text = module.text
+        hold t ~ Tok = module.first
+        flow t.kind != "eof" {
+            hold c ~ Ctx = Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
+            flow is_word[t, "form"]
             | true -> {
                 hold at ~ Tok = adv[src, t]
-                hold owner ~ Text = new_type_name[c, at]
-                shapes = push[shapes, owner]
-                t = expect[src, adv[src, at], "{"]
-                hold tag ~ Int = 0
-                flow !is_sym[t, "}"] {
-                    hold vname ~ Text = ident[t]
-                    hold seen ~ Ctx = Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
-                    flow find_variant[seen, vname] >= 0
-                    | true -> {
-                        hold bad ~ Int = err[t, "duplicate variant"]
-                    }
-                    | _ -> {}
-                    t = adv[src, t]
-                    hold payload ~ List<Bind> = empty_list_of[Bind]
-                    flow is_sym[t, "["]
-                    | true -> {
-                        hold fs ~ Fields = parse_fields[src, adv[src, t], "]"]
-                        payload = fs.items
-                        t = fs.tok
-                    }
-                    | _ -> {}
-                    variants = push[variants, VarSig { name = vname, owner = owner, tag = tag, fields = payload }]
-                    tag = tag + 1
-                    flow is_sym[t, ","]
-                    | true -> { t = adv[src, t] }
-                    | _ -> {}
+                hold name ~ Text = ident[at]
+                hold fs ~ Fields = parse_fields[src, expect[src, adv[src, at], "{"], "}"]
+                exports = push[exports, Export { realm = module.realm, name = name, kind = "symbol", owner = "", tok = at }]
+                flow selected[selections, module.realm, name]
+                | true -> {
+                    hold unique ~ Text = new_type_name[c, at]
+                    forms = push[forms, FormSig { name = unique, fields = fs.items }]
                 }
-                t = adv[src, t]
+                | _ -> {}
+                t = fs.tok
             }
             | _ -> {
-                flow is_word[t, "act"]
+                flow is_word[t, "shape"]
                 | true -> {
                     hold at ~ Tok = adv[src, t]
-                    hold name ~ Text = ident[at]
-                    flow find_act[c, name] >= 0 || name == "byte_at" || name == "slice" || name == "text_from_byte" || name == "push" || name == "empty_list_of"
+                    hold owner ~ Text = ident[at]
+                    exports = push[exports, Export { realm = module.realm, name = owner, kind = "symbol", owner = "", tok = at }]
+                    hold local_variants ~ List<VarSig> = empty_list_of[VarSig]
+                    hold variant_names ~ List<Text> = empty_list_of[Text]
+                    t = expect[src, adv[src, at], "{"]
+                    hold tag ~ Int = 0
+                    flow !is_sym[t, "}"] {
+                        hold vname ~ Tok = t
+                        hold variant_name ~ Text = ident[vname]
+                        exports = push[exports, Export { realm = module.realm, name = variant_name, kind = "variant", owner = owner, tok = vname }]
+                        variant_names = push[variant_names, variant_name]
+                        t = adv[src, t]
+                        hold payload ~ List<Bind> = empty_list_of[Bind]
+                        flow is_sym[t, "["]
+                        | true -> {
+                            hold fs ~ Fields = parse_fields[src, adv[src, t], "]"]
+                            payload = fs.items
+                            t = fs.tok
+                        }
+                        | _ -> {}
+                        local_variants = push[local_variants, VarSig { name = variant_name, owner = owner, tag = tag, fields = payload }]
+                        tag = tag + 1
+                        flow is_sym[t, ","]
+                        | true -> { t = adv[src, t] }
+                        | _ -> {}
+                    }
+                    t = adv[src, t]
+                    hold chosen ~ Bool = selected_shape[selections, module.realm, owner, variant_names]
+                    flow chosen
                     | true -> {
-                        hold bad ~ Int = err[at, "duplicate or builtin act name"]
+                        hold unique ~ Text = new_type_name[c, at]
+                        shapes = push[shapes, unique]
+                        hold vi ~ Int = 0
+                        flow vi < local_variants.len {
+                            variants = push[variants, local_variants[vi]]
+                            vi = vi + 1
+                        }
                     }
                     | _ -> {}
-                    hold fs ~ Fields = parse_fields[src, expect[src, adv[src, at], "["], "]"]
-                    flow is_word[fs.tok, "give"]
-                    | true -> {}
-                    | _ -> {
-                        hold bad ~ Int = err[fs.tok, "expected give"]
-                    }
-                    hold ret ~ R = parse_type[src, adv[src, fs.tok]]
-                    acts = push[acts, ActSig { name = name, params = fs.items, ret = ret.ty }]
-                    t = skip_braces[src, ret.tok]
                 }
                 | _ -> {
-                    hold bad ~ Int = err[t, "unsupported top-level declaration"]
+                    flow is_word[t, "act"]
+                    | true -> {
+                        hold at ~ Tok = adv[src, t]
+                        hold name ~ Text = ident[at]
+                        hold fs ~ Fields = parse_fields[src, expect[src, adv[src, at], "["], "]"]
+                        flow is_word[fs.tok, "give"]
+                        | true -> {}
+                        | _ -> { hold bad ~ Int = err[fs.tok, "expected give"] }
+                        hold ret ~ R = parse_type[src, adv[src, fs.tok]]
+                        exports = push[exports, Export { realm = module.realm, name = name, kind = "symbol", owner = "", tok = at }]
+                        flow selected[selections, module.realm, name]
+                        | true -> {
+                            hold current ~ Ctx = Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
+                            flow find_act[current, name] >= 0
+                            | true -> { hold bad ~ Int = err[at, "duplicate act"] }
+                            | _ -> {}
+                            acts = push[acts, ActSig { name = name, params = fs.items, ret = ret.ty }]
+                        }
+                        | _ -> {}
+                        t = skip_braces[src, ret.tok]
+                    }
+                    | _ -> { hold bad ~ Int = err[t, "unsupported top-level declaration"] }
                 }
             }
         }
+        mi = mi + 1
     }
-    give Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
+    give Corpus { ctx = Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }, exports = exports }
 }
-
 ## ---------- expressions ----------
 
 act prec[t ~ Tok] give Int {
@@ -654,6 +1013,15 @@ act one_param[ty ~ Text] give List<Bind> {
 }
 
 act call[src ~ Text, c ~ Ctx, env ~ List<Bind>, name ~ Tok, open ~ Tok] give R {
+    flow name.val == "__shc_entry_path"
+    | true -> {
+        hold a0 ~ Args = args[src, c, env, adv[src, open]]
+        flow a0.codes.len == 0
+        | true -> {}
+        | _ -> { hold bad ~ Int = err[name, "__shc_entry_path takes no arguments"] }
+        give R { ty = "Text", code = "sh___shc_entry_path()", tok = a0.tok }
+    }
+    | _ -> {}
     flow name.val == "empty_list_of"
     | true -> {
         hold ty ~ R = parse_type[src, adv[src, open]]
@@ -663,6 +1031,18 @@ act call[src ~ Text, c ~ Ctx, env ~ List<Bind>, name ~ Tok, open ~ Tok] give R {
     | _ -> {}
     hold a ~ Args = args[src, c, env, adv[src, open]]
     hold joined ~ Text = join[a.codes]
+    flow name.val == "__shc_file_exists"
+    | true -> {
+        hold x ~ Int = check_args[a, one_param["Text"], name]
+        give R { ty = "Bool", code = "((V)sh___shc_file_exists(" + joined + "))", tok = a.tok }
+    }
+    | _ -> {}
+    flow name.val == "__shc_read_file"
+    | true -> {
+        hold x ~ Int = check_args[a, one_param["Text"], name]
+        give R { ty = "Text", code = "sh___shc_read_file(" + joined + ")", tok = a.tok }
+    }
+    | _ -> {}
     flow name.val == "byte_at"
     | true -> {
         hold x ~ Int = check_args[a, push[one_param["Text"], Bind { name = "i", ty = "Int" }], name]
@@ -1034,44 +1414,74 @@ act guards[src ~ Text, c ~ Ctx, sig ~ ActSig, first ~ Tok] give G {
 
 ## Pass 2: type-check and emit C.
 act main[src ~ Text] give Text {
-    hold c ~ Ctx = collect[src]
-    hold t ~ Tok = skip_realm[src]
+    hold raw_file ~ Text = __shc_entry_path[]
+    hold file ~ Text = flow raw_file == "" then "<stdin>" else raw_file
+    hold entry_module ~ Module = parse_module[src, file]
+    flow entry_module.brings.len > 0
+    | true -> {
+        flow file != "<stdin>"
+        | true -> {}
+        | _ -> { hold bad ~ Int = err[entry_module.brings[0].tok, "bring requires path-based compilation (shc entry.sx)"] }
+        hold expected ~ Text = realm_from_path[file, entry_module.first]
+        flow expected == entry_module.realm
+        | true -> {}
+        | _ -> { hold bad ~ Int = err[entry_module.realm_tok, "realm/path mismatch: expected " + expected + ", got " + entry_module.realm] }
+    }
+    | _ -> {}
+    hold modules ~ List<Module> = visit_module[entry_module, empty_list_of[Module], empty_list_of[Text], entry_module.first]
+    hold selections ~ List<Selection> = make_selections[modules, entry_module.realm]
+    hold corpus ~ Corpus = collect[modules, selections]
+    hold valid ~ Int = validate_exports[corpus, selections]
+    hold c ~ Ctx = corpus.ctx
     hold protos ~ Text = ""
     hold defs ~ Text = ""
     hold k ~ Int = 0
     hold entry ~ Bool = false
-    flow t.kind != "eof" {
-        flow is_word[t, "act"]
-        | true -> {
-            hold sig ~ ActSig = c.acts[k]
-            k = k + 1
-            hold i ~ Int = 0
-            flow i < sig.params.len {
-                hold x ~ Int = check_type[c, sig.params[i].ty, t]
-                i = i + 1
-            }
-            hold y ~ Int = check_type[c, sig.ret, t]
-            hold after ~ Tok = t
-            flow !is_word[after, "give"] {
-                after = adv[src, after]
-            }
-            hold ret ~ R = parse_type[src, adv[src, after]]
-            hold g ~ G = guards[src, c, sig, ret.tok]
-            hold body ~ S = block[src, c, sig.params, sig.ret, g.tok]
-            hold head ~ Text = "static V f_" + sig.name + "(" + c_params[sig.params] + ")"
-            protos = protos + head + ";\n"
-            defs = defs + "#define SH_GIVE(x) do { V v_result = (x); " + g.vows + "return v_result; } while (0)\n" + head + " {\n" + g.asks + body.code + "sh_panic(\"missing give\");\nreturn 0;\n}\n#undef SH_GIVE\n"
-            flow sig.name == "main" && sig.params.len == 1 && sig.ret == "Text"
+    hold mi ~ Int = 0
+    flow mi < modules.len {
+        hold module ~ Module = modules[mi]
+        hold src ~ Text = module.text
+        hold t ~ Tok = module.first
+        flow t.kind != "eof" {
+            flow is_word[t, "act"]
             | true -> {
-                flow sig.params[0].ty == "Text"
-                | true -> { entry = true }
-                | _ -> {}
+                hold at ~ Tok = adv[src, t]
+                hold name ~ Text = ident[at]
+                flow selected[selections, module.realm, name]
+                | true -> {
+                    hold sig ~ ActSig = c.acts[k]
+                    k = k + 1
+                    hold i ~ Int = 0
+                    flow i < sig.params.len {
+                        hold x ~ Int = check_type[c, sig.params[i].ty, at]
+                        i = i + 1
+                    }
+                    hold y ~ Int = check_type[c, sig.ret, at]
+                    hold after ~ Tok = t
+                    flow !is_word[after, "give"] {
+                        after = adv[src, after]
+                    }
+                    hold ret ~ R = parse_type[src, adv[src, after]]
+                    hold g ~ G = guards[src, c, sig, ret.tok]
+                    hold body ~ S = block[src, c, sig.params, sig.ret, g.tok]
+                    hold head ~ Text = "static V f_" + sig.name + "(" + c_params[sig.params] + ")"
+                    protos = protos + head + ";\\n"
+                    defs = defs + "#define SH_GIVE(x) do { V v_result = (x); " + g.vows + "return v_result; } while (0)\\n" + head + " {\\n" + g.asks + body.code + "sh_panic(\\"missing give\\");\\nreturn 0;\\n}\\n#undef SH_GIVE\\n"
+                    flow module.realm == entry_module.realm && sig.name == "main" && sig.params.len == 1 && sig.ret == "Text"
+                    | true -> {
+                        flow sig.params[0].ty == "Text"
+                        | true -> { entry = true }
+                        | _ -> {}
+                    }
+                    | _ -> {}
+                    t = body.tok
+                }
+                | _ -> { t = skip_braces[src, t] }
             }
-            | _ -> {}
-            t = body.tok
+            | _ -> { t = skip_braces[src, t] }
         }
-        | _ -> { t = skip_braces[src, t] }
+        mi = mi + 1
     }
-    hold tail ~ Text = flow entry then "int main(void) { return sh_run(f_main); }\n" else ""
-    give "#include \"shera_rt.h\"\n" + protos + defs + tail
+    hold tail ~ Text = flow entry then "int main(int argc, char **argv) { return sh_run(f_main, argc, argv); }\\n" else ""
+    give "#include \\"shera_rt.h\\"\\n" + protos + defs + tail
 }

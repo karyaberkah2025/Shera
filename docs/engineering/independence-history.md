@@ -250,3 +250,18 @@ The differential case count, full regression result, B8 budget result, and SIP-1
 - This establishes a reproducible self-hosting fixed point for the compiler subset implemented in `selfhost/shc.sx`, not for the complete Shera language/compiler pipeline.
 - The subset has no DSA/Z3 static verification and no linear-ownership checking. The C compiler, libc, minimal `shera_rt.h`, and committed C seed remain trusted bootstrap components.
 - Imports, bonds/linear ownership, seals, effects/touch, generics, Option/Result, fixed-width integer families, concurrency, and FFI are explicitly unsupported and rejected. The broader Shera CLI, parser/checker/DSA/lowering/toolchain remains separate and is not replaced by this milestone.
+
+
+## 2027-01-02 — SIP-6A shc multi-file bring implementation
+
+**Status:** IMPLEMENTED IN BRANCH; pending required command execution, full CI, seed fixed-point verification, and final Runner evidence.
+
+### Scope and compatibility contract
+- Queue item: implement multi-file `bring` in the Shera-authored `selfhost/shc.sx`, with `file:line:column` diagnostics.
+- Preserve `bring realm` (whole-module import) and `bring realm.{symbol}` (selective import), including transitive imports.
+- Resolve ordinary realms from `realm/path.sx` and standard-library realms from `stdlib/path.sx`; require each imported source's declared realm to match its path.
+- Reject missing modules, missing selected exports, duplicate/ambiguous symbols, cycles, stdin imports without a project root, unsafe paths, and unsupported declarations. Keep imports and compiler decisions in Shera; C runtime changes are limited to bounded, root-confined file access and entry-path discovery.
+- Positive and negative shell acceptance cases are added to `selfhost/test.sh`; the Python suite remains a separate required regression gate.
+
+### Evidence boundary
+No GREEN or completion claim is recorded until the bootstrap seed is regenerated and reviewed, `sh selfhost/build.sh && sh selfhost/test.sh` passes, `python -m unittest discover -s tests` passes, and GitHub Actions reports success for the exact final PR head SHA.

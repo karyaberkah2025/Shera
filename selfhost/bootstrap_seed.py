@@ -20,6 +20,34 @@ class Stage0(interp.Interpreter):
     def validate_runtime_value(self, value, type_ref, context):
         return value
 
+    def eval_expr(self, expression, env, types=None, hint=None):
+        if expression.kind == "call" and expression.children:
+            target = expression.children[0]
+            if target.kind == "ident" and target.value in (
+                "__shc_entry_path", "__shc_file_exists", "__shc_read_file"
+            ):
+                name = target.value
+                arity = 0 if name == "__shc_entry_path" else 1
+                if len(expression.children) - 1 != arity:
+                    raise RuntimeError(f"{name}: invalid bootstrap intrinsic arity")
+                if name == "__shc_entry_path":
+                    return ""
+                path = self.eval_expr(expression.children[1], env, types, "Text")
+                candidate = Path(path)
+                try:
+                    resolved = candidate.resolve(strict=(name == "__shc_read_file"))
+                    resolved.relative_to(Path.cwd().resolve())
+                    if name == "__shc_file_exists":
+                        return resolved.is_file()
+                    if not resolved.is_file() or resolved.stat().st_size > (1 << 20):
+                        raise RuntimeError("unsafe or oversized compiler module")
+                    return resolved.read_text(encoding="utf-8")
+                except (OSError, ValueError) as exc:
+                    if name == "__shc_file_exists":
+                        return False
+                    raise RuntimeError("cannot read compiler module") from exc
+        return super().eval_expr(expression, env, types, hint)
+
 
 def compile_with_python(source: str) -> str:
     program = parse((ROOT / "selfhost" / "shc.sx").read_text(encoding="utf-8"))
