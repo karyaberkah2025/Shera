@@ -54,7 +54,25 @@ static int skip_square(Parser*p){return skip_balanced(p,"[","]",NULL,NULL);}
 static int parse_act(Parser*p,SheraProgram*pr){
  Token*start=take(p);SheraActDecl d={0};d.line=start->line;d.name=read_name(p);if(!d.name)goto bad;
  if(is(p,"[")&&p->i+4<p->t.n&&!strcmp(p->t.v[p->i+1].kind,"IDENT")&&!strcmp(p->t.v[p->i+2].value,"~")&&!strcmp(p->t.v[p->i+3].kind,"IDENT")&&(!strcmp(p->t.v[p->i+3].value,"Eq")||!strcmp(p->t.v[p->i+3].value,"Ord"))&&!strcmp(p->t.v[p->i+4].value,"]")){take(p);SheraGenericParam g={0};g.name=read_name(p);if(!g.name||expect(p,"~")){free(g.name);goto bad;}g.trait=read_name(p);if(!g.trait||expect(p,"]")){free(g.name);free(g.trait);goto bad;}if(append((void**)&d.generics,&d.generic_count,sizeof(g))){free(g.name);free(g.trait);goto bad;}d.generics[d.generic_count-1]=g;}
- if(expect(p,"["))goto bad;skip(p);if(!is(p,"]"))for(;;){SheraParam a={0};a.name=read_name(p);if(!a.name||expect(p,"~")){free(a.name);goto bad;}a.type=parse_type(p);if(!a.type){free(a.name);goto bad;}if(append((void**)&d.params,&d.param_count,sizeof(a))){free(a.name);type_free(a.type);goto bad;}d.params[d.param_count-1]=a;if(!is(p,","))break;take(p);}if(expect(p,"]")||expect(p,"GIVE"))goto bad;d.return_type=parse_type(p);if(!d.return_type)goto bad;skip(p);
+ if(expect(p,"[")) goto bad;
+ skip(p);
+ if(!is(p,"]")) {
+  for(;;) {
+   SheraParam a={0};
+   a.name=read_name(p);
+   if(!a.name||expect(p,"~")) { free(a.name); goto bad; }
+   a.type=parse_type(p);
+   if(!a.type) { free(a.name); goto bad; }
+   if(append((void**)&d.params,&d.param_count,sizeof(a))) { free(a.name); type_free(a.type); goto bad; }
+   d.params[d.param_count-1]=a;
+   if(!is(p,",")) break;
+   take(p);
+  }
+ }
+ if(expect(p,"]")||expect(p,"GIVE")) goto bad;
+ d.return_type=parse_type(p);
+ if(!d.return_type) goto bad;
+ skip(p);
  while(is(p,"PACT")||is(p,"TOUCH")||is(p,"PROOF")||is(p,"BUDGET")||is(p,"FOREIGN")){
   if(is(p,"PACT")){take(p);skip(p);if(!is(p,"ASK")&&!is(p,"VOW")){seterr(p,"pact requires ask/vow");goto bad;}while(is(p,"ASK")||is(p,"VOW")){take(p);SheraExpr*contract=NULL;if(parse_expr_line(p,&contract)){shera_expr_free(contract);goto bad;}shera_expr_free(contract);skip(p);}}
   else if(is(p,"TOUCH")){take(p);if(skip_square(p))goto bad;skip(p);}
@@ -62,7 +80,9 @@ static int parse_act(Parser*p,SheraProgram*pr){
   else {take(p);if(!is(p,"TEXT")){seterr(p,"foreign requires text literal");goto bad;}take(p);skip(p);}
  }
  if(!is(p,"{")){seterr(p,"expected act body");goto bad;}size_t body_start=0,body_end=0;if(skip_balanced(p,"{","}",&body_start,&body_end))goto bad;d.body_offset=body_start;d.body_length=body_end-body_start;d.body_source=dup_n((const char*)p->src+body_start,d.body_length);if(!d.body_source)goto bad;
- if(append((void**)&pr->acts,&pr->act_count,sizeof(d)))goto bad;pr->acts[pr->act_count-1]=d;return 0;
+ if(append((void**)&pr->acts,&pr->act_count,sizeof(d))) goto bad;
+ pr->acts[pr->act_count-1]=d;
+ return 0;
 bad:free(d.name);for(size_t i=0;i<d.param_count;i++){free(d.params[i].name);type_free(d.params[i].type);}free(d.params);for(size_t i=0;i<d.generic_count;i++){free(d.generics[i].name);free(d.generics[i].trait);}free(d.generics);type_free(d.return_type);free(d.body_source);return 1;
 }
 static int parse_unit(Parser*p,SheraProgram*pr){skip(p);if(expect(p,"REALM"))return 1;pr->realm=read_dotted(p);if(!pr->realm)return 1;skip(p);while(is(p,"BRING")){if(parse_bring(p,pr))return 1;skip(p);}while(!is(p,"EOF")){if(is(p,"FORM")){if(parse_record(p,&pr->forms,&pr->form_count))return 1;}else if(is(p,"BOND")){if(parse_record(p,&pr->bonds,&pr->bond_count))return 1;}else if(is(p,"SHAPE")){if(parse_shape(p,pr))return 1;}else if(is(p,"SEAL")){if(parse_seal(p,pr))return 1;}else if(is(p,"ACT")){if(parse_act(p,pr))return 1;}else{seterr(p,"expected top-level declaration");return 1;}skip(p);}return 0;}
