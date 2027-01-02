@@ -23,6 +23,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libz3-4 clang-18 lld-18 libjson-c-dev libssl-dev zlib1g-dev libzstd-dev jq
+      - name: SIP-6A shc multi-file bring acceptance
+        run: |
+          set -eu
+          sh selfhost/build.sh
+          sh selfhost/test.sh
       - name: Install pinned WASM toolchain
         run: |
           python -m pip install --disable-pip-version-check wasmtime==30.0.0
