@@ -46,19 +46,21 @@ F2's `strict_ledger` build uses the P5 sequence: temporary project, development 
 
 B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive builtins. Offsets are UTF-8 byte offsets. Interpreter and native Text results use the existing 1 MiB arena; UTF-8 validity remains a runtime arena invariant, not a DSA vow. The DSA fragment requires explicit range asks and remains fail-closed for unconstrained symbolic Text. Existing DSA/lowering/Text-lowering semantic identifiers and the B8 artifact-budget thresholds are unchanged. List building remains OPEN for B10. This work does not claim a self-hosted compiler or a completed lexer.
 
-## B10 — bounded List building and recursive runtime aggregates
+## B10 generic List<T> accumulation and B11 Shera lexer
 
-B10 adds `empty_list[]` and immutable `push[l, v]` for bounded `List<Int>` values with a 1024-element capacity. List values use copy-on-write/clone semantics in the interpreter and native/WASM lowering; a push never mutates its source or aliases. Index and capacity failures remain controlled runtime breaches.
+B10's follow-up extends checker and interpreter accumulation to bounded List<T>, including List<Token>. empty_list_of[T] provides an explicit empty-list element type, and generic push[list, value] checks compatibility with T and performs recursively validated copy-on-write. The 1024-element capacity and source/alias immutability remain enforced. Native/WASM lowering remains on the original bounded List<Int> subset.
 
-The symbolic DSA fragment is deliberately limited to `List<Int>`. It can prove the append-length vow when the explicit `ask l.len < 1024` is present. `List<Text>` and other non-Int instantiations remain outside the symbolic fragment and produce UNKNOWN with guards retained. Finite recursive form/shape values are accepted and runtime-validated; DSA reports UNKNOWN for a recursive aggregate and retains its ask/vow guards.
+DSA deliberately remains limited to List<Int>; non-Int lists such as List<Token> return UNKNOWN with an explicit unsupported-fragment reason, and runtime pact guards remain retained. B10 generic accumulation is a bootstrap compromise, not a claim of generic static proof or native/WASM ABI support.
+
+B11 implements the lexer algorithm in examples/compiler/lexer.sx, using Shera form Token, B9 Text byte/slice primitives, and generic List<Token> accumulation. The Python harness only invokes the Shera act and asserts its returned token values. B10 diperluas untuk mendukung akumulasi List<T> (runtime/checker), dengan DSA returning UNKNOWN untuk non-Int sebagai kompromi bootstrapping. B11 membuktikan lexer dapat ditulis murni dalam Shera.
 
 See [B10 List building contract](rfc/list-building.md). DSA, lowering, and Text-lowering semantic identifiers and B8 artifact ceilings are unchanged.
 
 ## Path to Self-Hosting
 
-B10 and B11 are foundations for eventually writing Shera's own compiler in Shera. B10 supplies bounded List values and permits finite recursive form/shape data at runtime, which are prerequisites for representing syntax trees and compiler work queues. B11 and later milestones still need to implement and verify the language-level compiler front end, type checking, lowering, bootstrap chain, and reproducible compiler artifacts.
+B10 generic List<T> accumulation in the checker/interpreter and B11's Shera-authored lexer are foundations for eventually writing Shera's own compiler in Shera. The current C/Python toolchain remains the bootstrap loader, parser, checker, DSA, lowering, and CLI; B11 does not replace those components. Later milestones must still implement the language-level compiler front end, type checking, lowering, bootstrap chain, and reproducible compiler artifacts.
 
-**Self-hosting is not complete.** The existing Python parser/checker/DSA/lowering and CLI remain part of the current toolchain. Native SIP lexer/parser slices do not yet replace the Python compiler path. Recursive form/shape values are runtime-valid, but their symbolic DSA proof status is UNKNOWN and their runtime guards remain active. Non-Int List instantiations are likewise outside the current DSA fragment.
+**Self-hosting is not complete.** The B11 lexer source is Shera, but its parsing, checking, and execution still use the existing bootstrap toolchain. Native/WASM generic List lowering and full compiler self-hosting remain OPEN. Recursive form/shape values are runtime-valid, their symbolic DSA proof status is UNKNOWN, and non-Int List instantiations remain outside the DSA fragment; runtime guards remain active.
 
 ## OPEN boundaries
 

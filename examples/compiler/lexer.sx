@@ -1,0 +1,216 @@
+realm examples.compiler.lexer
+
+form Token {
+    kind ~ Text,
+    value ~ Text,
+    line ~ Int,
+    col ~ Int,
+}
+
+act ascii_letter[b ~ Int] give Bool {
+    give (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+}
+
+act ascii_digit[b ~ Int] give Bool {
+    give b >= 48 && b <= 57
+}
+
+act ident_start[b ~ Int] give Bool {
+    give ascii_letter[b] || b == 95
+}
+
+act ident_continue[b ~ Int] give Bool {
+    give ident_start[b] || ascii_digit[b]
+}
+
+act ident_start_at[source ~ Text, index ~ Int] give Bool {
+    give flow index < source.len then ident_start[byte_at[source, index]] else false
+}
+
+act ident_continue_at[source ~ Text, index ~ Int] give Bool {
+    give flow index < source.len then ident_continue[byte_at[source, index]] else false
+}
+
+act digit_at[source ~ Text, index ~ Int] give Bool {
+    give flow index < source.len then ascii_digit[byte_at[source, index]] else false
+}
+
+act is_keyword[word ~ Text] give Bool {
+    give word == "act" || word == "give" || word == "hold" ||
+         word == "flow" || word == "pact" || word == "ask" || word == "vow"
+}
+
+act utf8_width[first_byte ~ Int] give Int {
+    give flow first_byte < 128 then 1 else
+         flow first_byte < 224 then 2 else
+         flow first_byte < 240 then 3 else 4
+}
+
+act punctuation_kind[b ~ Int] give Text {
+    give flow b == 91 then "LBRACKET" else
+         flow b == 93 then "RBRACKET" else
+         flow b == 123 then "LBRACE" else
+         flow b == 125 then "RBRACE" else
+         flow b == 40 then "LPAREN" else
+         flow b == 41 then "RPAREN" else
+         flow b == 61 then "EQUAL" else
+         flow b == 59 then "SEMICOLON" else
+         flow b == 44 then "COMMA" else
+         flow b == 46 then "DOT" else
+         flow b == 43 then "PLUS" else
+         flow b == 45 then "MINUS" else
+         flow b == 60 then "LESS" else
+         flow b == 62 then "GREATER" else
+         flow b == 33 then "BANG" else "ERROR"
+}
+
+act tokenize[source ~ Text] give List<Token> {
+    hold tokens ~ List<Token> = empty_list_of[Token]
+    hold index ~ Int = 0
+    hold line ~ Int = 1
+    hold col ~ Int = 1
+    hold length ~ Int = source.len
+
+    flow index < length {
+        hold current ~ Int = byte_at[source, index]
+
+        flow current == 32 || current == 9 || current == 13 || current == 10
+        | true -> {
+            flow current == 10
+            | true -> {
+                index = index + 1
+                line = line + 1
+                col = 1
+            }
+            | _ -> {
+                index = index + 1
+                col = col + 1
+            }
+        }
+        | _ -> {
+            hold start ~ Int = index
+            hold start_col ~ Int = col
+
+            flow ident_start[current]
+            | true -> {
+                index = index + 1
+                col = col + 1
+                flow ident_continue_at[source, index] {
+                    index = index + 1
+                    col = col + 1
+                }
+                hold word ~ Text = slice[source, start, index]
+                hold token_kind ~ Text = flow is_keyword[word] then "KEYWORD" else "IDENT"
+                tokens = push[tokens, Token {
+                    kind = token_kind,
+                    value = word,
+                    line = line,
+                    col = start_col
+                }]
+            }
+            | _ -> {
+                flow ascii_digit[current]
+                | true -> {
+                    index = index + 1
+                    col = col + 1
+                    flow digit_at[source, index] {
+                        index = index + 1
+                        col = col + 1
+                    }
+                    flow ident_start_at[source, index]
+                    | true -> {
+                        flow ident_continue_at[source, index] {
+                            index = index + 1
+                            col = col + 1
+                        }
+                        hold invalid_word ~ Text = slice[source, start, index]
+                        tokens = push[tokens, Token {
+                            kind = "ERROR",
+                            value = invalid_word,
+                            line = line,
+                            col = start_col
+                        }]
+                    }
+                    | _ -> {
+                        hold number_text ~ Text = slice[source, start, index]
+                        tokens = push[tokens, Token {
+                            kind = "NUMBER",
+                            value = number_text,
+                            line = line,
+                            col = start_col
+                        }]
+                    }
+                }
+                | _ -> {
+                    flow current == 34
+                    | true -> {
+                        index = index + 1
+                        col = col + 1
+                        hold string_start ~ Int = index
+                        flow index < length && byte_at[source, index] != 34 && byte_at[source, index] != 10 {
+                            index = index + 1
+                            col = col + 1
+                        }
+                        flow index < length && byte_at[source, index] == 34
+                        | true -> {
+                            hold string_value ~ Text = slice[source, string_start, index]
+                            index = index + 1
+                            col = col + 1
+                            tokens = push[tokens, Token {
+                                kind = "STRING",
+                                value = string_value,
+                                line = line,
+                                col = start_col
+                            }]
+                        }
+                        | _ -> {
+                            hold invalid_string ~ Text = slice[source, start, index]
+                            tokens = push[tokens, Token {
+                                kind = "ERROR",
+                                value = invalid_string,
+                                line = line,
+                                col = start_col
+                            }]
+                        }
+                    }
+                    | _ -> {
+                        hold width ~ Int = utf8_width[current]
+                        hold punct_text ~ Text = slice[source, index, index + width]
+                        hold punct_kind ~ Text = punctuation_kind[current]
+                        tokens = push[tokens, Token {
+                            kind = punct_kind,
+                            value = punct_text,
+                            line = line,
+                            col = start_col
+                        }]
+                        index = index + width
+                        col = col + 1
+                    }
+                }
+            }
+        }
+    }
+    give tokens
+}
+
+act token_list_cow[] give Bool {
+    hold token ~ Token = Token {
+        kind = "IDENT",
+        value = "x",
+        line = 1,
+        col = 1
+    }
+    hold source ~ List<Token> = empty_list_of[Token]
+    hold first ~ List<Token> = push[source, token]
+    hold alias ~ List<Token> = first
+    hold second ~ List<Token> = push[first, token]
+    give source.len == 0 && first.len == 1 && alias.len == 1 &&
+         second.len == 2 && first[0].value == "x" && alias[0].value == "x"
+}
+
+act generic_list_unknown[] give List<Token>
+    pact
+        vow result.len == 0
+{
+    give empty_list_of[Token]
+}

@@ -23,6 +23,14 @@ def split_generic_type(type_name):
     return name,args
 
 
+def runtime_type_ref(type_name):
+    parsed=split_generic_type(type_name)
+    if parsed is None:
+        return TypeRef(type_name)
+    name,args=parsed
+    return TypeRef(name,[runtime_type_ref(item) for item in args])
+
+
 def builtin_variants(type_name):
     parsed=split_generic_type(type_name)
     if parsed is None: return None
@@ -281,12 +289,17 @@ class Interpreter:
             return self.numeric_operand_type(e.children[0],e.children[1],types,hint)
         if e.kind=="ite":
             return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
+        if e.kind=="form": return e.value
         if e.kind=="call":
             target=e.children[0]
             if target.kind=="ident" and target.value=="empty_list" and len(e.children)==1:
                 return "List<Int>"
+            if target.kind=="ident" and target.value=="empty_list_of" and len(e.children)==2 and e.children[1].kind=="ident":
+                return f"List<{e.children[1].value}>"
             if target.kind=="ident" and target.value=="push" and len(e.children)==3:
-                return "List<Int>"
+                source_type=self.expr_type(e.children[1],types)
+                parsed=split_generic_type(source_type or "")
+                return source_type if parsed and parsed[0]=="List" and len(parsed[1])==1 else "Unknown"
             if target.kind=="ident" and target.value=="byte_at" and len(e.children)==3: return "Int"
             if target.kind=="ident" and target.value in ("slice","text_from_byte"): return "Text"
             if target.kind=="member" and target.value=="contains" and len(e.children)==2:
@@ -567,22 +580,29 @@ class Interpreter:
                 if len(e.children)!=1:
                     raise RuntimeGuardError("empty_list expects no arguments")
                 return []
+            if target.kind=="ident" and target.value=="empty_list_of":
+                if len(e.children)!=2 or e.children[1].kind!="ident":
+                    raise RuntimeGuardError("empty_list_of expects exactly one type name")
+                return []
             if target.kind=="ident" and target.value=="push":
                 if len(e.children)!=3:
-                    raise RuntimeGuardError("push expects List<Int> and Int")
-                source=self.eval_expr(e.children[1],env,types,"List<Int>")
-                value=self.eval_expr(e.children[2],env,types,"Int")
-                if not isinstance(source,list) or any(
-                    isinstance(item,bool) or not isinstance(item,int) for item in source
-                ):
-                    raise RuntimeGuardError("push requires List<Int>")
-                if isinstance(value,bool) or not isinstance(value,int):
-                    raise RuntimeGuardError("push value must be Int")
+                    raise RuntimeGuardError("push expects List<T> and one element")
+                source_type=self.expr_type(e.children[1],types,hint)
+                parsed_source=split_generic_type(source_type or "")
+                if parsed_source is None or parsed_source[0]!="List" or len(parsed_source[1])!=1:
+                    raise RuntimeGuardError(f"push requires List<T>, got {source_type}")
+                source_ref=runtime_type_ref(source_type)
+                element_ref=source_ref.args[0]
+                element_type=str(element_ref)
+                source=self.eval_expr(e.children[1],env,types,source_type)
+                source=self.validate_runtime_value(source,source_ref,"push source")
                 if len(source)>=LIST_CAPACITY:
                     raise RuntimeGuardError(
-                        f"PACT_GUARD_BREACH: List<Int> capacity {LIST_CAPACITY} exceeded"
+                        f"PACT_GUARD_BREACH: {source_type} capacity {LIST_CAPACITY} exceeded"
                     )
-                # List is a value: append creates a new list and never mutates aliases.
+                value=self.eval_expr(e.children[2],env,types,element_type)
+                value=self.validate_runtime_value(value,element_ref,"push element")
+                # Deep validation returns a fresh List<T>; append never mutates source aliases.
                 result=list(source)
                 result.append(value)
                 return result

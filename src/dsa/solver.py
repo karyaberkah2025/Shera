@@ -410,8 +410,10 @@ class SMTEncoder:
             target=e.children[0]
             if target.kind=="ident" and target.value=="empty_list" and len(e.children)==1:
                 return "List<Int>"
+            if target.kind=="ident" and target.value=="empty_list_of" and len(e.children)==2 and e.children[1].kind=="ident":
+                return f"List<{e.children[1].value}>"
             if target.kind=="ident" and target.value=="push" and len(e.children)==3:
-                return "List<Int>"
+                return self.expr_type(e.children[1],env,fallback)
             if target.kind=="ident" and target.value=="byte_at" and len(e.children)==3:
                 return "Int"
             if target.kind=="ident" and target.value in ("slice","text_from_byte"):
@@ -829,6 +831,21 @@ class SMTEncoder:
             }
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="empty_list_of":
+                if len(e.children)!=2 or e.children[1].kind!="ident":
+                    raise UnsupportedFragment("empty_list_of type argument is not a supported DSA type expression")
+                element_type=e.children[1].value
+                if element_type!="Int":
+                    raise UnsupportedFragment(
+                        f"DSA only models List<Int>; List<{element_type}> uses runtime pact guards and remains UNKNOWN"
+                    )
+                return {
+                    "__list__":"List<Int>",
+                    "__len__":self.num(0,"Int"),
+                    "__data__":self.backend.mk_const_array(
+                        self.ctx,self.int_sort,self.num(0,"Int")
+                    ),
+                }
             if target.kind=="ident" and target.value=="empty_list":
                 if len(e.children)!=1:
                     raise UnsupportedFragment("empty_list arity mismatch")
