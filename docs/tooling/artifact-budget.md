@@ -13,7 +13,7 @@ F1 is the original `suite/native_e4_max.sx` fixture, act `max_Int`, invoked with
 | F1 `max_Int` | 16,272 | 14,376 | -1,896 | -11.65% | 0.676441 | 0.674512 | 294 |
 | F2 `main` | 16,544 | 14,376 | -2,168 | -13.10% | 0.682048 | 0.683979 | 323 |
 
-CI output identifiers: `B8_METRIC F1` and `B8_METRIC F2`. These numbers were produced by Runner #924 (run ID `53260204662`) at head `0e02a6dc5bb8954300f2ad975d27e37a2e94f199`.
+CI output identifiers: `B8_METRIC F1` and `B8_METRIC F2`. These numbers were produced by Runner #926 (run ID `53260204662`) at head `0e02a6dc5bb8954300f2ad975d27e37a2e94f199`.
 
 ## `-O2` versus `-Os` selection
 
