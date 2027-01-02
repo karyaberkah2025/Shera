@@ -623,7 +623,7 @@ def _lower_native_text_act(act, *, target, source_files_hash):
     if act.touch or act.proof_bounds or act.budget_bounds:
         raise NativeLoweringError("E1-C Text subset does not yet admit effects, proof bounds, or runtime budgets")
     if any(str(param.type) not in ("Text", "Int") for param in act.params):
-        raise NativeLoweringError("E1-C B9 admits direct Text and Int parameters only; aggregates remain excluded")
+        raise NativeLoweringError("E1-C currently admits direct Text parameters only, with B9 direct Int parameters also supported; aggregates remain excluded")
     return_type = str(act.return_type)
     if return_type not in ("Text", "Bool", "Int"):
         raise NativeLoweringError("E1-C currently admits Text, Bool, or Int direct returns")
