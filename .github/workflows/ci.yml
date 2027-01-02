@@ -29,6 +29,8 @@ jobs:
           clang-18 --version | grep -F "18.1.8"
       - name: Install Shera
         run: python -m pip install -e .
+      - name: SIP-6A multi-file bring functional baseline (Python-present CI)
+        run: sh selfhost/build.sh && sh selfhost/test.sh
       - name: B8 measured executable and WASM artifact budget (hard gate)
         run: python tools/artifact_budget.py --enforce
       - name: B9 minimal Text primitive interpreter, DSA, native and WASM acceptance
