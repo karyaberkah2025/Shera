@@ -84,12 +84,7 @@ act tokenize[source ~ Text] give List<Token> {
                 }
                 hold word ~ Text = slice[source, start, index]
                 hold token_kind ~ Text = flow is_keyword[word] then "KEYWORD" else "IDENT"
-                tokens = push[tokens, Token {
-                    kind = token_kind,
-                    value = word,
-                    line = line,
-                    col = start_col
-                }]
+                tokens = push[tokens, Token { kind = token_kind, value = word, line = line, col = start_col }]
             }
             | _ -> {
                 flow ascii_digit[current]
@@ -107,21 +102,11 @@ act tokenize[source ~ Text] give List<Token> {
                             col = col + 1
                         }
                         hold invalid_word ~ Text = slice[source, start, index]
-                        tokens = push[tokens, Token {
-                            kind = "ERROR",
-                            value = invalid_word,
-                            line = line,
-                            col = start_col
-                        }]
+                        tokens = push[tokens, Token { kind = "ERROR", value = invalid_word, line = line, col = start_col }]
                     }
                     | _ -> {
                         hold number_text ~ Text = slice[source, start, index]
-                        tokens = push[tokens, Token {
-                            kind = "NUMBER",
-                            value = number_text,
-                            line = line,
-                            col = start_col
-                        }]
+                        tokens = push[tokens, Token { kind = "NUMBER", value = number_text, line = line, col = start_col }]
                     }
                 }
                 | _ -> {
@@ -140,33 +125,18 @@ act tokenize[source ~ Text] give List<Token> {
                             hold string_value ~ Text = slice[source, string_start, index]
                             index = index + 1
                             col = col + 1
-                            tokens = push[tokens, Token {
-                                kind = "STRING",
-                                value = string_value,
-                                line = line,
-                                col = start_col
-                            }]
+                            tokens = push[tokens, Token { kind = "STRING", value = string_value, line = line, col = start_col }]
                         }
                         | _ -> {
                             hold invalid_string ~ Text = slice[source, start, index]
-                            tokens = push[tokens, Token {
-                                kind = "ERROR",
-                                value = invalid_string,
-                                line = line,
-                                col = start_col
-                            }]
+                            tokens = push[tokens, Token { kind = "ERROR", value = invalid_string, line = line, col = start_col }]
                         }
                     }
                     | _ -> {
                         hold width ~ Int = utf8_width[current]
                         hold punct_text ~ Text = slice[source, index, index + width]
                         hold punct_kind ~ Text = punctuation_kind[current]
-                        tokens = push[tokens, Token {
-                            kind = punct_kind,
-                            value = punct_text,
-                            line = line,
-                            col = start_col
-                        }]
+                        tokens = push[tokens, Token { kind = punct_kind, value = punct_text, line = line, col = start_col }]
                         index = index + width
                         col = col + 1
                     }
@@ -178,12 +148,7 @@ act tokenize[source ~ Text] give List<Token> {
 }
 
 act token_list_cow[] give Bool {
-    hold token ~ Token = Token {
-        kind = "IDENT",
-        value = "x",
-        line = 1,
-        col = 1
-    }
+    hold token ~ Token = Token { kind = "IDENT", value = "x", line = 1, col = 1 }
     hold source ~ List<Token> = empty_list_of[Token]
     hold first ~ List<Token> = push[source, token]
     hold alias ~ List<Token> = first
