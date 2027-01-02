@@ -116,6 +116,8 @@ jobs:
             echo "SHERA_BINARY_BUDGET=OVER (measured size retained; see standalone-binary.md)"
           fi
           python -m unittest tests.test_b7_prebuilt_cli -v
+      - name: SIP-1A-P canonical Python/native lexer differential gate
+        run: python tests/native_lexer/differential.py ./dist/shera
       - name: B7 standalone binary acceptance (no Python or compiler in PATH)
         run: |
           set -euo pipefail

@@ -1,9 +1,72 @@
-#include <stddef.h>
-typedef int (*SheraTokenFn)(void *,const char *,const char *,size_t,unsigned,unsigned);
-int shera_lex(const unsigned char *,size_t,SheraTokenFn,void *,char *,size_t);
 #include <assert.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-typedef struct{unsigned n;char last[16];unsigned line,col;int saw_realm,saw_text;} C;
-static int cb(void*v,const char*k,const char*s,size_t n,unsigned l,unsigned c){C*x=v;x->n++;snprintf(x->last,sizeof(x->last),"%s",k);x->line=l;x->col=c;if(!strcmp(k,"REALM"))x->saw_realm=1;if(!strcmp(k,"TEXT")&&n==5&&!memcmp(s,"hello",5))x->saw_text=1;return 0;}
-int main(void){const unsigned char good[]="realm x\n-- comment\nact main [] give Text { give \"hello\" }\n";char e[128]={0};C x={0};assert(!shera_lex(good,sizeof(good)-1,cb,&x,e,sizeof(e)));assert(x.n>10&&!strcmp(x.last,"EOF")&&x.line==4&&x.col==1&&x.saw_realm&&x.saw_text);const unsigned char badsrc[]="realm x\n@";memset(&x,0,sizeof(x));assert(shera_lex(badsrc,sizeof(badsrc)-1,cb,&x,e,sizeof(e)));assert(strstr(e,"unexpected character"));const unsigned char str[]="act x [] give Text { give \"oops }";assert(shera_lex(str,sizeof(str)-1,cb,&x,e,sizeof(e)));assert(strstr(e,"unterminated string"));const unsigned char comment[]="--[[ never closed";assert(shera_lex(comment,sizeof(comment)-1,cb,&x,e,sizeof(e)));assert(strstr(e,"unterminated block comment"));puts("native lexer assertions: PASS (4 groups)");return 0;}
+#include "shera_lexer.h"
+
+typedef struct {
+    unsigned n, realm_line, realm_col;
+    int saw_text, saw_realm;
+    char last[16];
+} Ctx;
+
+static int cb(void *v, const char *k, const char *s, size_t n,
+              unsigned line, unsigned col) {
+    Ctx *x = v;
+    x->n++;
+    snprintf(x->last, sizeof(x->last), "%s", k);
+    if (!strcmp(k, "REALM")) {
+        x->saw_realm = 1;
+        x->realm_line = line;
+        x->realm_col = col;
+    }
+    if (!strcmp(k, "TEXT") && n == 6 &&
+        !memcmp(s, "a\n\r\t\"\\z", 6)) x->saw_text = 1;
+    return 0;
+}
+
+int main(void) {
+    char err[256] = {0};
+    Ctx x = {0};
+    const unsigned char good[] =
+        "/// docs\n## docs\n-- line\n--[[ block ]]\n"
+        "act main [] give Text { give \"a\\n\\r\\t\\\"\\\\z\" }\n";
+    assert(!shera_lex(good, sizeof(good)-1, cb, &x, err, sizeof(err)));
+    assert(x.n > 10 && !strcmp(x.last, "EOF") && x.saw_text);
+
+    const unsigned char unicode_col[] = "\"é\" realm x";
+    memset(&x, 0, sizeof(x));
+    assert(!shera_lex(unicode_col, sizeof(unicode_col)-1, cb, &x, err, sizeof(err)));
+    assert(x.saw_realm && x.realm_line == 1 && x.realm_col == 5);
+
+    const unsigned char bad_utf8[] = {0xC0, 0xAF};
+    memset(&x, 0, sizeof(x));
+    assert(shera_lex(bad_utf8, sizeof(bad_utf8), cb, &x, err, sizeof(err)));
+    assert(strstr(err, "invalid UTF-8 input"));
+
+    const unsigned char raw_newline[] = "\"a\nb\"";
+    assert(shera_lex(raw_newline, sizeof(raw_newline)-1, cb, &x, err, sizeof(err)));
+    assert(strstr(err, "raw newline in string literal"));
+
+    const unsigned char bad_escape[] = "\"a\\q\"";
+    assert(shera_lex(bad_escape, sizeof(bad_escape)-1, cb, &x, err, sizeof(err)));
+    assert(strstr(err, "invalid string escape"));
+
+    const unsigned char unterminated[] = "\"unterminated";
+    assert(shera_lex(unterminated, sizeof(unterminated)-1, cb, &x, err, sizeof(err)));
+    assert(strstr(err, "unterminated string"));
+
+    const unsigned char block[] = "--[[ never closed";
+    assert(shera_lex(block, sizeof(block)-1, cb, &x, err, sizeof(err)));
+    assert(strstr(err, "unterminated block comment"));
+
+    unsigned char *large = malloc(1024u * 1024u + 1u);
+    assert(large != NULL);
+    memset(large, ' ', 1024u * 1024u + 1u);
+    assert(shera_lex(large, 1024u * 1024u + 1u, cb, &x, err, sizeof(err)));
+    assert(strstr(err, "source exceeds 1 MiB"));
+    free(large);
+
+    puts("native lexer assertions: PASS (8 groups)");
+    return 0;
+}
