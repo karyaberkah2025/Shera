@@ -1223,11 +1223,19 @@ def cmd_build_native(args):
     if exe_mode and not signing_key:
         print("--exe requires an external Ed25519 signing key", file=sys.stderr)
         return EXIT["audit"]
+    artifact_profile = os.environ.get("SHERA_NATIVE_ARTIFACT_PROFILE", "optimized")
+    if artifact_profile not in ("optimized", "baseline"):
+        print("SHERA_NATIVE_ARTIFACT_PROFILE must be optimized or baseline", file=sys.stderr)
+        return EXIT["syntax"]
+    if artifact_profile == "baseline" and os.environ.get("SHERA_NATIVE_MEASURE_BASELINE") != "1":
+        print("baseline artifact profile is reserved for CI measurement", file=sys.stderr)
+        return EXIT["audit"]
     flags = (
         ["--target=wasm32-unknown-unknown", "-std=c11", f"-O{opt_level}", "-ffreestanding", "-fno-builtin", "-nostdlib", "-Wl,--no-entry", "-Wl,--export-all", "-Wl,--strip-all", "-Wl,--allow-undefined"]
         if target == "wasm32" else
-        (["-std=c11", f"-O{opt_level}", "-Wl,--build-id=none"] if exe_mode else
-         ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none"])
+        (["-std=c11", f"-O{opt_level}", "-Wl,--build-id=none"] if exe_mode and artifact_profile == "baseline" else
+         ["-std=c11", f"-O{opt_level}", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-Wl,--build-id=none"] if exe_mode else
+         ["-std=c11", f"-O{opt_level}", "-fPIC", "-shared", "-Wl,--build-id=none", "-Wl,--strip-debug"])
     )
     source_date_epoch = os.environ.get("SOURCE_DATE_EPOCH", "0")
     if not source_date_epoch.isdigit():
@@ -1466,6 +1474,20 @@ def cmd_build_native(args):
                 reason = (compiled.stderr or compiled.stdout or "C compiler failed").strip()
                 return reject("REJECTED", act.name, reason, EXIT["audit"])
 
+            # Program executables are dynamically linked; dead-code elimination and
+            # stripping happen before any artifact digest or signed manifest is made.
+            if target == "native" and exe_mode and artifact_profile == "optimized":
+                strip_tool = shutil.which("strip")
+                if not strip_tool:
+                    return reject("REJECTED", act.name, "strip is required for optimized native executables", EXIT["audit"])
+                stripped = subprocess.run(
+                    [strip_tool, "--strip-all", str(binary_path)],
+                    capture_output=True, text=True,
+                )
+                if stripped.returncode != 0:
+                    reason = (stripped.stderr or stripped.stdout or "strip failed").strip()
+                    return reject("REJECTED", act.name, reason, EXIT["audit"])
+
             binary_hash = hashlib.sha256(binary_path.read_bytes()).hexdigest()
             ledger["acts"].append({
                 "realm": program.realm,
@@ -1639,6 +1661,8 @@ def cmd_build_native(args):
         "compiler": str(Path(compiler).resolve()),
         "compiler_sha256": hashlib.sha256(Path(compiler).resolve().read_bytes()).hexdigest(),
         "flags": flags,
+        "artifact_profile": artifact_profile,
+        "post_link": ["strip --strip-all"] if target == "native" and exe_mode and artifact_profile == "optimized" else (["linker --strip-debug"] if target == "native" and not exe_mode else []),
         "source_date_epoch": int(source_date_epoch),
         "policy": "strict" if strict_policy else "development",
         "binary_label": "unverified" if getattr(args, "tier", 2) == 1 else "verified-partial",
