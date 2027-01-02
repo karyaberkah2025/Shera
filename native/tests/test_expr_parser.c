@@ -30,6 +30,10 @@ int main(void) {
     assert(shera_parse_expression((const unsigned char*)bad[i],strlen(bad[i]),&x,err,sizeof(err))!=0);
     assert(x==NULL && err[0]);
   }
-  puts("native expression parser assertions: PASS (6 groups)");
+  char deep[400]; memset(deep,'!',300); deep[300]='x'; deep[301]=0;
+  char err[256]={0}; SheraExpr *x=NULL;
+  assert(shera_parse_expression((const unsigned char*)deep,strlen(deep),&x,err,sizeof(err))!=0);
+  assert(x==NULL && strstr(err,"nesting limit"));
+  puts("native expression parser assertions: PASS (7 groups)");
   return 0;
 }

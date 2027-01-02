@@ -7,7 +7,7 @@
 typedef struct { char *kind, *value; unsigned line, column; } Tok;
 typedef struct { Tok *items; size_t count, capacity; } Tokens;
 typedef struct {
-  Tokens tokens; size_t at; char *error; size_t error_capacity;
+  Tokens tokens; size_t at; unsigned depth; char *error; size_t error_capacity;
 } Parser;
 
 static char *copy_n(const char *s, size_t n) {
@@ -136,42 +136,48 @@ static SheraExpr *postfix(Parser *p) {
   return e;
 }
 static SheraExpr *unary(Parser *p) {
-  skip_lines(p);
+  if (p->depth >= 256) { fail(p,"expression nesting limit exceeded"); return NULL; }
+  p->depth++; skip_lines(p);
+  SheraExpr *result=NULL;
   if (is(p,"-")||is(p,"!")) {
     char *op=copy_n(peek(p)->value,strlen(peek(p)->value)); p->at++;
     SheraExpr *e=node(SHERA_EXPR_UNARY,op); free(op);
     SheraExpr *v=unary(p);
-    if (!e||!v||child(e,v)) { shera_expr_free(e); shera_expr_free(v); return NULL; }
-    return e;
-  }
-  return postfix(p);
+    if (!e||!v||child(e,v)) { shera_expr_free(e); shera_expr_free(v); }
+    else result=e;
+  } else result=postfix(p);
+  p->depth--; return result;
 }
 static SheraExpr *expr(Parser *p, int min_prec) {
-  SheraExpr *left=unary(p); if (!left) return NULL;
+  if (p->depth >= 256) { fail(p,"expression nesting limit exceeded"); return NULL; }
+  p->depth++;
+  SheraExpr *left=unary(p);
+  if (!left) { p->depth--; return NULL; }
   for (;;) {
     skip_lines(p); Tok *t=peek(p); if (!t) break;
     int right=0, prec=precedence(t,&right); if (!prec||prec<min_prec) break;
-    char *op=copy_n(t->value,strlen(t->value)); if (!op) { shera_expr_free(left); return NULL; }
+    char *op=copy_n(t->value,strlen(t->value)); if (!op) { shera_expr_free(left); p->depth--; return NULL; }
     if (!*op && !strcmp(t->kind,"IMPLIES")) { free(op); op=copy_n("implies",7); }
     p->at++; SheraExpr *rhs=expr(p,prec+(right?0:1));
     SheraExpr *combined=node(SHERA_EXPR_BINARY,op); free(op);
     if (!rhs||!combined) {
-      shera_expr_free(combined); shera_expr_free(left); shera_expr_free(rhs); return NULL;
+      shera_expr_free(combined); shera_expr_free(left); shera_expr_free(rhs); p->depth--; return NULL;
     }
     if (child(combined,left)) {
-      shera_expr_free(combined); shera_expr_free(left); shera_expr_free(rhs); return NULL;
+      shera_expr_free(combined); shera_expr_free(left); shera_expr_free(rhs); p->depth--; return NULL;
     }
     if (child(combined,rhs)) {
-      shera_expr_free(combined); shera_expr_free(rhs); return NULL;
+      shera_expr_free(combined); shera_expr_free(rhs); p->depth--; return NULL;
     }
     left=combined;
   }
-  return left;
+  p->depth--; return left;
 }
 int shera_parse_expression(const unsigned char *source,size_t length,SheraExpr **out,char *error,size_t cap) {
   Tokens tokens={0}; Parser p={0}; int rc=1;
   if (out) *out=NULL;
   if (!source||!out) return 1;
+  if (length > 1024u*1024u) { if(error&&cap) snprintf(error,cap,"expression source exceeds 1 MiB limit"); return 1; }
   if (shera_lex(source,length,collect,&tokens,error,cap)) { tokens_free(&tokens); return 1; }
   p.tokens=tokens; p.error=error; p.error_capacity=cap;
   SheraExpr *root=expr(&p,1); skip_lines(&p);
