@@ -505,7 +505,8 @@ static int canonicalize_manifest(const char *path) {
     tokener = json_tokener_new();
     if (!tokener) { free(input); return 2; }
     json_tokener_set_flags(tokener, JSON_TOKENER_VALIDATE_UTF8);
-    root = json_tokener_parse_ex(tokener, input, (int)length);
+    /* json-c needs the terminating NUL to complete top-level scalar tokens. */
+    root = json_tokener_parse_ex(tokener, input, (int)(length + 1U));
     error = json_tokener_get_error(tokener);
     parsed = json_tokener_get_parse_end(tokener);
     while (parsed < length && (input[parsed] == ' ' || input[parsed] == '\n' ||
