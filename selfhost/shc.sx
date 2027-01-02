@@ -1,0 +1,152 @@
+realm selfhost.shc
+
+## shc: a Shera-to-C compiler written in Shera. It compiles its own source.
+## Anything outside the supported subset is rejected, never silently dropped.
+
+form Tok { kind ~ Text, val ~ Text, pos ~ Int, line ~ Int }
+form Bind { name ~ Text, ty ~ Text }
+form FormSig { name ~ Text, fields ~ List<Bind> }
+form VarSig { name ~ Text, owner ~ Text, tag ~ Int, fields ~ List<Bind> }
+form ActSig { name ~ Text, params ~ List<Bind>, ret ~ Text }
+form Ctx { forms ~ List<FormSig>, shapes ~ List<Text>, variants ~ List<VarSig>, acts ~ List<ActSig> }
+form R { ty ~ Text, code ~ Text, tok ~ Tok }
+form S { code ~ Text, tok ~ Tok, env ~ List<Bind> }
+form G { asks ~ Text, vows ~ Text, tok ~ Tok }
+form Fields { items ~ List<Bind>, tok ~ Tok }
+form Args { codes ~ List<Text>, tys ~ List<Text>, tok ~ Tok }
+
+## ---------- diagnostics ----------
+
+act fail[msg ~ Text] give Int
+    pact
+        ask msg == ""
+{
+    give 0
+}
+
+act num[v ~ Int] give Text {
+    give flow v < 10 then text_from_byte[v + 48] else num[v / 10] + text_from_byte[v % 10 + 48]
+}
+
+act err[t ~ Tok, msg ~ Text] give Int {
+    give fail["line " + num[t.line] + ": " + msg + " (at '" + t.val + "')"]
+}
+
+## ---------- lexer ----------
+
+act byte_or_zero[s ~ Text, i ~ Int] give Int {
+    give flow i < s.len then byte_at[s, i] else 0
+}
+
+act is_alpha[b ~ Int] give Bool {
+    give (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95
+}
+
+act is_digit[b ~ Int] give Bool {
+    give b >= 48 && b <= 57
+}
+
+act lex[src ~ Text, start ~ Int, first_line ~ Int] give Tok {
+    hold i ~ Int = start
+    hold line ~ Int = first_line
+    hold skipping ~ Bool = true
+    flow skipping {
+        hold c ~ Int = byte_or_zero[src, i]
+        hold d ~ Int = byte_or_zero[src, i + 1]
+        flow c == 32 || c == 9 || c == 13 || c == 10
+        | true -> {
+            flow c == 10
+            | true -> { line = line + 1 }
+            | _ -> {}
+            i = i + 1
+        }
+        | _ -> {
+            flow (c == 35 && d == 35) || (c == 47 && d == 47 && byte_or_zero[src, i + 2] == 47)
+            | true -> {
+                flow i < src.len && byte_or_zero[src, i] != 10 {
+                    i = i + 1
+                }
+            }
+            | _ -> { skipping = false }
+        }
+    }
+    flow i >= src.len
+    | true -> { give Tok { kind = "eof", val = "", pos = i, line = line } }
+    | _ -> {}
+    hold first ~ Int = byte_at[src, i]
+    hold end ~ Int = i + 1
+    flow is_alpha[first]
+    | true -> {
+        flow is_alpha[byte_or_zero[src, end]] || is_digit[byte_or_zero[src, end]] {
+            end = end + 1
+        }
+        give Tok { kind = "id", val = slice[src, i, end], pos = end, line = line }
+    }
+    | _ -> {}
+    flow is_digit[first]
+    | true -> {
+        flow is_digit[byte_or_zero[src, end]] {
+            end = end + 1
+        }
+        give Tok { kind = "int", val = slice[src, i, end], pos = end, line = line }
+    }
+    | _ -> {}
+    flow first == 34
+    | true -> { give lex_string[src, i, line] }
+    | _ -> {}
+    hold second ~ Int = byte_or_zero[src, end]
+    flow (first == 45 && second == 62) || (first == 38 && second == 38) || (first == 124 && second == 124) || (second == 61 && (first == 61 || first == 33 || first == 60 || first == 62))
+    | true -> { end = end + 1 }
+    | _ -> {}
+    flow first >= 128
+    | true -> {
+        hold bad ~ Int = fail["line " + num[line] + ": non-ASCII character outside text"]
+    }
+    | _ -> {}
+    give Tok { kind = "sym", val = slice[src, i, end], pos = end, line = line }
+}
+
+act lex_string[src ~ Text, start ~ Int, line ~ Int] give Tok {
+    hold i ~ Int = start + 1
+    hold run ~ Int = start + 1
+    hold out ~ Text = ""
+    flow i < src.len && byte_or_zero[src, i] != 34 {
+        hold c ~ Int = byte_at[src, i]
+        flow c == 10 || c == 13
+        | true -> {
+            hold bad ~ Int = fail["line " + num[line] + ": raw newline in text"]
+        }
+        | _ -> {}
+        flow c == 92
+        | true -> {
+            hold e ~ Int = byte_or_zero[src, i + 1]
+            hold plain ~ Text = ""
+            flow e == 110
+            | true -> { plain = "\n" }
+            | _ -> {
+                flow e == 116
+                | true -> { plain = "\t" }
+                | _ -> {
+                    flow e == 114
+                    | true -> { plain = "\r" }
+                    | _ -> {
+                        flow e == 34 || e == 92
+                        | true -> { plain = text_from_byte[e] }
+                        | _ -> {
+                            hold bad ~ Int = fail["line " + num[line] + ": invalid escape"]
+                        }
+                    }
+                }
+            }
+            out = out + slice[src, run, i] + plain
+            i = i + 2
+            run = i
+        }
+        | _ -> { i = i + 1 }
+    }
+    flow i >= src.len
+    | true -> {
+        hold bad ~ Int = fail["line " + num[line] + ": unterminated text"]
+    }
+    | _ -> {}
+    give Tok { kind = "str", val = out + slice[src, run, i], pos = i + 1
