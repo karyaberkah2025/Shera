@@ -52,3 +52,9 @@ B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive b
 - `examples/sssv/main.sx` remains OPEN and outside executable scope because it uses Text/List, capabilities, and foreign boundaries. B8 does not force it into `--exe` support.
 - No registry, downloader, or dependency resolver is implemented.
 - Static `dist/shera` and dynamic program artifacts are separate deliverables with separate linking policies.
+
+## Shera Independence Program
+
+The single-program plan and append-only engineering history are maintained in [Shera Independence Program](engineering/independence-program.md) and [Shera Independence Engineering History](engineering/independence-history.md).
+
+**Current status:** SIP-0 baseline and architecture charter only. The mainline compiler, parser, checker, DSA/proof orchestration, lowering, and general CLI remain Python-based. The B7 static executable is not evidence of self-hosting. No independence implementation or self-hosting capability is claimed by this documentation update.
