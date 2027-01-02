@@ -29,6 +29,8 @@ jobs:
           clang-18 --version | grep -F "18.1.8"
       - name: Install Shera
         run: python -m pip install -e .
+      - name: B8 measured executable and WASM artifact budget (hard gate)
+        run: python tools/artifact_budget.py --enforce
       - name: E4 bounded generic syntax and trait-checking foundation
         run: python -m unittest tests.test_e4_generics -v
       - name: E4 bounded generic monomorphization acceptance
@@ -87,6 +89,8 @@ jobs:
           tests/native_package_trust/run_native_shell.sh ./shera-pkg-verify
       - name: B6 seeded canonical differential fuzz
         run: python -m unittest tests.test_b6_canonical_json tests.test_b6_canonical_fuzz -v
+      - name: B8 native canonicalize and verify strict JSON differential
+        run: python -m unittest tests.test_b8_json_strict_differential -v
       - name: B7 build standalone static native binary
         run: |
           set -euo pipefail

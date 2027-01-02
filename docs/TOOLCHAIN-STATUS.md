@@ -1,71 +1,50 @@
 # Shera Toolchain Status
 
-**Snapshot:** 2027-01-01  
-**B4 base:** `ff6d2ba21ef876543f74cc388d27002486f54f5a` (merged)  
-**B5 implementation:** `3fbdb7c47515347fcd520edc52045b85bbda386e`  
-**B5 validation:** Runner #873, run ID `53164069871`, GitHub Actions API conclusion `success`.
+**Snapshot:** 2027-01-02
 
-This inventory describes the current implementation, not the intended end-state.
+This inventory distinguishes the statically linked B7 toolchain executable from native program artifacts and from the broader Shera compiler implementation. It records implemented behavior, not the intended end-state.
 
 ## Implementation inventory
 
 | Layer | Current implementation | Boundary |
 |---|---|---|
-| Package trust engine | Native C verifier using json-c and OpenSSL EVP | Signature, duplicate-key, source-hash, and trust-budget decisions execute in C. |
-| Package verifier launcher/cache | Python CLI in `src/cli/main.py` | Hashes the C source, compiles on cache miss, then dispatches the executable. This wrapper itself still requires Python. |
-| Zero-Python package verification | Direct native executable: `./shera-pkg-verify manifest public-key [source]` | The verifier executable runs without Python; it still dynamically links json-c and libcrypto. |
-| Runtime | Native C artifacts/runtime for admitted native builds; Python interpreter remains available | Native execution is real, but not every Shera program or CLI execution path is native. |
-| `.sx` test execution | `shera test` is Python-orchestrated; its `native` test mode invokes compiled native executables | Ordinary interpreter/proof test modes still use Python components. |
+| B7 standalone toolchain executable | `dist/shera`, statically linked Linux x86-64 binary | Supports `version`, `pkg verify`, `pkg canonicalize`, and native acceptance `test`; not the complete compiler CLI. |
+| Package trust engine | Native C verifier using vendored json-c source and OpenSSL EVP | The B7 executable links system `libcrypto.a` statically; the native trust decisions execute in C. |
+| OpenSSL source | System OpenSSL development package, pinned to 3.5.5 | OpenSSL source is not vendored. `third_party/openssl/` contains only `LICENSE.txt`. |
+| json-c | Source and headers vendored under `third_party/json-c` | Included in the B7 static executable. |
+| General CLI and build orchestration | Python in `src/cli/main.py` | Not zero-Python. |
 | Parser | Python | Not self-hosted. |
 | Type checker | Python | Not self-hosted. |
 | DSA / proof solver | Python with Z3 integration | Not a native Shera implementation. |
-| Lowering / code generation | Python orchestration emits C for external native compilation | The generated native program executes as native code; the lowering implementation is not written in Shera. |
-| CLI and build orchestration | Python | The command-line toolchain is not zero-Python. |
-| Package registry / downloader | Not implemented | Explicitly outside B5 scope. |
+| Lowering / code generation | Python orchestration emits C for external native compilation | Native program output does not make the compiler implementation self-hosted. |
+| Native program `.exe` | Dynamically linked native executable | B8 uses section splitting, linker garbage collection, and post-link strip; SHA-256/manifest generation follows strip. |
+| Native program `.so` | Dynamically linked shared object | B8 adds only linker `--strip-debug`; no section GC that could remove exported symbols. |
+| WASM program artifact | Existing freestanding WASM backend | Existing `--strip-all` retained; B8 does not claim a WASM optimization. |
+| Registry / downloader | Not implemented | OPEN; outside B8. |
 
-## Roadmap
+## B7 — standalone toolchain binary
 
-### B6 — Native acceptance and canonical JSON parity
+**Merge commit:** `67c995c6953adc5dca4a042ad5e1dcdec7a8dcf6` (PR #79).
 
-The B6 branch adds a native fork/exec acceptance runner with per-case expected exit code, expected stderr substring, timeout, and aggregate exit status. Canonical output is checked byte-for-byte against the authoritative Python producer, including JSON null in nested objects and arrays, numeric edge classes, escaping, Unicode, and key ordering. A deterministic differential suite checks parser acceptance, decoded duplicate-key policy, and numeric canonicalization. The verifier's canonical deep-copy API uses an explicit success status so json-c's NULL representation for JSON null is not confused with allocation failure. The raw scanner validates JSON number grammar and duplicate decoded keys before canonicalization.
+**Runner #922:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53179472043) — run ID `53179472043`, `conclusion=success`, `head_sha=34b82f1d2c574cb7528714580086bacb127feee0`.
 
-B6 is not complete until GitHub Actions reports success for the exact final branch head. Static linking / vendored crypto remains OPEN; this work does not make the parser, checker, DSA solver, or CLI self-hosted and does not claim a zero-Python toolchain.
+CI measured `dist/shera` at **6,751,568 bytes**. `file` identified a stripped ELF 64-bit x86-64 executable that is statically linked; `ldd` returned `not a dynamic executable`. The exact output and BUILD/RUNTIME dependency boundary are recorded in [standalone-binary.md](tooling/standalone-binary.md).
 
-### v1.0 — Self-hosting
+**Crypto dependency correction:** B7 does not vendor OpenSSL 3.0.13. `native/build.sh` resolves the host's `libcrypto.a`, requires OpenSSL **3.5.5**, and statically links that system archive. `third_party/openssl/` contains only `LICENSE.txt`; json-c source is vendored. The B7 static property applies to `dist/shera`, not to arbitrary program `.exe` or `.so` outputs.
 
-Target a compiler implementation written in Shera, with a documented bootstrap sequence:
+## B8 — measured program artifact economy
 
-1. Maintain a trusted seed compiler/toolchain that can compile the first Shera compiler.
-2. Build the Shera-written compiler with that seed.
-3. Rebuild the compiler using the newly built compiler.
-4. Compare reproducible outputs and verify the resulting compiler artifacts.
-5. Define how the seed compiler is audited, versioned, and replaced.
+**Implementation commit:** `6e0123002f6a4382b1bd52a5bc858238d8f385e6`.
 
-This is a roadmap only. Shera is **not self-hosting** today.
+**Enforcing Runner #934:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53260709293) — run ID `53260709293`, `conclusion=success`, `head_sha=12b14765509ac40ec475b8d70193aa86f6c24e41`.
 
-## Open engineering debt
+CI compared the original F1 `max_Int` and F2 `main` fixtures under `-O2` and `-Os`. Both produced 14,376-byte optimized executables at either level; aggregate startup was faster with `-O2`, so B8 retains `-O2`. Executable sizes fell from 16,272 to 14,376 bytes (F1) and from 16,544 to 14,376 bytes (F2). WASM measurements were 294 and 323 bytes. The pinned hard gates are F1/F2 `.exe` 17,408 bytes each and F1/F2 `.wasm` 2,048 bytes each. See [artifact-budget.md](tooling/artifact-budget.md) for the full measurement table, startup averages, flag sets, and gate formula.
 
-- **Static linking / vendored crypto:** the verifier currently depends on dynamically linked json-c and OpenSSL libcrypto. Static linking or a deliberately vendored crypto/dependency strategy remains OPEN.
-- **Differential parser fuzzing:** the custom raw-byte duplicate-key scanner and json-c parser must be fuzzed together. Escaped-key equivalence, malformed nesting, Unicode, truncation, and parser disagreement remain OPEN.
-- **Python orchestration:** CLI, parser, checker, DSA, lowering, and much of the test orchestration remain Python. B5 does not claim a zero-Python toolchain.
-- **Registry / downloader:** not implemented and not part of B5.
+F2's `strict_ledger` build uses the P5 sequence: temporary project, development `shera build` to create the module ledger, then strict `build-native --exe`. The strict trust gate is unchanged. The hard CI budget step rebuilds and measures the fixtures and fails if the selected optimization changes or a pinned budget is exceeded.
 
-## B6 evidence boundary
+## OPEN boundaries
 
-The B6 CI layout retains a shell-only native acceptance step after B5 and a separate seeded Python differential test. The shell-only step compiles and invokes the native verifier and acceptance runner without Python. The complete workflow must also pass the existing unified acceptance pack.
-
-## B5 evidence boundary
-
-Runner #873 compiled `native/shera_pkg_verify.c` using `-std=c11 -O2 -Wall -Wextra -Werror`, then ran five direct native cases from a shell-only step. The shell step did not invoke Python. The full validation workflow also completed successfully, including the 649-test acceptance suite run twice. See [Runner #873](https://github.com/karyaberkah2025/Shera/actions/runs/53164069871).
-
-
-## B6 evidence — canonical JSON and native acceptance
-
-**Implementation commit:** `81f68c1dfa3f318ec8c21942f22ad9158b338878`  
-**Runner #908:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53173203109) — `conclusion=success`; the run's `head_sha` exactly matches the implementation commit.
-
-The native verifier preserves the Python `canonical_native_json` contract (UTF-8, sorted keys, compact separators, non-ASCII preserved, non-finite values rejected). Its double formatter retains `put_zeros`, Python's `decpt <= -4 || decpt > 16` notation boundary, explicit `0.0/-0.0`, and fail-closed `isfinite` handling. `canonical_copy` has an explicit status/out-parameter contract so JSON null is valid data, not an allocation failure.
-
-The canonical manifest corpus is object-shaped; duplicate-key rejection is kept in a separate `rejection/` fixture. Native canonical bytes equal the Python expected bytes and SHA-256, including nested object/array nulls. The integer-versus-float Ed25519 collision control rejects signature transfer. The native runner reports 2/2 cases passed, and deterministic differential fuzz passes its under-five-second bound. Runner #908's shell-only B6 step passed after B5; the unified acceptance pack passed 652 tests twice.
-
-Static linking / vendored crypto remains OPEN. The package verifier's direct native path does not make the overall CLI, parser, checker, DSA, or lowering zero-Python, and Shera is not self-hosting.
+- The complete compiler toolchain is **not zero-Python** and **not self-hosting**. Parser, checker, DSA/proof, lowering, and general CLI orchestration remain Python-based.
+- `examples/sssv/main.sx` remains OPEN and outside executable scope because it uses Text/List, capabilities, and foreign boundaries. B8 does not force it into `--exe` support.
+- No registry, downloader, or dependency resolver is implemented.
+- Static `dist/shera` and dynamic program artifacts are separate deliverables with separate linking policies.
