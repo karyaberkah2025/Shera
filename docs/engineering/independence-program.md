@@ -141,6 +141,6 @@ A documentation-only change can establish a plan, but cannot mark a compiler, ru
 
 ## Current decision
 
-The SIP-1A native ASCII lexer and SIP-1B bounded expression parser/AST are merged. SIP-1C adds a native compilation-unit/declaration parser and declaration AST for `realm`, `bring`, `form`, `bond`, `shape`, `seal`, and `act` signatures. Act bodies are currently retained as delimiter-validated source spans; statement AST parsing remains a later slice. The Python parser remains the compatibility reference.
+The SIP-1A native ASCII lexer and SIP-1B bounded expression parser/AST are merged. SIP-1C adds a native compilation-unit/declaration parser and declaration AST for `realm`, `bring`, `form`, `bond`, `shape`, `seal`, and `act` signatures. Act bodies are currently copied as opaque source spans after balanced-brace validation; their statements and inner delimiters are not parsed into AST nodes. Statement AST parsing remains a later slice. The Python parser remains the compatibility reference.
 
 **Current program status: SIP-1 implementation in progress; native declaration parsing is a bounded slice, not full grammar parity. Compiler independence and self-hosting are not achieved.**

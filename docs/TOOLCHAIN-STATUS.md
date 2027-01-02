@@ -8,12 +8,12 @@ This inventory distinguishes the statically linked B7 toolchain executable from 
 
 | Layer | Current implementation | Boundary |
 |---|---|---|
-| B7 standalone toolchain executable | `dist/shera`, statically linked Linux x86-64 binary | Supports `version`, `pkg verify`, `pkg canonicalize`, and native acceptance `test`; not the complete compiler CLI. |
+| B7 standalone toolchain executable | `dist/shera`, statically linked Linux x86-64 binary | Supports `version`, `pkg verify`, `pkg canonicalize`, native acceptance `test`, `lex`, `expr`, and bounded declaration `parse`; not the complete compiler CLI. |
 | Package trust engine | Native C verifier using vendored json-c source and OpenSSL EVP | The B7 executable links system `libcrypto.a` statically; the native trust decisions execute in C. |
 | OpenSSL source | System OpenSSL development package, pinned to 3.5.5 | OpenSSL source is not vendored. `third_party/openssl/` contains only `LICENSE.txt`. |
 | json-c | Source and headers vendored under `third_party/json-c` | Included in the B7 static executable. |
 | General CLI and build orchestration | Python in `src/cli/main.py` | Not zero-Python. |
-| Parser | Python compatibility parser; native C lexer, expression parser/AST, and SIP-1C declaration parser/AST with `shera parse` | Native top-level declarations are structured; `act` bodies remain opaque validated source spans. Statement AST, complete grammar parity, and Python parser replacement are not claimed. |
+| Parser | Python compatibility parser; native C lexer, expression parser/AST, and SIP-1C declaration parser/AST with `shera parse` | Native top-level declarations are structured; `act` bodies remain opaque copied source spans after balanced-brace validation. Statement AST, complete grammar parity, and Python parser replacement are not claimed. |
 | Type checker | Python | Not self-hosted. |
 | DSA / proof solver | Python with Z3 integration | Not a native Shera implementation. |
 | Lowering / code generation | Python orchestration emits C for external native compilation | Native program output does not make the compiler implementation self-hosted. |
@@ -57,4 +57,4 @@ B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive b
 
 The single-program plan and append-only engineering history are maintained in [Shera Independence Program](engineering/independence-program.md) and [Shera Independence Engineering History](engineering/independence-history.md).
 
-**Current status:** SIP-1A lexer and SIP-1B expression parser/AST are merged. SIP-1C adds a bounded native program declaration parser/AST; act bodies remain source spans, not statement ASTs. Type checking, DSA/proof orchestration, lowering, and general CLI remain Python-based. The B7 static executable is not evidence of self-hosting.
+**Current status:** SIP-1A lexer and SIP-1B expression parser/AST are merged. SIP-1C adds a bounded native program declaration parser/AST; act bodies remain opaque source spans with balanced braces, not statement ASTs. Type checking, DSA/proof orchestration, lowering, and general CLI remain Python-based. The B7 static executable is not evidence of self-hosting.

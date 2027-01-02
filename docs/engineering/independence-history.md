@@ -121,3 +121,24 @@ This is an expression parser, not a complete program parser. Declarations, state
 - Added dedicated CI and binary-only standalone acceptance.
 
 **Evidence pending:** this entry will be extended only after the final Runner API reports completed/success with a matching final branch head SHA.
+
+
+### SIP-1C implementation and verification result
+
+**Status:** IMPLEMENTED; full CI GREEN at the recorded final implementation head. PR #86 remains open pending merge authorization.
+
+- PR: [#86](https://github.com/karyaberkah2025/Shera/pull/86).
+- Final implementation commit: `a426a7d69fa1250b84f4bcddc080470b8efa78a9`.
+- Runner #959: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53272656591), run ID `53272656591`, `status=completed`, `conclusion=success`, matching `head_sha=a426a7d69fa1250b84f4bcddc080470b8efa78a9`.
+- Both `validate` and the non-blocking M2 archival job completed successfully; no failed steps.
+- Native program parser acceptance: 10 assertion groups passed. The positive case checks realm paths containing reserved path components, selective imports, record fields, shape variants, seal expression AST, bounded generic act parameters, contract/bounds/touch/foreign metadata handling, return type, and copied act body source.
+- Negative controls reject empty/missing realm, unknown top-level declaration, malformed fields/types, missing act body, malformed seal expression, unterminated act body, and source above 1 MiB.
+- Unified v0.1.1 acceptance: 660 tests passed.
+- Standalone static binary-only acceptance passed `shera parse examples/hello.sx` and rejected the malformed act-body fixture. Python and compiler were unavailable in the restricted PATH.
+- SIP-1A, SIP-1B, F3 authenticity, F4 hygiene, all other required validation gates, and the advisory M2 job completed successfully.
+
+### SIP-1C boundary retained
+The parser constructs owned ASTs for the compilation unit and declared top-level declaration structures. Act bodies are copied as opaque source spans after balanced-brace validation; statement expressions, flow/match statements, and inner body delimiters are not parsed. The parser does not type-check, prove, lower, or claim full grammar/AST parity. Source size is capped at 1 MiB, token count at 65,536, and nested types/braces at 256.
+
+### Next
+SIP-1D: parse native act-body statements into a structured statement AST, beginning with hold/assignment/give/assumed/proof and expression statements, then add flow/loop/iter/match in a separate bounded slice with differential tests against the Python parser. Do not route build/check/verify through the native parser until the required syntax and semantic parity gates pass.
