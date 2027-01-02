@@ -71,7 +71,7 @@ cat > "$PROJECT/app/direct_entry.sx" <<'SHERA'
 realm app.direct_entry
 bring app.direct.{chosen}
 act main[s ~ Text] give Text {
-    flow chosen[21] == 42 then "selective" else "bad"
+    flow chosen[21] == 42 | true -> { give "selective" } | _ -> { give "bad" }
 }
 SHERA
 (cd "$PROJECT" && "$SHC" app/direct_entry.sx > "$T/direct.c") || fail "selective-only bring did not compile"
