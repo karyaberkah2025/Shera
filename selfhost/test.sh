@@ -57,6 +57,48 @@ rejects touch_effect 'act f[] give Int touch [net] { give 1 }'
 rejects bond 'bond B { x ~ Int }'
 rejects bring 'bring a.b'
 rejects unterminated 'act f[] give Int { give 1'
+## Isolate selective imports from transitive module traversal before combined coverage.
+mkdir -p "$PROJECT/app"
+cat > "$PROJECT/app/direct.sx" <<'SHERA'
+realm app.direct
+act chosen[x ~ Int] give Int { give x * 2 }
+act hidden[x ~ Int] give Int { give x * 3 }
+SHERA
+cat > "$PROJECT/app/direct_entry.sx" <<'SHERA'
+realm app.direct_entry
+bring app.direct.{chosen}
+act main[s ~ Text] give Text {
+    flow chosen[21] == 42 then "selective" else "bad"
+}
+SHERA
+(cd "$PROJECT" && "$SHC" app/direct_entry.sx > "$T/direct.c") || fail "selective-only bring did not compile"
+${CC:-cc} $FLAGS "$T/direct.c" -o "$T/direct"
+got=$(printf '' | "$T/direct") || fail "selective-only program aborted"
+[ "$got" = "selective" ] || fail "selective-only bring got '$got'"
+echo "ok bring selective-only"
+
+cat > "$PROJECT/app/leaf.sx" <<'SHERA'
+realm app.leaf
+act twice[x ~ Int] give Int { give x * 2 }
+SHERA
+cat > "$PROJECT/app/middle.sx" <<'SHERA'
+realm app.middle
+bring app.leaf
+act double[x ~ Int] give Int { give twice[x] }
+SHERA
+cat > "$PROJECT/app/transitive_entry.sx" <<'SHERA'
+realm app.transitive_entry
+bring app.middle
+act main[s ~ Text] give Text {
+    flow double[21] == 42 then "transitive" else "bad"
+}
+SHERA
+(cd "$PROJECT" && "$SHC" app/transitive_entry.sx > "$T/transitive.c") || fail "transitive-only bring did not compile"
+${CC:-cc} $FLAGS "$T/transitive.c" -o "$T/transitive"
+got=$(printf '' | "$T/transitive") || fail "transitive-only program aborted"
+[ "$got" = "transitive" ] || fail "transitive-only bring got '$got'"
+echo "ok bring transitive-only"
+
 ## Multi-file bring: selected symbols, transitive graph, and source locations.
 PROJECT="$T/project"
 mkdir -p "$PROJECT/app"
