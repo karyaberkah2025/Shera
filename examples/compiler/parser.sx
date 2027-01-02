@@ -105,7 +105,7 @@ act parse_statement[tokens ~ List<Token>, start ~ Int] give ParsedStmt {
 
 act parse_act[tokens ~ List<Token>, start ~ Int] give ParsedAct {
     hold name ~ Text = tokens[start + 1].value
-    hold params ~ List<Parameter> = empty_list_of[Parameter]
+    hold params ~ List<Text> = empty_list_of[Text]
     hold index ~ Int = start + 3
     flow tokens[index].value != "]" {
         hold param_name ~ Text = tokens[index].value
@@ -114,8 +114,11 @@ act parse_act[tokens ~ List<Token>, start ~ Int] give ParsedAct {
         | _ -> {
             hold rejected ~ Int = parser_error[]
         }
-        hold param_type ~ Text = tokens[index + 2].value
-        params = push[params, Parameter { name = param_name, type = param_type }]
+        flow tokens[index + 2].value == "Int"
+        | true -> { params = push[params, param_name] }
+        | _ -> {
+            hold rejected ~ Int = parser_error[]
+        }
         index = index + 3
         flow tokens[index].value == "," {
             index = index + 1

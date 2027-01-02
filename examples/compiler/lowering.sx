@@ -25,14 +25,14 @@ act lower_statement[stmt ~ Stmt] give Text {
     }
 }
 
-act lower_parameters[params ~ List<Parameter>] give Text {
+act lower_parameters[params ~ List<Text>] give Text {
     hold output ~ Text = ""
     hold index ~ Int = 0
     flow index < params.len {
         flow index > 0
         | true -> { output = output + ", " }
         | _ -> {}
-        output = output + "int64_t " + params[index].name
+        output = output + "int64_t " + params[index]
         index = index + 1
     }
     give output

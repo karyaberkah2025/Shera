@@ -12,14 +12,9 @@ shape Stmt {
     Give[val ~ Expr],
 }
 
-form Parameter {
-    name ~ Text,
-    type ~ Text,
-}
-
 form Act {
     name ~ Text,
-    params ~ List<Parameter>,
+    params ~ List<Text>,
     ret ~ Text,
     body ~ List<Stmt>,
 }
