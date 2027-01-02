@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.ast.nodes import ActDecl, Expr, Program, Stmt
+
+LIST_CAPACITY = 1024
 from src.lower.lower import (
     LOWERING_SEMANTICS, NativeLoweringError, RangeProof, _INT_TYPES,
     _emit_expr, _infer_expr_type, _safe_c_identifier, _intn_helpers, c_type,
@@ -78,6 +80,18 @@ def _infer(expr: Expr, env: dict[str, str], shapes: dict[str, Any],
         raise NativeLoweringError(f"unsupported native member access: {base}.{expr.value}")
     if expr.kind == "call":
         target = expr.children[0]
+        if target.kind == "ident" and target.value == "empty_list":
+            if len(expr.children) != 1:
+                raise NativeLoweringError("empty_list expects no arguments")
+            return "List<Int>"
+        if target.kind == "ident" and target.value == "push":
+            if len(expr.children) != 3:
+                raise NativeLoweringError("push expects List<Int> and Int")
+            if _infer(expr.children[1], env, shapes, owners) != "List<Int>":
+                raise NativeLoweringError("push requires List<Int>")
+            if _infer(expr.children[2], env, shapes, owners, "Int") != "Int":
+                raise NativeLoweringError("push requires an Int value")
+            return "List<Int>"
         if target.kind == "ident" and target.value in owners:
             owner = owners[target.value]
             _, fields = shapes[owner][target.value]
@@ -141,12 +155,24 @@ def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any]
     if expr.kind == "list":
         values = ", ".join(_emit(child, env, "Int", shapes, owners) for child in expr.children)
         data = f"(const int64_t[]){{{values}}}" if values else "NULL"
-        return f"((shera_list_int){{.data={data}, .len={len(expr.children)}}})"
+        return f"shera_list_from_values({data}, {len(expr.children)}u)"
     if expr.kind == "member" and expr.value == "len":
         base = _emit(expr.children[0], env, "List<Int>", shapes, owners)
-        return f"shera_list_len(({base}))"
+        return f"shera_list_len(({base}).len)"
+    if expr.kind == "ident" and expr.value in env and env[expr.value] == "List<Int>":
+        return _safe_c_identifier(expr.value)
     if expr.kind == "call":
         target = expr.children[0]
+        if target.kind == "ident" and target.value == "empty_list":
+            if len(expr.children) != 1:
+                raise NativeLoweringError("empty_list expects no arguments")
+            return "((shera_owned_list_int){.len=0u})"
+        if target.kind == "ident" and target.value == "push":
+            if len(expr.children) != 3:
+                raise NativeLoweringError("push expects List<Int> and Int")
+            base = _emit(expr.children[1], env, "List<Int>", shapes, owners)
+            value = _emit(expr.children[2], env, "Int", shapes, owners)
+            return f"shera_list_push(({base}).data, ({base}).len, ({value}))"
         if target.kind == "ident" and target.value in owners:
             owner = owners[target.value]
             tag, fields = shapes[owner][target.value]
@@ -167,10 +193,10 @@ def _emit(expr: Expr, env: dict[str, str], expected: str, shapes: dict[str, Any]
                 if payloads else ""
             )
             return f"(({c_owner}){{.tag={tag}{', ' + union if union else ''}}})"
-        if target.kind == "ident" and target.value in env and env[target.value] == "List<Int>":
+        if _infer(target, env, shapes, owners) == "List<Int>" and len(expr.children) == 2:
             collection = _emit(target, env, "List<Int>", shapes, owners)
             index = _emit(expr.children[1], env, "Int", shapes, owners)
-            return f"shera_list_at(({collection}), ({index}))"
+            return f"shera_list_at(({collection}).data, ({collection}).len, ({index}))"
     if expr.kind == "ident" and expr.value in owners:
         owner = owners[expr.value]
         tag, fields = shapes[owner][expr.value]
@@ -331,8 +357,14 @@ def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
             inferred = _infer(stmt.expr, env, shapes, owners, typ)
             if inferred != typ:
                 raise NativeLoweringError(f"hold {stmt.name} type mismatch: {inferred} != {typ}")
-            ctyp = _ctype(typ, shapes, source_hash or "", "dsa", None)
-            code.append(f"    {ctyp} {_safe_c_identifier(stmt.name)} = {_emit(stmt.expr, env, typ, shapes, owners)};")
+            ctyp = (
+                "shera_owned_list_int" if typ == "List<Int>"
+                else _ctype(typ, shapes, source_hash or "", "dsa", None)
+            )
+            value = _emit(stmt.expr, env, typ, shapes, owners)
+            if typ == "List<Int>":
+                value = f"shera_list_clone(({value}).data, ({value}).len)"
+            code.append(f"    {ctyp} {_safe_c_identifier(stmt.name)} = {value};")
             env[stmt.name] = typ
         elif stmt.kind == "assign":
             if stmt.name not in env:
@@ -340,7 +372,38 @@ def _block(statements: list[Stmt], env: dict[str, str], shapes: dict[str, Any],
             typ = env[stmt.name]
             if _infer(stmt.expr, env, shapes, owners, typ) != typ:
                 raise NativeLoweringError(f"assignment type mismatch: {stmt.name}")
-            code.append(f"    {_safe_c_identifier(stmt.name)} = {_emit(stmt.expr, env, typ, shapes, owners)};")
+            value = _emit(stmt.expr, env, typ, shapes, owners)
+            if typ == "List<Int>":
+                value = f"shera_list_clone(({value}).data, ({value}).len)"
+            code.append(f"    {_safe_c_identifier(stmt.name)} = {value};")
+        elif stmt.kind == "iter":
+            if _infer(stmt.expr, env, shapes, owners) != "List<Int>":
+                raise NativeLoweringError("native iteration currently supports only List<Int>")
+            if not stmt.name or stmt.name in env:
+                raise NativeLoweringError("List iterator binding must be a new identifier")
+            collection = f"_shera_iter_list_{serial}"
+            index = f"_shera_iter_index_{serial}"
+            source = _emit(stmt.expr, env, "List<Int>", shapes, owners)
+            code.append(
+                f"    shera_owned_list_int {collection} = "
+                f"shera_list_clone(({source}).data, ({source}).len);"
+            )
+            code.append(
+                f"    for (size_t {index}=0u; {index}<{collection}.len; ++{index}) {{"
+            )
+            nested_env = dict(env)
+            nested_env[stmt.name] = "Int"
+            code.append(
+                f"        int64_t {_safe_c_identifier(stmt.name)} = {collection}.data[{index}];"
+            )
+            nested_code, serial = _block(
+                stmt.body, nested_env, shapes, owners, return_type, source_hash,
+                serial + 1, vows=vows, elide_guards=elide_guards,
+                allow_give=False, range_proof=range_proof,
+                dsa_semantics=dsa_semantics,
+            )
+            code.extend("        " + line.strip() for line in nested_code)
+            code.append("    }")
         elif stmt.kind == "match":
             nested, serial = _match_stmt(stmt, env, shapes, owners, serial, source_hash, dsa_semantics, range_proof)
             code.extend(nested)
@@ -597,6 +660,9 @@ def lower_native_parity_act(
 static void shera_native_panic(void) {
     __builtin_trap();
 }
+static void shera_list_guard_breach(void) {
+    __builtin_trap();
+}
 """
     else:
         includes = """#include <stdbool.h>
@@ -611,6 +677,9 @@ static void shera_native_panic(void) {
     if (shera_native_guard_env_active) longjmp(shera_native_guard_env, 1);
     abort();
 }
+static void shera_list_guard_breach(void) {
+    exit(6);
+}
 """
     includes += """typedef struct { int32_t tag; int64_t value; } shera_result_int_int;
 _Static_assert(sizeof(shera_result_int_int) == 16, "Result ABI size");
@@ -618,14 +687,40 @@ _Static_assert(offsetof(shera_result_int_int, value) == 8, "Result ABI value off
 static bool shera_result_int_int_equal(shera_result_int_int a, shera_result_int_int b) {
     return a.tag == b.tag && a.value == b.value;
 }
+#define SHERA_LIST_CAPACITY 1024u
 typedef struct { const int64_t *data; size_t len; } shera_list_int;
-static int64_t shera_list_at(shera_list_int xs, int64_t i) {
-    if (i < 0 || (uint64_t)i >= xs.len || xs.data == NULL) shera_native_panic();
-    return xs.data[i];
+typedef struct { int64_t data[SHERA_LIST_CAPACITY]; size_t len; } shera_owned_list_int;
+static void shera_list_check_len(size_t len) {
+    if (len > SHERA_LIST_CAPACITY) shera_list_guard_breach();
 }
-static int64_t shera_list_len(shera_list_int xs) {
-    if (xs.len > (size_t)INT64_MAX) shera_native_panic();
-    return (int64_t)xs.len;
+static shera_owned_list_int shera_list_clone(const int64_t *data, size_t len) {
+    shera_list_check_len(len);
+    if (len && data == NULL) shera_list_guard_breach();
+    shera_owned_list_int out = {0};
+    for (size_t i=0u; i<len; ++i) out.data[i] = data[i];
+    out.len = len;
+    return out;
+}
+static shera_owned_list_int shera_list_from_values(const int64_t *data, size_t len) {
+    return shera_list_clone(data, len);
+}
+static shera_owned_list_int shera_list_push(const int64_t *data, size_t len, int64_t value) {
+    shera_list_check_len(len);
+    if (len >= SHERA_LIST_CAPACITY) shera_list_guard_breach();
+    shera_owned_list_int out = shera_list_clone(data, len);
+    out.data[len] = value;
+    out.len = len + 1u;
+    return out;
+}
+static int64_t shera_list_at(const int64_t *data, size_t len, int64_t i) {
+    shera_list_check_len(len);
+    if (i < 0 || (uint64_t)i >= len || data == NULL) shera_list_guard_breach();
+    return data[i];
+}
+static int64_t shera_list_len(size_t len) {
+    shera_list_check_len(len);
+    if (len > (size_t)INT64_MAX) shera_list_guard_breach();
+    return (int64_t)len;
 }
 """
     shape_defs = _shape_declarations(program, shapes, used_shapes)

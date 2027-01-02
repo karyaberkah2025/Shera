@@ -118,6 +118,8 @@ jobs:
           python -m unittest tests.test_b7_prebuilt_cli -v
       - name: SIP-1A-P canonical Python/native lexer differential gate
         run: python tests/native_lexer/differential.py ./dist/shera
+      - name: B10 bounded List building and recursive aggregate runtime/DSA acceptance
+        run: python -m unittest tests.test_b10_list_building -v
       - name: B7 standalone binary acceptance (no Python or compiler in PATH)
         run: |
           set -euo pipefail
