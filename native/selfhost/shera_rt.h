@@ -1,6 +1,6 @@
 /* Minimal runtime for C emitted by selfhost/shc.sx. Memory is never freed
    (a compiler run is short-lived). Every violated check aborts: fail closed. */
-#include <stdaRg.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
