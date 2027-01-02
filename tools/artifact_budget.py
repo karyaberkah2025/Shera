@@ -29,7 +29,7 @@ FIXTURES = {
         "policy_file": "examples/sssv_phase3/sssv.policy",
     },
 }
-# Replaced with CI-measured values before the enforcing B8 commit.
+# Pinned from the measured B8 CI discovery run.
 PINNED_BUDGETS = {
     "F1.exe": 17408,
     "F2.exe": 17408,
