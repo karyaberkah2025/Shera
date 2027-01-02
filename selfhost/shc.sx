@@ -537,8 +537,8 @@ act visit_module[module ~ Module, modules ~ List<Module>, active ~ List<Text>, v
     hold next_active ~ List<Text> = push[active, module.module_realm]
     hold out ~ List<Module> = modules
     hold i ~ Int = 0
-    flow i < module.import_decls.len {
-        hold import_decl ~ Bring = module.import_decls[i]
+    flow i < module.brings.len {
+        hold import_decl ~ Bring = module.brings[i]
         hold path ~ Text = path_for_realm[import_decl.target_realm]
         flow __shc_file_exists[path]
         | true -> {}
@@ -1440,12 +1440,12 @@ act main[src ~ Text] give Text {
     hold mi ~ Int = 0
     flow mi < modules.len {
         hold module ~ Module = modules[mi]
-        hold src ~ Text = module.text
+        hold module_src ~ Text = module.text
         hold t ~ Tok = module.first
         flow t.kind != "eof" {
             flow is_word[t, "act"]
             | true -> {
-                hold at ~ Tok = adv[src, t]
+                hold at ~ Tok = adv[module_src, t]
                 hold name ~ Text = ident[at]
                 flow selected[selections, module.module_realm, name]
                 | true -> {
@@ -1459,11 +1459,11 @@ act main[src ~ Text] give Text {
                     hold y ~ Int = check_type[c, sig.ret, at]
                     hold after ~ Tok = t
                     flow !is_word[after, "give"] {
-                        after = adv[src, after]
+                        after = adv[module_src, after]
                     }
-                    hold ret ~ R = parse_type[src, adv[src, after]]
-                    hold g ~ G = guards[src, c, sig, ret.tok]
-                    hold body ~ S = block[src, c, sig.params, sig.ret, g.tok]
+                    hold ret ~ R = parse_type[module_src, adv[module_src, after]]
+                    hold g ~ G = guards[module_src, c, sig, ret.tok]
+                    hold body ~ S = block[module_src, c, sig.params, sig.ret, g.tok]
                     hold head ~ Text = "static V f_" + sig.name + "(" + c_params[sig.params] + ")"
                     protos = protos + head + ";\n"
                     defs = defs + "#define SH_GIVE(x) do { V v_result = (x); " + g.vows + "return v_result; } while (0)\n" + head + " {\n" + g.asks + body.code + "sh_panic(\"missing give\");\nreturn 0;\n}\n#undef SH_GIVE\n"
@@ -1476,9 +1476,9 @@ act main[src ~ Text] give Text {
                     | _ -> {}
                     t = body.tok
                 }
-                | _ -> { t = skip_braces[src, t] }
+                | _ -> { t = skip_braces[module_src, t] }
             }
-            | _ -> { t = skip_braces[src, t] }
+            | _ -> { t = skip_braces[module_src, t] }
         }
         mi = mi + 1
     }
