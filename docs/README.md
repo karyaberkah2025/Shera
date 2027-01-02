@@ -9,6 +9,8 @@ This index groups the maintained documentation by subject. The binding language 
 - [Contributing guide](../CONTRIBUTING.md)
 - [Current capability boundaries](../HONESTY.md)
 - [Implementation status](engineering/implementation-status.md)
+- [Shera Independence Program](engineering/independence-program.md)
+- [Shera Independence Engineering History](engineering/independence-history.md)
 
 ## Architecture
 
@@ -32,6 +34,8 @@ This index groups the maintained documentation by subject. The binding language 
 - [Implementation status](engineering/implementation-status.md)
 - [Capability ledger](engineering/capability-ledger.md)
 - [Data and error handling](engineering/data-and-error-handling.md)
+- [Shera Independence Program](engineering/independence-program.md)
+- [Shera Independence Engineering History](engineering/independence-history.md)
 
 ## Tooling
 
