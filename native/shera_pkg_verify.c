@@ -529,7 +529,7 @@ static int canonicalize_manifest(const char *path) {
     if (root != NULL && json_object_is_type(root, json_type_object)) {
         /* Signature is an envelope, not part of the canonical signed payload. */
         payload = json_object_new_object();
-        if (!payload) { fprintf(stderr, "canonicalize: payload allocation failed\\n"); goto done; }
+        if (!payload) { fprintf(stderr, "canonicalize: payload allocation failed\n"); goto done; }
         json_object_object_foreach(root, key, value) {
             if (strcmp(key, "signature") != 0) {
                 struct json_object *copy = json_object_get(value);
@@ -539,9 +539,9 @@ static int canonicalize_manifest(const char *path) {
                 }
             }
         }
-        if (!canonical_copy(payload, &ordered)) { fprintf(stderr, "canonicalize: canonical copy failed\\n"); goto done; }
+        if (!canonical_copy(payload, &ordered)) { fprintf(stderr, "canonicalize: canonical copy failed\n"); goto done; }
     } else if (!canonical_copy(root, &ordered)) {
-        fprintf(stderr, "canonicalize: canonical copy failed\\n");
+        fprintf(stderr, "canonicalize: canonical copy failed\n");
         goto done;
     }
     serialized = json_object_to_json_string_ext(
