@@ -470,6 +470,8 @@ def _text_expr_type(expr, env):
         op = expr.value
         if op in ("+",) and left == right == "Text":
             return "Text"
+        if op in ("+", "-", "*") and left == right == "Int":
+            return "Int"
         if op in ("==", "!=") and left == right and left in ("Text", "Bool", "Int"):
             return "Bool"
         if op in ("<", "<=", ">", ">=") and left == right and left in ("Int", "Text"):
@@ -479,6 +481,18 @@ def _text_expr_type(expr, env):
         raise NativeLoweringError(f"unsupported Text ABI binary expression: {left} {op} {right}")
     if expr.kind == "call":
         target = expr.children[0]
+        if target.kind == "ident" and target.value == "byte_at" and len(expr.children) == 3:
+            if _text_expr_type(expr.children[1], env) != "Text" or _text_expr_type(expr.children[2], env) != "Int":
+                raise NativeLoweringError("byte_at requires Text and Int")
+            return "Int"
+        if target.kind == "ident" and target.value == "slice" and len(expr.children) == 4:
+            if _text_expr_type(expr.children[1], env) != "Text" or any(_text_expr_type(x, env) != "Int" for x in expr.children[2:]):
+                raise NativeLoweringError("slice requires Text and two Int bounds")
+            return "Text"
+        if target.kind == "ident" and target.value == "text_from_byte" and len(expr.children) == 2:
+            if _text_expr_type(expr.children[1], env) != "Int":
+                raise NativeLoweringError("text_from_byte requires Int")
+            return "Text"
         if target.kind == "member" and target.value == "contains" and len(expr.children) == 2:
             if _text_expr_type(target.children[0], env) != "Text" or _text_expr_type(expr.children[1], env) != "Text":
                 raise NativeLoweringError("Text.contains requires Text operands")
@@ -533,6 +547,33 @@ def _text_c_expr(expr, env, expected, state):
         return f"((int64_t)({base}).len)"
     if kind == "call":
         target = expr.children[0]
+        if target.kind == "ident" and target.value in ("byte_at", "slice", "text_from_byte"):
+            name = target.value
+            if name == "byte_at":
+                text_value = _text_c_expr(expr.children[1], env, "Text", state)
+                index_value = _text_c_expr(expr.children[2], env, "Int", state)
+                index = state["temp_count"]; state["temp_count"] += 1
+                state["prelude"].append(
+                    f"    int64_t _shera_byte_{index};\n"
+                    f"    int32_t _shera_byte_status_{index} = shera_text_byte_at({text_value}, {index_value}, &_shera_byte_{index});\n"
+                    f"    if (_shera_byte_status_{index} != 0) return _shera_byte_status_{index};"
+                )
+                return f"_shera_byte_{index}"
+            index = state["temp_count"]; state["temp_count"] += 1
+            if name == "slice":
+                text_value = _text_c_expr(expr.children[1], env, "Text", state)
+                start_value = _text_c_expr(expr.children[2], env, "Int", state)
+                end_value = _text_c_expr(expr.children[3], env, "Int", state)
+                helper_call = f"shera_text_slice({text_value}, {start_value}, {end_value}, &_shera_text_{index})"
+            else:
+                byte_value = _text_c_expr(expr.children[1], env, "Int", state)
+                helper_call = f"shera_text_from_byte({byte_value}, &_shera_text_{index})"
+            state["prelude"].append(
+                f"    shera_text _shera_text_{index};\n"
+                f"    int32_t _shera_text_status_{index} = {helper_call};\n"
+                f"    if (_shera_text_status_{index} != 0) return _shera_text_status_{index};"
+            )
+            return f"_shera_text_{index}"
         if target.kind == "member" and target.value == "contains":
             haystack = _text_c_expr(target.children[0], env, "Text", state)
             needle = _text_c_expr(expr.children[1], env, "Text", state)
@@ -541,6 +582,10 @@ def _text_c_expr(expr, env, expected, state):
         op = expr.value
         left_type = _text_expr_type(expr.children[0], env)
         right_type = _text_expr_type(expr.children[1], env)
+        if op in ("+", "-", "*") and left_type == right_type == expected == "Int":
+            left = _text_c_expr(expr.children[0], env, "Int", state)
+            right = _text_c_expr(expr.children[1], env, "Int", state)
+            return f"(({left}) {op} ({right}))"
         if op == "+" and left_type == right_type == expected == "Text":
             left = _text_c_expr(expr.children[0], env, "Text", state)
             right = _text_c_expr(expr.children[1], env, "Text", state)
@@ -577,8 +622,8 @@ def _lower_native_text_act(act, *, target, source_files_hash):
         raise NativeLoweringError("Text ABI does not admit foreign acts")
     if act.touch or act.proof_bounds or act.budget_bounds:
         raise NativeLoweringError("E1-C Text subset does not yet admit effects, proof bounds, or runtime budgets")
-    if any(str(param.type) != "Text" for param in act.params):
-        raise NativeLoweringError("E1-C currently admits direct Text parameters only; mixed and aggregate ABI shapes remain excluded")
+    if any(str(param.type) not in ("Text", "Int") for param in act.params):
+        raise NativeLoweringError("E1-C currently admits direct Text parameters only, with B9 direct Int parameters also supported; aggregates remain excluded")
     return_type = str(act.return_type)
     if return_type not in ("Text", "Bool", "Int"):
         raise NativeLoweringError("E1-C currently admits Text, Bool, or Int direct returns")
@@ -586,9 +631,9 @@ def _lower_native_text_act(act, *, target, source_files_hash):
         raise NativeLoweringError("E1-C Text lowering currently admits a single give expression; holds, loops, and aggregates remain excluded")
     if any(stmt.kind in ("loop", "iter", "match") for stmt in act.body):
         raise NativeLoweringError("E1-C does not admit control-flow or aggregate Text lowering")
-    env = {param.name: "Text" for param in act.params}
+    env = {param.name: str(param.type) for param in act.params}
     for param in act.params:
-        env["old_" + param.name] = "Text"
+        env["old_" + param.name] = str(param.type)
     state = {"literal_count": 0, "temp_count": 0, "declarations": [], "prelude": []}
     expression = act.body[0].expr
     if _text_expr_type(expression, env) != return_type:
@@ -603,8 +648,11 @@ def _lower_native_text_act(act, *, target, source_files_hash):
     arg_names = []
     for param in act.params:
         name = _safe_c_identifier(param.name)
-        param_decls.extend([f"const uint8_t *{name}_ptr", f"uint32_t {name}_len"])
-        arg_names.append((name, param.name))
+        if str(param.type) == "Text":
+            param_decls.extend([f"const uint8_t *{name}_ptr", f"uint32_t {name}_len"])
+        else:
+            param_decls.append(f"int64_t {name}")
+        arg_names.append((name, param.name, str(param.type)))
     if return_type == "Text":
         param_decls.extend(["uint8_t **out_ptr", "uint32_t *out_len"])
     elif return_type == "Bool":
@@ -617,13 +665,16 @@ def _lower_native_text_act(act, *, target, source_files_hash):
         ["out_ptr == NULL || out_len == NULL"] if return_type == "Text"
         else ["out_value == NULL"]
     ) + ") return 3;")
-    for name, original in arg_names:
-        body.extend([
-            f"    shera_text {name};",
-            f"    int32_t _shera_input_status_{name} = shera_text_alloc({name}_ptr, {name}_len, &{name});",
-            f"    if (_shera_input_status_{name} != 0) return _shera_input_status_{name};",
-            f"    shera_text _old_{name} = {name};",
-        ])
+    for name, original, parameter_type in arg_names:
+        if parameter_type == "Text":
+            body.extend([
+                f"    shera_text {name};",
+                f"    int32_t _shera_input_status_{name} = shera_text_alloc({name}_ptr, {name}_len, &{name});",
+                f"    if (_shera_input_status_{name} != 0) return _shera_input_status_{name};",
+                f"    shera_text _old_{name} = {name};",
+            ])
+        else:
+            body.append(f"    int64_t _old_{name} = {name};")
     for ask in act.asks:
         state["prelude"] = []
         state["declarations"] = []
@@ -697,6 +748,20 @@ static int32_t shera_text_alloc(const uint8_t *src, uint32_t len, shera_text *ou
     shera_text_arena_used += len + 1u;
     out->ptr = dst; out->len = len;
     return 0;
+}
+static int32_t shera_text_byte_at(shera_text text, int64_t index, int64_t *out) {
+    if (out == NULL || index < 0 || (uint64_t)index >= (uint64_t)text.len) return 4;
+    *out = (int64_t)text.ptr[(uint32_t)index];
+    return 0;
+}
+static int32_t shera_text_slice(shera_text text, int64_t start, int64_t end, shera_text *out) {
+    if (out == NULL || start < 0 || end < start || (uint64_t)end > (uint64_t)text.len) return 4;
+    return shera_text_alloc(text.ptr + (uint32_t)start, (uint32_t)(end - start), out);
+}
+static int32_t shera_text_from_byte(int64_t value, shera_text *out) {
+    if (out == NULL || value < 0 || value > 127) return 4;
+    uint8_t byte = (uint8_t)value;
+    return shera_text_alloc(&byte, 1u, out);
 }
 static int32_t shera_text_concat(shera_text a, shera_text b, shera_text *out) {
     if (a.len > UINT32_MAX - b.len) return 1;

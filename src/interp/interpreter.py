@@ -277,6 +277,8 @@ class Interpreter:
             return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
         if e.kind=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="byte_at" and len(e.children)==3: return "Int"
+            if target.kind=="ident" and target.value in ("slice","text_from_byte"): return "Text"
             if target.kind=="member" and target.value=="contains" and len(e.children)==2:
                 return "Bool"
             if target.kind=="ident" and target.value=="OptionSome" and len(e.children)==2:
@@ -543,6 +545,41 @@ class Interpreter:
             raise RuntimeGuardError(f"member {e.value} not available")
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value in ("byte_at","slice","text_from_byte"):
+                name=target.value
+                arity={"byte_at":2,"slice":3,"text_from_byte":1}[name]
+                if len(e.children)-1!=arity:
+                    raise RuntimeGuardError(f"{name} expects {arity} argument(s)")
+                try:
+                    if name=="byte_at":
+                        value=self.eval_expr(e.children[1],env,types,"Text")
+                        index=self.eval_expr(e.children[2],env,types,"Int")
+                        if not isinstance(value,str) or isinstance(index,bool) or not isinstance(index,int):
+                            raise RuntimeGuardError("byte_at requires Text and Int")
+                        raw=value.encode("utf-8",errors="strict")
+                        if index<0 or index>=len(raw):
+                            raise RuntimeGuardError("PACT_GUARD_BREACH: byte_at index out of bounds")
+                        return raw[index]
+                    if name=="slice":
+                        value=self.eval_expr(e.children[1],env,types,"Text")
+                        start=self.eval_expr(e.children[2],env,types,"Int")
+                        end=self.eval_expr(e.children[3],env,types,"Int")
+                        if not isinstance(value,str) or any(isinstance(x,bool) or not isinstance(x,int) for x in (start,end)):
+                            raise RuntimeGuardError("slice requires Text and Int bounds")
+                        raw=value.encode("utf-8",errors="strict")
+                        if start<0 or end<start or end>len(raw):
+                            raise RuntimeGuardError("PACT_GUARD_BREACH: slice bounds out of range")
+                        try:
+                            result=raw[start:end].decode("utf-8",errors="strict")
+                            return self.text_arena.copy_text(result)
+                        except UnicodeDecodeError as exc:
+                            raise RuntimeGuardError("TEXT_INVALID_UTF8: slice splits a UTF-8 code point") from exc
+                    value=self.eval_expr(e.children[1],env,types,"Int")
+                    if isinstance(value,bool) or not isinstance(value,int) or value<0 or value>127:
+                        raise RuntimeGuardError("PACT_GUARD_BREACH: text_from_byte requires ASCII byte 0..127")
+                    return self.text_arena.copy_text(bytes((value,)).decode("ascii"))
+                except TextABIError as exc:
+                    raise RuntimeGuardError(str(exc)) from exc
             if target.kind=="member" and target.value=="contains":
                 if len(e.children)!=2:
                     raise RuntimeGuardError("Text.contains expects exactly one Text argument")

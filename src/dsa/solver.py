@@ -82,6 +82,10 @@ class Z3Ctypes:
         self.mk_seq_sort=bind("Z3_mk_seq_sort",[P,P])
         self.mk_seq_empty=bind("Z3_mk_seq_empty",[P,P])
         self.mk_seq_unit=bind("Z3_mk_seq_unit",[P,P])
+        self.mk_seq_nth=bind("Z3_mk_seq_nth",[P,P,P])
+        self.mk_seq_extract=bind("Z3_mk_seq_extract",[P,P,P,P])
+        self.mk_bv2int=bind("Z3_mk_bv2int",[P,P,ctypes.c_bool])
+        self.mk_int2bv=bind("Z3_mk_int2bv",[P,U,P])
         self.mk_seq_concat=bind("Z3_mk_seq_concat",[P,U,ctypes.POINTER(P)])
         self.mk_seq_length=bind("Z3_mk_seq_length",[P,P])
         self.mk_seq_contains=bind("Z3_mk_seq_contains",[P,P,P])
@@ -404,6 +408,10 @@ class SMTEncoder:
         if e.kind=="result": return env.get("result",fallback)
         if e.kind=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="byte_at" and len(e.children)==3:
+                return "Int"
+            if target.kind=="ident" and target.value in ("slice","text_from_byte"):
+                return "Text"
             if target.kind=="member" and target.value=="contains" and len(e.children)==2:
                 return "Bool"
             if target.kind=="ident" and target.value=="map" and len(e.children)==3:
@@ -634,6 +642,46 @@ class SMTEncoder:
             "__payloads__":payloads,
         }
 
+    @staticmethod
+    def _ask_conjuncts(asks):
+        out=[]
+        def visit(node):
+            if node.kind=="binary" and node.value=="&&" and len(node.children)==2:
+                visit(node.children[0]); visit(node.children[1])
+            else:
+                out.append(node)
+        for ask in asks: visit(ask)
+        return out
+
+    @staticmethod
+    def _text_ask_signature(node):
+        def term(expr):
+            if expr.kind=="ident": return ("id",expr.value)
+            if expr.kind=="number": return ("num",int(expr.value))
+            if expr.kind=="member" and expr.value=="len" and expr.children[0].kind=="ident":
+                return ("len",expr.children[0].value)
+            return None
+        if node.kind!="binary" or len(node.children)!=2: return None
+        return (node.value,term(node.children[0]),term(node.children[1]))
+
+    def _require_text_primitive_asks(self,name,args):
+        found={self._text_ask_signature(node) for node in self._ask_conjuncts(self.act.asks)}
+        def has(op,left,right): return (op,left,right) in found
+        if name=="byte_at":
+            t,i=args
+            required=(has(">=",("id",i.value),("num",0)),has("<",("id",i.value),("len",t.value)))
+        elif name=="slice":
+            t,a,b=args
+            required=(has(">=",("id",a.value),("num",0)),
+                      has("<=",("id",b.value),("len",t.value)),
+                      has("<=",("id",a.value),("id",b.value)))
+        else:
+            v=args[0]
+            required=(has(">=",("id",v.value),("num",0)),
+                      has("<=",("id",v.value),("num",127)))
+        if not all(required):
+            raise UnsupportedFragment(f"{name} requires its explicit range asks; runtime guard must remain")
+
     def translate(self,e,env,t_hint="Int",symbolic_env=None,old_env=None):
         """Translate an expression using the symbolic state at its program point.
 
@@ -715,6 +763,27 @@ class SMTEncoder:
             }
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value in ("byte_at","slice","text_from_byte"):
+                name=target.value
+                arity={"byte_at":2,"slice":3,"text_from_byte":1}[name]
+                if len(e.children)-1!=arity:
+                    raise UnsupportedFragment(f"{name} arity mismatch")
+                args=e.children[1:]
+                self._require_text_primitive_asks(name,args)
+                if name=="byte_at":
+                    text=self.translate(args[0],env,"Text",symbolic_env,old_env)
+                    index=self.translate(args[1],env,"Int",symbolic_env,old_env)
+                    byte=b.mk_seq_nth(c,text,index)
+                    return b.mk_bv2int(c,byte,False)
+                if name=="slice":
+                    text=self.translate(args[0],env,"Text",symbolic_env,old_env)
+                    start=self.translate(args[1],env,"Int",symbolic_env,old_env)
+                    end=self.translate(args[2],env,"Int",symbolic_env,old_env)
+                    length=b.mk_sub(c,2,(self.backend.P*2)(end,start))
+                    return b.mk_seq_extract(c,text,start,length)
+                value=self.translate(args[0],env,"Int",symbolic_env,old_env)
+                byte=b.mk_int2bv(c,8,value)
+                return b.mk_seq_unit(c,byte)
             if target.kind=="member" and target.value=="contains":
                 if len(e.children)!=2:
                     raise UnsupportedFragment("Text.contains expects exactly one Text argument")
