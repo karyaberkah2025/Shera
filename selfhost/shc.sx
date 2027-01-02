@@ -905,4 +905,173 @@ act statement[src ~ Text, c ~ Ctx, env ~ List<Bind>, ret ~ Text, t ~ Tok] give S
     | _ -> {}
     hold value ~ R = expr[src, c, env, expect[src, adv[src, t], "="], 1]
     hold y ~ Int = need[env[k].ty, value.ty, t]
-    give S
+    give S { code = "v_" + name + " = " + value.code + ";\n", tok = value.tok, env = env }
+}
+
+act match_arms[src ~ Text, c ~ Ctx, env ~ List<Bind>, ret ~ Text, head ~ R] give S {
+    flow head.ty == "Bool" || find_shape[c, head.ty] >= 0
+    | true -> {}
+    | _ -> {
+        hold bad ~ Int = err[head.tok, "match needs Bool or a shape"]
+    }
+    flow is_sym[head.tok, "|"]
+    | true -> {}
+    | _ -> {
+        hold bad ~ Int = err[head.tok, "expected { or |"]
+    }
+    hold out ~ Text = "{\nV m = " + head.code + ";\n"
+    hold t ~ Tok = head.tok
+    flow is_sym[t, "|"] {
+        hold p ~ Tok = adv[src, t]
+        hold cond ~ Text = "1"
+        hold binds ~ Text = ""
+        hold inner ~ List<Bind> = env
+        t = adv[src, p]
+        flow is_word[p, "_"]
+        | true -> {}
+        | _ -> {
+            flow head.ty == "Bool"
+            | true -> {
+                flow is_word[p, "true"] || is_word[p, "false"]
+                | true -> { cond = flow p.val == "true" then "m" else "!m" }
+                | _ -> {
+                    hold bad ~ Int = err[p, "expected true, false or _"]
+                }
+            }
+            | _ -> {
+                hold v ~ Int = find_variant[c, p.val]
+                flow v < 0
+                | true -> {
+                    hold bad ~ Int = err[p, "expected a variant or _"]
+                }
+                | _ -> {}
+                hold variant ~ VarSig = c.variants[v]
+                flow variant.owner != head.ty
+                | true -> {
+                    hold bad ~ Int = err[p, "variant of another shape"]
+                }
+                | _ -> {}
+                cond = "SH_F(m, 0) == " + num[variant.tag]
+                flow variant.fields.len > 0
+                | true -> {
+                    t = expect[src, t, "["]
+                    hold i ~ Int = 0
+                    flow i < variant.fields.len {
+                        flow i > 0
+                        | true -> { t = expect[src, t, ","] }
+                        | _ -> {}
+                        hold bname ~ Text = ident[t]
+                        flow find_bind[inner, bname] >= 0
+                        | true -> {
+                            hold bad ~ Int = err[t, "duplicate binding"]
+                        }
+                        | _ -> {}
+                        inner = push[inner, Bind { name = bname, ty = variant.fields[i].ty }]
+                        binds = binds + "V v_" + bname + " = SH_F(m, " + num[i + 1] + ");\n(void)v_" + bname + ";\n"
+                        t = adv[src, t]
+                        i = i + 1
+                    }
+                    t = expect[src, t, "]"]
+                }
+                | _ -> {}
+            }
+        }
+        hold body ~ S = block[src, c, inner, ret, expect[src, t, "->"]]
+        out = out + "if (" + cond + ") {\n" + binds + body.code + "} else "
+        t = body.tok
+    }
+    give S { code = out + "{ sh_panic(\"non-exhaustive match\"); }\n}\n", tok = t, env = env }
+}
+
+## ---------- program ----------
+
+act c_params[params ~ List<Bind>] give Text {
+    flow params.len == 0
+    | true -> { give "void" }
+    | _ -> {}
+    hold out ~ Text = ""
+    hold i ~ Int = 0
+    flow i < params.len {
+        flow i > 0
+        | true -> { out = out + ", " }
+        | _ -> {}
+        out = out + "V v_" + params[i].name
+        i = i + 1
+    }
+    give out
+}
+
+## `ask` is checked on entry, `vow` on every `give`. Both run at runtime only.
+act guards[src ~ Text, c ~ Ctx, sig ~ ActSig, first ~ Tok] give G {
+    hold asks ~ Text = ""
+    hold vows ~ Text = ""
+    hold t ~ Tok = first
+    hold message ~ Text = "0"
+    flow sig.params.len > 0
+    | true -> {
+        flow sig.params[0].ty == "Text"
+        | true -> { message = "v_" + sig.params[0].name }
+        | _ -> {}
+    }
+    | _ -> {}
+    flow is_word[t, "pact"]
+    | true -> {
+        t = adv[src, t]
+        flow is_word[t, "ask"] || is_word[t, "vow"] {
+            hold after_call ~ Bool = t.val == "vow"
+            hold env ~ List<Bind> = flow after_call then push[sig.params, Bind { name = "result", ty = sig.ret }] else sig.params
+            hold cond ~ R = expr[src, c, env, adv[src, t], 1]
+            hold x ~ Int = need["Bool", cond.ty, t]
+            flow after_call
+            | true -> { vows = vows + "if (!(" + cond.code + ")) sh_panic(\"vow guard failed in " + sig.name + "\"); " }
+            | _ -> { asks = asks + "if (!(" + cond.code + ")) sh_guard(\"" + sig.name + "\", " + message + ");\n" }
+            t = cond.tok
+        }
+    }
+    | _ -> {}
+    give G { asks = asks, vows = vows, tok = t }
+}
+
+## Pass 2: type-check and emit C.
+act main[src ~ Text] give Text {
+    hold c ~ Ctx = collect[src]
+    hold t ~ Tok = skip_realm[src]
+    hold protos ~ Text = ""
+    hold defs ~ Text = ""
+    hold k ~ Int = 0
+    hold entry ~ Bool = false
+    flow t.kind != "eof" {
+        flow is_word[t, "act"]
+        | true -> {
+            hold sig ~ ActSig = c.acts[k]
+            k = k + 1
+            hold i ~ Int = 0
+            flow i < sig.params.len {
+                hold x ~ Int = check_type[c, sig.params[i].ty, t]
+                i = i + 1
+            }
+            hold y ~ Int = check_type[c, sig.ret, t]
+            hold after ~ Tok = t
+            flow !is_word[after, "give"] {
+                after = adv[src, after]
+            }
+            hold ret ~ R = parse_type[src, adv[src, after]]
+            hold g ~ G = guards[src, c, sig, ret.tok]
+            hold body ~ S = block[src, c, sig.params, sig.ret, g.tok]
+            hold head ~ Text = "static V f_" + sig.name + "(" + c_params[sig.params] + ")"
+            protos = protos + head + ";\n"
+            defs = defs + "#define SH_GIVE(x) do { V v_result = (x); " + g.vows + "return v_result; } while (0)\n" + head + " {\n" + g.asks + body.code + "sh_panic(\"missing give\");\nreturn 0;\n}\n#undef SH_GIVE\n"
+            flow sig.name == "main" && sig.params.len == 1 && sig.ret == "Text"
+            | true -> {
+                flow sig.params[0].ty == "Text"
+                | true -> { entry = true }
+                | _ -> {}
+            }
+            | _ -> {}
+            t = body.tok
+        }
+        | _ -> { t = skip_braces[src, t] }
+    }
+    hold tail ~ Text = flow entry then "int main(void) { return sh_run(f_main); }\n" else ""
+    give "#include \"shera_rt.h\"\n" + protos + defs + tail
+}
