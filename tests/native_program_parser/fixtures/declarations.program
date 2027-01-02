@@ -1,0 +1,6 @@
+realm syntax.native_program
+bring std.result
+form Account { id ~ Text, balance ~ Int }
+shape Outcome { Paid, Rejected[reason ~ Text] }
+seal LIMIT ~ Int = 100
+act main [] give Int { give LIMIT }
