@@ -408,7 +408,7 @@ act parse_module[src ~ Text, file ~ Text] give Module {
     | _ -> { hold bad ~ Int = err[t, "expected realm"] }
     hold realm_tok ~ Tok = adv[src, t]
     hold parsed ~ Name = dotted_path[src, realm_tok]
-    hold realm ~ Text = parsed.value
+    hold realm_name ~ Text = parsed.value
     t = parsed.tok
     hold brings ~ List<Bring> = empty_list_of[Bring]
     flow is_word[t, "bring"] {
@@ -454,16 +454,16 @@ act parse_module[src ~ Text, file ~ Text] give Module {
         | _ -> {}
         brings = push[brings, Bring { target_realm = target.value, names = names, all = all, tok = at }]
     }
-    give Module { module_realm = realm, realm_tok = realm_tok, file = file, text = src, brings = brings, first = t }
+    give Module { module_realm = realm_name, realm_tok = realm_tok, file = file, text = src, brings = brings, first = t }
 }
 
-act path_for_realm[realm ~ Text] give Text {
-    hold out ~ Text = flow realm.len > 4 && slice[realm, 0, 4] == "std." then "stdlib/" else ""
+act path_for_realm[realm_name ~ Text] give Text {
+    hold out ~ Text = flow realm_name.len > 4 && slice[realm_name, 0, 4] == "std." then "stdlib/" else ""
     hold i ~ Int = flow out.len > 0 then 4 else 0
-    flow i < realm.len {
-        flow byte_at[realm, i] == 46
+    flow i < realm_name.len {
+        flow byte_at[realm_name, i] == 46
         | true -> { out = out + "/" }
-        | _ -> { out = out + slice[realm, i, i + 1] }
+        | _ -> { out = out + slice[realm_name, i, i + 1] }
         i = i + 1
     }
     give out + ".sx"
@@ -512,10 +512,10 @@ act find_text[items ~ List<Text>, value ~ Text] give Int {
     give 0 - 1
 }
 
-act find_module[items ~ List<Module>, realm ~ Text] give Int {
+act find_module[items ~ List<Module>, realm_name ~ Text] give Int {
     hold i ~ Int = 0
     flow i < items.len {
-        flow items[i].module_realm == realm
+        flow items[i].module_realm == realm_name
         | true -> { give i }
         | _ -> {}
         i = i + 1
@@ -554,10 +554,10 @@ act visit_module[module ~ Module, modules ~ List<Module>, active ~ List<Text>, v
     give push[out, module]
 }
 
-act find_selection[items ~ List<Selection>, realm ~ Text] give Int {
+act find_selection[items ~ List<Selection>, realm_name ~ Text] give Int {
     hold i ~ Int = 0
     flow i < items.len {
-        flow items[i].target_realm == realm
+        flow items[i].target_realm == realm_name
         | true -> { give i }
         | _ -> {}
         i = i + 1
@@ -615,21 +615,21 @@ act make_selections[modules ~ List<Module>, entry ~ Text] give List<Selection> {
     give out
 }
 
-act selected[selections ~ List<Selection>, realm ~ Text, name ~ Text] give Bool {
-    hold k ~ Int = find_selection[selections, realm]
+act selected[selections ~ List<Selection>, realm_name ~ Text, name ~ Text] give Bool {
+    hold k ~ Int = find_selection[selections, realm_name]
     flow k < 0
     | true -> { give false }
     | _ -> {}
     give selections[k].all || find_text[selections[k].names, name] >= 0
 }
 
-act selected_shape[selections ~ List<Selection>, realm ~ Text, owner ~ Text, variants ~ List<Text>] give Bool {
-    flow selected[selections, realm, owner]
+act selected_shape[selections ~ List<Selection>, realm_name ~ Text, owner ~ Text, variants ~ List<Text>] give Bool {
+    flow selected[selections, realm_name, owner]
     | true -> { give true }
     | _ -> {}
     hold i ~ Int = 0
     flow i < variants.len {
-        flow selected[selections, realm, variants[i]]
+        flow selected[selections, realm_name, variants[i]]
         | true -> { give true }
         | _ -> {}
         i = i + 1
@@ -637,10 +637,10 @@ act selected_shape[selections ~ List<Selection>, realm ~ Text, owner ~ Text, var
     give false
 }
 
-act find_export[items ~ List<Export>, realm ~ Text, name ~ Text] give Int {
+act find_export[items ~ List<Export>, realm_name ~ Text, name ~ Text] give Int {
     hold i ~ Int = 0
     flow i < items.len {
-        flow items[i].source_realm == realm && items[i].name == name
+        flow items[i].source_realm == realm_name && items[i].name == name
         | true -> { give i }
         | _ -> {}
         i = i + 1
