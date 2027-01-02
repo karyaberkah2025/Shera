@@ -143,10 +143,7 @@ act parse_act[tokens ~ List<Token>, start ~ Int] give ParsedAct {
     | _ -> {
         hold rejected ~ Int = parser_error[]
     }
-    give ParsedAct {
-        node = Act { name = name, params = params, ret = ret, body = body },
-        next = index
-    }
+    give ParsedAct { node = Act { name = name, params = params, ret = ret, body = body }, next = index }
 }
 
 act parse_program[tokens ~ List<Token>] give Program {
