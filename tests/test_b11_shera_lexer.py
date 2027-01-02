@@ -74,7 +74,13 @@ class B11SheraLexerTests(unittest.TestCase):
         self.assertEqual(tokens[0]["col"], 1)
         self.assertEqual(tokens[1]["value"], "act")
         self.assertEqual(tokens[1]["col"], 3)
-        print("B11 UTF8 COLUMN PASS: multibyte codepoint consumes one column")
+
+        after_string = self.tokenize('"é" act')
+        self.assertEqual(after_string[0]["kind"], "STRING")
+        self.assertEqual(after_string[0]["value"], "é")
+        self.assertEqual(after_string[1]["value"], "act")
+        self.assertEqual(after_string[1]["col"], 5)
+        print("B11 UTF8 COLUMN PASS: multibyte codepoints outside and inside strings consume one column")
 
     def test_generic_list_token_push_is_copy_on_write(self):
         self.assertTrue(Interpreter(self.program).call("token_list_cow", []))

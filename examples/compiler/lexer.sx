@@ -131,7 +131,8 @@ act tokenize[source ~ Text] give List<Token> {
                         col = col + 1
                         hold string_start ~ Int = index
                         flow index < length && byte_at[source, index] != 34 && byte_at[source, index] != 10 {
-                            index = index + 1
+                            hold char_width ~ Int = utf8_width[byte_at[source, index]]
+                            index = index + char_width
                             col = col + 1
                         }
                         flow index < length && byte_at[source, index] == 34
