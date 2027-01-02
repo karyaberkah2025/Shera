@@ -42,6 +42,10 @@ CI compared the original F1 `max_Int` and F2 `main` fixtures under `-O2` and `-O
 
 F2's `strict_ledger` build uses the P5 sequence: temporary project, development `shera build` to create the module ledger, then strict `build-native --exe`. The strict trust gate is unchanged. The hard CI budget step rebuilds and measures the fixtures and fails if the selected optimization changes or a pinned budget is exceeded.
 
+## B9 — minimal Text primitives
+
+B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive builtins. Offsets are UTF-8 byte offsets. Interpreter and native Text results use the existing 1 MiB arena; UTF-8 validity remains a runtime arena invariant, not a DSA vow. The DSA fragment requires explicit range asks and remains fail-closed for unconstrained symbolic Text. Existing DSA/lowering/Text-lowering semantic identifiers and the B8 artifact-budget thresholds are unchanged. List building remains OPEN for B10. This work does not claim a self-hosted compiler or a completed lexer.
+
 ## OPEN boundaries
 
 - The complete compiler toolchain is **not zero-Python** and **not self-hosting**. Parser, checker, DSA/proof, lowering, and general CLI orchestration remain Python-based.

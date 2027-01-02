@@ -48,6 +48,8 @@ def generate_mutants(act,seals=None):
         for node_path,node in walk_paths(root):
             desc=None
             if node.kind=="binary" and node.value in OP_PAIRS: desc=OP_PAIRS[node.value]
+            if node.kind=="call" and node.children and node.children[0].kind=="ident" and node.children[0].value in {"byte_at","slice","text_from_byte"}:
+                variants.append((stmt_path,node_path+(0,),"builtin","unknown_builtin",loc,f"{node.children[0].value}->unknown_builtin"))
             if node.kind=="number":
                 for new in (node.value+1,node.value-1): variants.append((stmt_path,node_path,"constant",new,loc,f"{node.value}->{new}"))
             elif desc is not None: variants.append((stmt_path,node_path,"operator",desc,loc,f"{node.value}->{desc}"))
@@ -68,6 +70,7 @@ def generate_mutants(act,seals=None):
         if kind=="operator": target.value=value
         elif kind=="constant": target.value=value
         elif kind=="seal": target.kind="number"; target.value=value; target.children=[]
+        elif kind=="builtin": target.value=value
         else: target.children[1],target.children[2]=target.children[2],target.children[1]
         h=essence_hash(m,sealmap)
         if h in seen: continue

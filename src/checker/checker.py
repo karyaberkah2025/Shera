@@ -4,7 +4,7 @@ from src.ast.nodes import *
 
 BUILTIN_TYPE_NAMES = {"List", "Option", "Result"}
 BUILTIN_VARIANT_NAMES = {"OptionNone", "OptionSome", "ResultOk", "ResultErr"}
-BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map"}
+BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map", "byte_at", "slice", "text_from_byte"}
 
 
 def split_generic_type(type_name):
@@ -1009,6 +1009,18 @@ class Checker:
             self.error(f"unknown field {e.value} on {base}"); return "Unknown"
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value in ("byte_at","slice","text_from_byte"):
+                name=target.value
+                arity={"byte_at":2,"slice":3,"text_from_byte":1}[name]
+                if len(e.children)-1!=arity:
+                    self.error(f"{name}: expected {arity} argument(s), got {len(e.children)-1}")
+                    return "Unknown"
+                expected=("Text","Int") if name=="byte_at" else (("Text","Int","Int") if name=="slice" else ("Int",))
+                for index,(arg,want) in enumerate(zip(e.children[1:],expected),1):
+                    actual=self.infer(arg,env,allow_result,allow_old)
+                    if actual and not compatible(actual,want):
+                        self.error(f"{name}: argument {index} expected {want}, got {actual}")
+                return "Int" if name=="byte_at" else "Text"
             if target.kind=="member" and target.value=="contains":
                 if len(e.children)!=2:
                     self.error("Text.contains expects exactly one Text argument")
