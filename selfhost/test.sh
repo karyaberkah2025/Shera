@@ -57,6 +57,9 @@ rejects touch_effect 'act f[] give Int touch [net] { give 1 }'
 rejects bond 'bond B { x ~ Int }'
 rejects bring 'bring a.b'
 rejects unterminated 'act f[] give Int { give 1'
+## Multi-file bring: selected symbols, transitive graph, and source locations.
+PROJECT="$T/project"
+mkdir -p "$PROJECT/app"
 ## Isolate selective imports from transitive module traversal before combined coverage.
 mkdir -p "$PROJECT/app"
 cat > "$PROJECT/app/direct.sx" <<'SHERA'
@@ -99,9 +102,6 @@ got=$(printf '' | "$T/transitive") || fail "transitive-only program aborted"
 [ "$got" = "transitive" ] || fail "transitive-only bring got '$got'"
 echo "ok bring transitive-only"
 
-## Multi-file bring: selected symbols, transitive graph, and source locations.
-PROJECT="$T/project"
-mkdir -p "$PROJECT/app"
 cat > "$PROJECT/app/base.sx" <<'SHERA'
 realm app.base
 act twice[x ~ Int] give Int { give x * 2 }
