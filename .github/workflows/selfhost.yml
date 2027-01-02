@@ -21,8 +21,11 @@ jobs:
       - name: Prove Python is absent
         run: '! command -v python && ! command -v python3'
         shell: sh
-      - name: Required self-host build and positive/negative acceptance
-        run: sh selfhost/build.sh && sh selfhost/test.sh
+      - name: Build Shera self-hosted compiler without Python
+        run: sh selfhost/build.sh
+        shell: sh
+      - name: Run positive and negative multi-file bring acceptance
+        run: sh selfhost/test.sh
         shell: sh
   seed-audit:
     # Independent check: the reference interpreter must derive the same seed
