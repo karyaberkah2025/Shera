@@ -57,4 +57,4 @@ B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive b
 
 The single-program plan and append-only engineering history are maintained in [Shera Independence Program](engineering/independence-program.md) and [Shera Independence Engineering History](engineering/independence-history.md).
 
-**Current status:** SIP-1A native lexer is merged; SIP-1B expression parser/AST is in progress. The mainline program parser, checker, DSA/proof orchestration, lowering, and general CLI remain Python-based. The B7 static executable is not evidence of self-hosting.
+**Current status:** SIP-1A native lexer is merged; SIP-1B native expression parser/AST is implemented and CI-verified in PR #85 (pending merge). The mainline program parser, checker, DSA/proof orchestration, lowering, and general CLI remain Python-based. The B7 static executable is not evidence of self-hosting.

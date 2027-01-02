@@ -141,6 +141,6 @@ A documentation-only change can establish a plan, but cannot mark a compiler, ru
 
 ## Current decision
 
-The first implementation target is **SIP-1 native lexer/parser foundation**, but coding must begin only after the current mainline and pending PR state are reconciled and the grammar/AST acceptance corpus is inventoried. The first slice should be small enough to prove a real native front end without destabilizing the existing compiler.
+The first native front-end slice, SIP-1A, is merged: a bounded ASCII lexer and `shera lex`. SIP-1B, a native Pratt expression parser and owned AST for the declared subset, is implemented and CI-verified in PR #85 (pending merge). SIP-1B does not replace the Python program parser or claim complete expression grammar parity.
 
-**Current program status: CHARTERED, not self-hosted, and no independence implementation is claimed by this document.**
+**Current program status: SIP-1 implementation in progress; compiler independence and self-hosting are not achieved.**
