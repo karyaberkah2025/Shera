@@ -566,8 +566,8 @@ act find_selection[items ~ List<Selection>, realm_name ~ Text] give Int {
 }
 
 act add_names[previous ~ List<Text>, extra ~ List<Text>] give List<Text> {
-    hprevious out ~ List<Text> = previous
-    hprevious i ~ Int = 0
+    hold out ~ List<Text> = previous
+    hold i ~ Int = 0
     flow i < extra.len {
         flow find_text[out, extra[i]] >= 0
         | true -> {}
@@ -578,8 +578,8 @@ act add_names[previous ~ List<Text>, extra ~ List<Text>] give List<Text> {
 }
 
 act replace_selection[items ~ List<Selection>, index ~ Int, value ~ Selection] give List<Selection> {
-    hprevious out ~ List<Selection> = empty_list_of[Selection]
-    hprevious i ~ Int = 0
+    hold out ~ List<Selection> = empty_list_of[Selection]
+    hold i ~ Int = 0
     flow i < items.len {
         out = push[out, flow i == index then value else items[i]]
         i = i + 1
