@@ -33,8 +33,10 @@ jobs:
         run: python tools/artifact_budget.py --enforce
       - name: B9 minimal Text primitive interpreter, DSA, native and WASM acceptance
         run: python -m unittest tests.test_b9_text_primitives -v
-      - name: SIP-1 native lexer acceptance
+      - name: SIP-1A native lexer acceptance
         run: bash tests/native_lexer/run.sh
+      - name: SIP-1B native expression parser and AST acceptance
+        run: bash tests/native_expr_parser/run.sh
       - name: E4 bounded generic syntax and trait-checking foundation
         run: python -m unittest tests.test_e4_generics -v
       - name: E4 bounded generic monomorphization acceptance
@@ -117,7 +119,7 @@ jobs:
           set -euo pipefail
           tools="$(mktemp -d)"
           trap 'rm -rf "$tools"' EXIT
-          for tool in bash env realpath mktemp sha256sum cut openssl jq base64 tail sed grep cmp diff rm mv basename cat; do
+          for tool in bash env realpath mktemp sha256sum cut openssl jq base64 head tail sed grep cmp diff rm mv basename cat; do
             target="$(command -v "$tool")"
             ln -s "$target" "$tools/$tool"
           done
@@ -137,6 +139,18 @@ jobs:
           fi
           grep -Fq "duplicate or invalid keys" /tmp/shera-duplicate-suite.log
           bash tests/native_package_trust/run_native_shell.sh "$PWD/dist/shera" standalone
+          ./dist/shera expr tests/native_expr_parser/fixtures/precedence.expr
+          if ./dist/shera expr tests/native_expr_parser/fixtures/malformed.expr >/tmp/shera-expr-invalid.out 2>/tmp/shera-expr-invalid.err; then
+            echo "native expression parser accepted malformed input" >&2
+            exit 1
+          fi
+          grep -Fq "PARSE ERROR:" /tmp/shera-expr-invalid.err
+          head -c 1048577 /dev/zero >/tmp/shera-expr-oversized.expr
+          if ./dist/shera expr /tmp/shera-expr-oversized.expr >/tmp/shera-expr-large.out 2>/tmp/shera-expr-large.err; then
+            echo "native expression parser accepted oversized input" >&2
+            exit 1
+          fi
+          grep -Fq "1 MiB limit" /tmp/shera-expr-large.err
           echo "B7 STANDALONE STATIC NATIVE ACCEPTANCE: PASS (binary-only; no Python/compiler available)"
       - name: Publish standalone static native binary
         uses: actions/upload-artifact@v4

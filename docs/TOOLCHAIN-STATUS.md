@@ -13,7 +13,7 @@ This inventory distinguishes the statically linked B7 toolchain executable from 
 | OpenSSL source | System OpenSSL development package, pinned to 3.5.5 | OpenSSL source is not vendored. `third_party/openssl/` contains only `LICENSE.txt`. |
 | json-c | Source and headers vendored under `third_party/json-c` | Included in the B7 static executable. |
 | General CLI and build orchestration | Python in `src/cli/main.py` | Not zero-Python. |
-| Parser | Python | Not self-hosted. |
+| Parser | Python program parser; native C expression Pratt parser/AST implemented in PR #85 (pending merge) | Native expression subset only; full program parser and AST remain Python-based. |
 | Type checker | Python | Not self-hosted. |
 | DSA / proof solver | Python with Z3 integration | Not a native Shera implementation. |
 | Lowering / code generation | Python orchestration emits C for external native compilation | Native program output does not make the compiler implementation self-hosted. |
@@ -57,4 +57,4 @@ B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive b
 
 The single-program plan and append-only engineering history are maintained in [Shera Independence Program](engineering/independence-program.md) and [Shera Independence Engineering History](engineering/independence-history.md).
 
-**Current status:** SIP-0 baseline and architecture charter only. The mainline compiler, parser, checker, DSA/proof orchestration, lowering, and general CLI remain Python-based. The B7 static executable is not evidence of self-hosting. No independence implementation or self-hosting capability is claimed by this documentation update.
+**Current status:** SIP-1A native lexer is merged; SIP-1B native expression parser/AST is implemented and CI-verified in PR #85 (pending merge). The mainline program parser, checker, DSA/proof orchestration, lowering, and general CLI remain Python-based. The B7 static executable is not evidence of self-hosting.
