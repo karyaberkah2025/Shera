@@ -186,7 +186,12 @@ static int sh_run(V (*entry)(V), int argc, char **argv) {
         len += got;
         if (len > (1u << 20)) sh_panic("input exceeds 1 MiB");
         if (len == cap) {
-            if (cap >= (1u << 20)) sh_panic("input exceeds 1 MiB");
+            if (cap >= (1u << 20)) {
+                int extra = fgetc(input);
+                if (extra != EOF) sh_panic("input exceeds 1 MiB");
+                if (ferror(input)) sh_panic("read failed");
+                break;
+            }
             cap *= 2;
             char *next = realloc(buf, cap);
             if (!next) sh_panic("out of memory");

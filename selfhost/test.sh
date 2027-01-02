@@ -195,7 +195,10 @@ reject_file() {
 }
 reject_file "selector leakage" app/leak.sx "app/leak.sx:3:52:"
 reject_file "missing realm" app/missing.sx "app/missing.sx:2:1:"
-printf 'realm app.escape\\nact value[] give Int { give 1 }\\n' > "$T/outside.sx"
+cat > "$T/outside.sx" <<'SHERA'
+realm app.escape
+act value[] give Int { give 1 }
+SHERA
 ln -s "$T/outside.sx" "$PROJECT/app/escape.sx"
 cat > "$PROJECT/app/escape_entry.sx" <<'SHERA'
 realm app.escape_entry

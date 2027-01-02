@@ -1019,7 +1019,7 @@ act call[src ~ Text, c ~ Ctx, env ~ List<Bind>, name ~ Tok, open ~ Tok] give R {
         flow a0.codes.len == 0
         | true -> {}
         | _ -> { hold bad ~ Int = err[name, "__shc_entry_path takes no arguments"] }
-        give R { ty = "Text", code = "sh___shc_entry_path()", tok = a0.tok }
+        give R { ty = "Text", code = "sh_entry_path()", tok = a0.tok }
     }
     | _ -> {}
     flow name.val == "empty_list_of"
@@ -1034,13 +1034,13 @@ act call[src ~ Text, c ~ Ctx, env ~ List<Bind>, name ~ Tok, open ~ Tok] give R {
     flow name.val == "__shc_file_exists"
     | true -> {
         hold x ~ Int = check_args[a, one_param["Text"], name]
-        give R { ty = "Bool", code = "((V)sh___shc_file_exists(" + joined + "))", tok = a.tok }
+        give R { ty = "Bool", code = "((V)sh_file_exists(" + joined + "))", tok = a.tok }
     }
     | _ -> {}
     flow name.val == "__shc_read_file"
     | true -> {
         hold x ~ Int = check_args[a, one_param["Text"], name]
-        give R { ty = "Text", code = "sh___shc_read_file(" + joined + ")", tok = a.tok }
+        give R { ty = "Text", code = "sh_read_file(" + joined + ")", tok = a.tok }
     }
     | _ -> {}
     flow name.val == "byte_at"
@@ -1465,8 +1465,8 @@ act main[src ~ Text] give Text {
                     hold g ~ G = guards[src, c, sig, ret.tok]
                     hold body ~ S = block[src, c, sig.params, sig.ret, g.tok]
                     hold head ~ Text = "static V f_" + sig.name + "(" + c_params[sig.params] + ")"
-                    protos = protos + head + ";\\n"
-                    defs = defs + "#define SH_GIVE(x) do { V v_result = (x); " + g.vows + "return v_result; } while (0)\\n" + head + " {\\n" + g.asks + body.code + "sh_panic(\\"missing give\\");\\nreturn 0;\\n}\\n#undef SH_GIVE\\n"
+                    protos = protos + head + ";\n"
+                    defs = defs + "#define SH_GIVE(x) do { V v_result = (x); " + g.vows + "return v_result; } while (0)\n" + head + " {\n" + g.asks + body.code + "sh_panic(\"missing give\");\nreturn 0;\n}\n#undef SH_GIVE\n"
                     flow module.realm == entry_module.realm && sig.name == "main" && sig.params.len == 1 && sig.ret == "Text"
                     | true -> {
                         flow sig.params[0].ty == "Text"
@@ -1482,6 +1482,6 @@ act main[src ~ Text] give Text {
         }
         mi = mi + 1
     }
-    hold tail ~ Text = flow entry then "int main(int argc, char **argv) { return sh_run(f_main, argc, argv); }\\n" else ""
-    give "#include \\"shera_rt.h\\"\\n" + protos + defs + tail
+    hold tail ~ Text = flow entry then "int main(int argc, char **argv) { return sh_run(f_main, argc, argv); }\n" else ""
+    give "#include \"shera_rt.h\"\n" + protos + defs + tail
 }
