@@ -1,16 +1,16 @@
 # B10 — Bounded List Building and Recursive Aggregates
 
-**Status:** B10 implementation contract.
+**Status:** B10 runtime/checker generic-list extension and B11 bootstrap contract.
 
 ## 1. Value model and capacity
 
-Shera List values are values, not mutable references. \`push\` is an immutable append: it returns a distinct \`List<Int>\` value and leaves the input and every alias unchanged. Implementations may use copy-on-write internally, but observable mutation through an alias is forbidden.
+Shera List values are values, not mutable references. The checker and interpreter support bounded List<T> accumulation, including List<Token>. push is an immutable append: it returns a fresh, recursively validated list value and leaves the input and every alias unchanged. Implementations may use copy-on-write internally, but observable mutation through an alias is forbidden. Native/WASM List lowering remains limited to the existing List<Int> subset.
 
 The initial bounded capacity is **1024 elements**. Runtime and native/WASM lowerings enforce this capacity. A capacity breach is controlled: the interpreter raises \`RuntimeGuardError\` (the CLI maps it to exit code 6), native execution exits with code 6, and WASM traps. An index outside \`0 <= index < list.len\` remains a controlled runtime breach.
 
 ## 2. Built-in contract
 
-\`\`\`shera
+```shera
 act empty_list [] give List<Int>
     pact
         vow result.len == 0
@@ -25,13 +25,26 @@ act push [l ~ List<Int>, v ~ Int] give List<Int>
 {
     give push[l, v]
 }
-\`\`\`
 
-\`empty_list[]\` creates an empty \`List<Int>\`. \`push[l, v]\` requires an input list shorter than the capacity and returns a new list with one additional element. The capacity is an implementation bound and the ask is a caller precondition; the runtime still checks it.
+form Token {
+    kind ~ Text,
+    value ~ Text,
+    line ~ Int,
+    col ~ Int,
+}
+
+act token_accumulator [] give List<Token> {
+    hold empty ~ List<Token> = empty_list_of[Token]
+    hold token ~ Token = Token { kind = "identifier", value = "x", line = 1, col = 1 }
+    give push[empty, token]
+}
+```
+
+empty_list[] remains the List<Int> shorthand. empty_list_of[T] constructs an empty List<T> with an explicit element type. push[l, v] accepts a List<T> only when the appended value is compatible with T. The 1024-element capacity and immutable append contract apply in the interpreter for every T; the runtime recursively validates and copies nested aggregate values.
 
 ## 3. DSA proof fragment
 
-The incremental DSA collection fragment remains **List<Int> only**. It models list length and the immutable array update performed by \`push\`, and can prove the append-length vow when the explicit \`l.len < 1024\` ask is present. Symbolic \`List<Text>\` and other non-Int List instantiations remain outside this fragment: DSA returns **UNKNOWN**, never PROVEN, and runtime ask/vow guards remain in the lowered artifact.
+The incremental DSA collection fragment remains **List<Int> only**. It models list length and the immutable array update performed by push, and can prove the append-length vow when the explicit ask l.len < 1024 is present. Symbolic List<T> where T is not Int (including List<Token>) remains outside this fragment: DSA returns **UNKNOWN**, never PROVEN, with an explicit unsupported-fragment explanation, and runtime ask/vow guards remain in the lowered artifact.
 
 The list length domain is constrained to \`0 <= len <= 1024\`. A caller that does not state the required capacity ask does not receive a static proof for \`push\`.
 
@@ -43,6 +56,6 @@ Recursive form/shape graphs are outside the current symbolic DSA record/match en
 
 ## 5. Backend boundary and OPEN work
 
-B10 adds bounded List building and List<Int> parity for the interpreter, native and WASM paths, including indexing and iteration over List<Int>. It does not add arbitrary \`List<T>\` symbolic proofs, unbounded collections, mutable aliases, native List-valued function-return ABI, recursive aggregate DSA proofs, or self-hosting.
+B10's generic extension adds List<T> accumulation to the checker and interpreter only. Native/WASM lowering, List-valued act-return ABI, and symbolic proofs remain limited to the existing List<Int> fragment. The generic interpreter path does not add unbounded collections, mutable aliases, recursive aggregate DSA proofs, or self-hosting.
 
 **OPEN:** DSA support for \`List<T>\` beyond \`List<Int>\`; proof/ABI support for List-valued act returns; resource-accounted dynamic storage for larger collections; inductive/recursive aggregate proofs; and the compiler modules required for B11 and subsequent self-hosting work.

@@ -189,3 +189,15 @@ The differential case count, full regression result, B8 budget result, and SIP-1
 - Finite recursive form/shape values are runtime-accepted. Recursive DSA obligations return UNKNOWN and retain runtime pact guards.
 - No DSA/lowering/Text-lowering semantic identifier is bumped. B8 artifact ceilings are unchanged.
 - B10 is a foundation for compiler representation work; it does not claim self-hosting or complete List<T>/recursive DSA support.
+
+
+## 2027-01-02 — B10 generic List<T> accumulation and B11 Shera lexer foundation
+
+**Status:** Implementation and acceptance are determined by the matching-head CI run.
+
+- Extends B10 checker/interpreter collection accumulation to List<T> using explicit empty_list_of[T] and element-compatible immutable push[list, value].
+- Generic interpreter append recursively validates and copies the source and appended value; the 1024-element capacity and alias immutability contract remain enforced.
+- DSA remains List<Int>-only. Non-Int List instantiations, including List<Token>, return UNKNOWN with an explicit unsupported-fragment explanation; ask/vow guards remain retained.
+- Adds form Token and a pure-Shera lexer in examples/compiler/lexer.sx. The lexer uses B9 byte/slice operations, codepoint-based columns, flow/hold state and generic List<Token> append. The Python test is a harness only.
+- Adds positive sample-token assertions, invalid numeric-identifier and unterminated-string controls, UTF-8 codepoint-column coverage, generic List<T> alias tests, and a DSA UNKNOWN/guard-retention test.
+- No DSA/lowering/Text-lowering semantic identifier is bumped; B8 hard budgets remain unchanged. Native/WASM generic List lowering and full self-hosting remain OPEN.

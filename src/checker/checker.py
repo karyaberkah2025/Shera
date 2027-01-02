@@ -4,7 +4,7 @@ from src.ast.nodes import *
 
 BUILTIN_TYPE_NAMES = {"List", "Option", "Result"}
 BUILTIN_VARIANT_NAMES = {"OptionNone", "OptionSome", "ResultOk", "ResultErr"}
-BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map", "byte_at", "slice", "text_from_byte", "empty_list", "push"}
+BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map", "byte_at", "slice", "text_from_byte", "empty_list", "empty_list_of", "push"}
 LIST_CAPACITY = 1024
 
 
@@ -1015,18 +1015,27 @@ class Checker:
                     self.error(f"empty_list: expected 0 argument(s), got {len(e.children)-1}")
                     return "Unknown"
                 return "List<Int>"
+            if target.kind=="ident" and target.value=="empty_list_of":
+                if len(e.children)!=2 or e.children[1].kind!="ident":
+                    self.error("empty_list_of: expected exactly one type name, e.g. empty_list_of[Token]")
+                    return "Unknown"
+                element_name=e.children[1].value
+                self._validate_type(TypeRef(element_name), "empty_list_of element")
+                return f"List<{element_name}>"
             if target.kind=="ident" and target.value=="push":
                 if len(e.children)!=3:
                     self.error(f"push: expected 2 argument(s), got {len(e.children)-1}")
                     return "Unknown"
                 list_type=self.infer(e.children[1],env,allow_result,allow_old)
                 value_type=self.infer(e.children[2],env,allow_result,allow_old)
-                if list_type!="List<Int>":
-                    self.error(f"push: first argument must be List<Int>, got {list_type}")
+                parsed_list=split_generic_type(list_type or "")
+                if parsed_list is None or parsed_list[0]!="List" or len(parsed_list[1])!=1:
+                    self.error(f"push: first argument must be List<T>, got {list_type}")
                     return "Unknown"
-                if value_type and not compatible(value_type,"Int"):
-                    self.error(f"push: second argument must be Int, got {value_type}")
-                return "List<Int>"
+                element_type=parsed_list[1][0]
+                if value_type and not compatible(value_type,element_type):
+                    self.error(f"push: element type mismatch; List<{element_type}> cannot append {value_type}")
+                return list_type
             if target.kind=="ident" and target.value in ("byte_at","slice","text_from_byte"):
                 name=target.value
                 arity={"byte_at":2,"slice":3,"text_from_byte":1}[name]
