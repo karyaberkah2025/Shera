@@ -166,3 +166,13 @@ The earlier SIP-1A history described ASCII-only identifiers as a native limitati
 
 ### Evidence
 The differential case count, full regression result, B8 budget result, and SIP-1A/1B/1C gate status are recorded only from the GitHub Actions run whose `head_sha` matches the final commit for this entry.
+
+
+## 2027-01-02 — SIP-1A-P implementation verification evidence
+
+- Verified implementation head: `103b6b197b16ff9a7867398a897fdd563eba8fc5`.
+- Runner #965: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53276429070), run ID `53276429070`, `status=completed`, `conclusion=success`, exact matching `head_sha=103b6b197b16ff9a7867398a897fdd563eba8fc5`.
+- Differential gate: 169 cases = 85 repository `.sx` files + 84 seeded adversarial cases (`0x51A1C0DE)); **0 divergences**. No existing repository `.sx` file was reported as a lexical contract violation; no fixture was changed.
+- Native lexer acceptance: 8 assertion groups passed. Unified regression: 660 tests passed. The full suite's later repeated invocation also reported 660 tests passed.
+- Same Runner: B8 hard gate passed (F1/F2 executable ceilings 17,408 bytes; WASM ceilings 2,048 bytes; measured executable 14,376 bytes each, WASM 294/323 bytes); SIP-1A native, SIP-1B expression parser, SIP-1C program declaration parser, and the remaining validation jobs all completed successfully.
+- The runner validates the implementation commit above. A documentation-only follow-up commit is separately subjected to the same required workflow before this mission is declared complete.
