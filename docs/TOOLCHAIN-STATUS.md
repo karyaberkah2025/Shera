@@ -44,7 +44,7 @@ F2's `strict_ledger` build uses the P5 sequence: temporary project, development 
 
 ## B9 — minimal Text primitives
 
-B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive builtins. Offsets are UTF-8 byte offsets. Interpreter and native Text results use the existing 1 MiB arena; UTF-8 validity remains a runtime arena invariant, not a DSA vow. The DSA fragment requires explicit range asks and remains fail-closed for unconstrained symbolic Text. Existing DSA/lowering/Text-lowering semantic identifiers and the B8 artifact-budget thresholds are unchanged. List building remains OPEN for B10. This work does not claim a self-hosted compiler or a completed lexer.
+B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive builtins. Offsets are UTF-8 byte offsets. Interpreter and native Text results use the existing 1 MiB arena; UTF-8 validity remains a runtime arena invariant, not a DSA vow. The DSA fragment requires explicit range asks and remains fail-closed for unconstrained symbolic Text. Existing DSA/lowering/Text-lowering semantic identifiers and the B8 artifact-budget thresholds are unchanged. B10 later delivered bounded List<Int> and generic List<T> checker/interpreter accumulation; B11 now supplies a Shera-authored lexer foundation. This still does not claim a completed self-hosted compiler or complete native/WASM generic List support.
 
 ## B10 generic List<T> accumulation and B11 Shera lexer
 
