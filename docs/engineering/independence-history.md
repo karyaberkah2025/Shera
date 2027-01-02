@@ -201,3 +201,16 @@ The differential case count, full regression result, B8 budget result, and SIP-1
 - Adds form Token and a pure-Shera lexer in examples/compiler/lexer.sx. The lexer uses B9 byte/slice operations, codepoint-based columns, flow/hold state and generic List<Token> append. The Python test is a harness only.
 - Adds positive sample-token assertions, invalid numeric-identifier and unterminated-string controls, UTF-8 codepoint-column coverage, generic List<T> alias tests, and a DSA UNKNOWN/guard-retention test.
 - No DSA/lowering/Text-lowering semantic identifier is bumped; B8 hard budgets remain unchanged. Native/WASM generic List lowering and full self-hosting remain OPEN.
+
+
+## 2027-01-02 — B12 Shera-authored compiler substrate; self-hosting litmus blocked
+
+**Status:** B12 W1-W3 subset accepted only when matching-head CI confirms it. Self-hosting is NOT achieved.
+
+- Adds recursive tagged AST shapes for IntLit, TextLit, Ident, Binary, Hold, and Give, with forms for Parameter, Act, Program, and parser cursor results.
+- Adds a Shera recursive-descent parser for a deliberately bounded grammar and a Shera C text lowerer.
+- Adds a compiler module graph bringing together the B11 lexer, AST, parser, and lowerer.
+- Python harness code invokes Shera acts, runs cc on generated C, and executes the resulting test program; it does not implement parser or lowering logic.
+- The positive integration fixture parses and lowers a two-parameter add act and verifies generated native code returns 42.
+- The ultimate compiler_v1 -> compiler.sx -> compiler_v2 litmus is BLOCKED: parse_program cannot yet parse helper-call/control-flow syntax in compiler.sx. No self-hosting or Python-removal claim is made.
+- No DSA/lowering/Text-lowering semantic identifier is bumped; B8 hard ceilings remain unchanged.

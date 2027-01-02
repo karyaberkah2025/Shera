@@ -1,0 +1,173 @@
+realm examples.compiler.parser
+bring examples.compiler.ast
+bring examples.compiler.lexer
+
+act parser_error[] give Int
+    pact
+        ask false
+{
+    give 0
+}
+
+act parse_integer[text ~ Text] give Int {
+    hold index ~ Int = 0
+    hold value ~ Int = 0
+    flow index < text.len {
+        hold digit ~ Int = byte_at[text, index] - 48
+        flow digit >= 0 && digit <= 9 {
+            value = value * 10 + digit
+            index = index + 1
+        }
+        | _ -> {
+            hold rejected ~ Int = parser_error[]
+        }
+    }
+    give value
+}
+
+act parse_atom[tokens ~ List<Token>, start ~ Int] give ParsedExpr {
+    hold node ~ Expr = Ident["__invalid"]
+    hold current ~ Token = tokens[start]
+    flow current.kind == "integer"
+    | true -> {
+        node = IntLit[parse_integer[current.value]]
+    }
+    | _ -> {
+        flow current.kind == "string"
+        | true -> {
+            node = TextLit[current.value]
+        }
+        | _ -> {
+            flow current.kind == "identifier"
+            | true -> {
+                node = Ident[current.value]
+            }
+            | _ -> {
+                hold rejected ~ Int = parser_error[]
+            }
+        }
+    }
+    give ParsedExpr { node = node, next = start + 1 }
+}
+
+act parse_expression[tokens ~ List<Token>, start ~ Int] give ParsedExpr {
+    hold first ~ ParsedExpr = parse_atom[tokens, start]
+    hold left ~ Expr = first.node
+    hold index ~ Int = first.next
+    flow index < tokens.len && (tokens[index].value == "+" || tokens[index].value == "-") {
+        hold op ~ Text = tokens[index].value
+        hold right_part ~ ParsedExpr = parse_atom[tokens, index + 1]
+        left = Binary[op, left, right_part.node]
+        index = right_part.next
+    }
+    give ParsedExpr { node = left, next = index }
+}
+
+act parse_statement[tokens ~ List<Token>, start ~ Int] give ParsedStmt {
+    hold current ~ Token = tokens[start]
+    hold node ~ Stmt = Give[IntLit[0]]
+    hold index ~ Int = start + 1
+    flow current.value == "hold"
+    | true -> {
+        hold name ~ Text = tokens[index].value
+        index = index + 1
+        flow tokens[index].value == "~"
+        | true -> {
+            index = index + 2
+        }
+        | _ -> {}
+        flow tokens[index].value == "="
+        | true -> { index = index + 1 }
+        | _ -> {
+            hold rejected ~ Int = parser_error[]
+        }
+        hold parsed ~ ParsedExpr = parse_expression[tokens, index]
+        node = Hold[name, parsed.node]
+        index = parsed.next
+    }
+    | _ -> {
+        flow current.value == "give"
+        | true -> {
+            hold parsed ~ ParsedExpr = parse_expression[tokens, index]
+            node = Give[parsed.node]
+            index = parsed.next
+        }
+        | _ -> {
+            hold rejected ~ Int = parser_error[]
+        }
+    }
+    flow index < tokens.len && tokens[index].value == ";" {
+        index = index + 1
+    }
+    give ParsedStmt { node = node, next = index }
+}
+
+act parse_act[tokens ~ List<Token>, start ~ Int] give ParsedAct {
+    hold name ~ Text = tokens[start + 1].value
+    hold params ~ List<Parameter> = empty_list_of[Parameter]
+    hold index ~ Int = start + 3
+    flow tokens[index].value != "]" {
+        hold param_name ~ Text = tokens[index].value
+        flow tokens[index + 1].value == "~"
+        | true -> {}
+        | _ -> {
+            hold rejected ~ Int = parser_error[]
+        }
+        hold param_type ~ Text = tokens[index + 2].value
+        params = push[params, Parameter { name = param_name, type = param_type }]
+        index = index + 3
+        flow tokens[index].value == "," {
+            index = index + 1
+        }
+    }
+    hold ret ~ Text = tokens[index + 2].value
+    flow tokens[index + 1].value == "give" && tokens[index + 3].value == "{"
+    | true -> {}
+    | _ -> {
+        hold rejected ~ Int = parser_error[]
+    }
+    index = index + 4
+    hold body ~ List<Stmt> = empty_list_of[Stmt]
+    flow index < tokens.len && tokens[index].value != "}" {
+        hold parsed ~ ParsedStmt = parse_statement[tokens, index]
+        body = push[body, parsed.node]
+        flow parsed.next > index
+        | true -> { index = parsed.next }
+        | _ -> {
+            hold rejected ~ Int = parser_error[]
+        }
+    }
+    flow index < tokens.len && tokens[index].value == "}"
+    | true -> { index = index + 1 }
+    | _ -> {
+        hold rejected ~ Int = parser_error[]
+    }
+    give ParsedAct {
+        node = Act { name = name, params = params, ret = ret, body = body },
+        next = index
+    }
+}
+
+act parse_program[tokens ~ List<Token>] give Program {
+    hold acts ~ List<Act> = empty_list_of[Act]
+    hold index ~ Int = 0
+    flow index < tokens.len && tokens[index].value != "act" {
+        index = index + 1
+    }
+    flow index < tokens.len {
+        flow tokens[index].value == "act"
+        | true -> {
+            hold parsed ~ ParsedAct = parse_act[tokens, index]
+            acts = push[acts, parsed.node]
+            flow parsed.next > index
+            | true -> { index = parsed.next }
+            | _ -> {
+                hold rejected ~ Int = parser_error[]
+            }
+        }
+        | _ -> {
+            hold rejected ~ Int = parser_error[]
+        }
+    }
+    give Program { acts = acts }
+}

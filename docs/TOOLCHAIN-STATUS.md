@@ -56,11 +56,21 @@ B11 implements the lexer algorithm in examples/compiler/lexer.sx, using Shera fo
 
 See [B10 List building contract](rfc/list-building.md). DSA, lowering, and Text-lowering semantic identifiers and B8 artifact ceilings are unchanged.
 
+## B12 — Shera-authored compiler substrate
+
+B12 adds a pure-Shera recursive tagged AST, a bounded recursive-descent parser, and a C text lowerer. The supported grammar currently covers act declarations with Int parameters, Int/Text literals, identifiers, left-associative + and - expressions, hold, and give. Source modules are examples/compiler/ast.sx, parser.sx, lowering.sx, and the compiler.sx module graph that imports them with the B11 lexer.
+
+The Python harness invokes Shera acts for lexing, parsing, and lowering, then uses cc to compile and execute the generated C artifact. It does not implement parsing or lowering logic.
+
+**Self-hosting is NOT achieved.** The B12 parser cannot yet parse compiler.sx itself: helper calls and control-flow statements in the compiler source are outside the current parser grammar. The v1 -> compiler.sx -> v2 litmus therefore remains BLOCKED; no compiler_v1/compiler_v2 success or Python-removal claim is made. The Python parser/checker/DSA/lowering/CLI remain part of the bootstrap toolchain.
+
+AST recursive variants use `shape` (the language construct for tagged unions) and data records use `form`. Recursive DSA obligations may remain UNKNOWN; runtime guards are not elided. No DSA/lowering/Text-lowering semantic identifier is bumped and B8 budgets are unchanged.
+
 ## Path to Self-Hosting
 
-B10 generic List<T> accumulation in the checker/interpreter and B11's Shera-authored lexer are foundations for eventually writing Shera's own compiler in Shera. The current C/Python toolchain remains the bootstrap loader, parser, checker, DSA, lowering, and CLI; B11 does not replace those components. Later milestones must still implement the language-level compiler front end, type checking, lowering, bootstrap chain, and reproducible compiler artifacts.
+B10 generic List<T>, B11's Shera-authored lexer, and the B12 AST/parser/lowerer are incremental foundations toward compiling Shera in Shera. B12 currently supports only a bounded bootstrap grammar. The v1 -> compiler.sx -> v2 self-hosting litmus has not passed.
 
-**Self-hosting is not complete.** The B11 lexer source is Shera, but its parsing, checking, and execution still use the existing bootstrap toolchain. Native/WASM generic List lowering and full compiler self-hosting remain OPEN. Recursive form/shape values are runtime-valid, their symbolic DSA proof status is UNKNOWN, and non-Int List instantiations remain outside the DSA fragment; runtime guards remain active.
+**Self-hosting is not complete.** The Python parser/checker/DSA/lowering/CLI remain in the bootstrap loop. B12 does not remove Python from compilation and does not make the toolchain zero-Python. Extending the Shera parser and lowerer to parse and compile their own source is still OPEN. Recursive AST DSA obligations remain UNKNOWN with runtime guards retained.
 
 ## OPEN boundaries
 

@@ -1,0 +1,44 @@
+realm examples.compiler.ast
+
+shape Expr {
+    IntLit[val ~ Int],
+    TextLit[val ~ Text],
+    Ident[name ~ Text],
+    Binary[op ~ Text, left ~ Expr, right ~ Expr],
+}
+
+shape Stmt {
+    Hold[name ~ Text, val ~ Expr],
+    Give[val ~ Expr],
+}
+
+form Parameter {
+    name ~ Text,
+    type ~ Text,
+}
+
+form Act {
+    name ~ Text,
+    params ~ List<Parameter>,
+    ret ~ Text,
+    body ~ List<Stmt>,
+}
+
+form Program {
+    acts ~ List<Act>,
+}
+
+form ParsedExpr {
+    node ~ Expr,
+    next ~ Int,
+}
+
+form ParsedStmt {
+    node ~ Stmt,
+    next ~ Int,
+}
+
+form ParsedAct {
+    node ~ Act,
+    next ~ Int,
+}

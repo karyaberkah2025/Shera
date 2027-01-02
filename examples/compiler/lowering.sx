@@ -1,0 +1,67 @@
+realm examples.compiler.lowering
+bring examples.compiler.ast
+
+act int_to_text[value ~ Int] give Text {
+    give flow value < 10 then text_from_byte[value + 48] else int_to_text[value / 10] + text_from_byte[(value % 10) + 48]
+}
+
+act lower_expression[expr ~ Expr] give Text {
+    flow expr
+    | IntLit[value] -> { give int_to_text[value] }
+    | TextLit[value] -> { give "\"" + value + "\"" }
+    | Ident[name] -> { give name }
+    | Binary[op, left, right] -> {
+        give "(" + lower_expression[left] + " " + op + " " + lower_expression[right] + ")"
+    }
+    | _ -> {
+        give "0"
+    }
+}
+
+act lower_statement[stmt ~ Stmt] give Text {
+    flow stmt
+    | Hold[name, value] -> {
+        give "int64_t " + name + " = " + lower_expression[value] + ";\n"
+    }
+    | Give[value] -> {
+        give "return " + lower_expression[value] + ";\n"
+    }
+    | _ -> { give "" }
+}
+
+act lower_parameters[params ~ List<Parameter>] give Text {
+    hold output ~ Text = ""
+    hold index ~ Int = 0
+    flow index < params.len {
+        flow index > 0
+        | true -> { output = output + ", " }
+        | _ -> {}
+        output = output + "int64_t " + params[index].name
+        index = index + 1
+    }
+    give output
+}
+
+act lower_body[body ~ List<Stmt>] give Text {
+    hold output ~ Text = ""
+    hold index ~ Int = 0
+    flow index < body.len {
+        output = output + lower_statement[body[index]]
+        index = index + 1
+    }
+    give output
+}
+
+act lower_act[act ~ Act] give Text {
+    give "int64_t shera_act_" + act.name + "(" + lower_parameters[act.params] + ") {\n" + lower_body[act.body] + "}\n"
+}
+
+act lower_to_c[prog ~ Program] give Text {
+    hold output ~ Text = "#include <stdint.h>\n"
+    hold index ~ Int = 0
+    flow index < prog.acts.len {
+        output = output + lower_act[prog.acts[index]]
+        index = index + 1
+    }
+    give output
+}
