@@ -12,6 +12,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: SIP-6A bootstrap fixed-point build (diagnostic)
+        timeout-minutes: 4
+        run: timeout 180s sh -x selfhost/build.sh
+      - name: SIP-6A multi-file positive and negative tests (diagnostic)
+        timeout-minutes: 4
+        run: timeout 180s sh -x selfhost/test.sh
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -193,7 +199,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest tests.test_e6_dx -v
-          python -m unittest discover -v
+          python -m unittest discover -s tests
 
       - name: SSSV Phase 2 bounded prototype acceptance (documented limits)
         run: python -m unittest tests.sssv_phase2.test_sssv_p2 -v

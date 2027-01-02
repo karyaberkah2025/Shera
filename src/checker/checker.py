@@ -4,7 +4,7 @@ from src.ast.nodes import *
 
 BUILTIN_TYPE_NAMES = {"List", "Option", "Result"}
 BUILTIN_VARIANT_NAMES = {"OptionNone", "OptionSome", "ResultOk", "ResultErr"}
-BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map", "byte_at", "slice", "text_from_byte", "empty_list", "empty_list_of", "push"}
+BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map", "byte_at", "slice", "text_from_byte", "empty_list", "empty_list_of", "push", "__shc_entry_path", "__shc_file_exists", "__shc_read_file"}
 LIST_CAPACITY = 1024
 
 
@@ -1048,6 +1048,21 @@ class Checker:
                     if actual and not compatible(actual,want):
                         self.error(f"{name}: argument {index} expected {want}, got {actual}")
                 return "Int" if name=="byte_at" else "Text"
+            if target.kind=="ident" and target.value in ("__shc_entry_path","__shc_file_exists","__shc_read_file"):
+                name=target.value
+                if self.p.realm != "selfhost.shc":
+                    self.error(f"{name} is a private compiler intrinsic")
+                    return "Unknown"
+                arity=0 if name=="__shc_entry_path" else 1
+                if len(e.children)-1!=arity:
+                    self.error(f"{name}: expected {arity} argument(s), got {len(e.children)-1}")
+                    return "Unknown"
+                if arity:
+                    actual=self.infer(e.children[1],env,allow_result,allow_old)
+                    if actual and not compatible(actual,"Text"):
+                        self.error(f"{name}: argument 1 expected Text, got {actual}")
+                        return "Unknown"
+                return "Bool" if name=="__shc_file_exists" else "Text"
             if target.kind=="member" and target.value=="contains":
                 if len(e.children)!=2:
                     self.error("Text.contains expects exactly one Text argument")
