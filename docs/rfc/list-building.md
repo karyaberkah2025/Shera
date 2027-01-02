@@ -35,7 +35,7 @@ form Token {
 
 act token_accumulator [] give List<Token> {
     hold empty ~ List<Token> = empty_list_of[Token]
-    hold token ~ Token = Token { kind = "IDENT", value = "x", line = 1, col = 1 }
+    hold token ~ Token = Token { kind = "identifier", value = "x", line = 1, col = 1 }
     give push[empty, token]
 }
 ```

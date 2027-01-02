@@ -14,21 +14,21 @@ from src.parser.parser import parse
 LEXER_PATH = Path(__file__).resolve().parents[1] / "examples" / "compiler" / "lexer.sx"
 SAMPLE = "act main [] give Int { hold x = 1; give x }"
 EXPECTED = [
-    ("KEYWORD", "act"),
-    ("IDENT", "main"),
-    ("LBRACKET", "["),
-    ("RBRACKET", "]"),
-    ("KEYWORD", "give"),
-    ("IDENT", "Int"),
-    ("LBRACE", "{"),
-    ("KEYWORD", "hold"),
-    ("IDENT", "x"),
-    ("EQUAL", "="),
-    ("NUMBER", "1"),
-    ("SEMICOLON", ";"),
-    ("KEYWORD", "give"),
-    ("IDENT", "x"),
-    ("RBRACE", "}"),
+    ("keyword", "act"),
+    ("identifier", "main"),
+    ("left_bracket", "["),
+    ("right_bracket", "]"),
+    ("keyword", "give"),
+    ("identifier", "Int"),
+    ("left_brace", "{"),
+    ("keyword", "hold"),
+    ("identifier", "x"),
+    ("assignment", "="),
+    ("integer", "1"),
+    ("semicolon", ";"),
+    ("keyword", "give"),
+    ("identifier", "x"),
+    ("right_brace", "}"),
 ]
 EXPECTED_COLUMNS = [1, 5, 10, 11, 13, 18, 22, 24, 29, 31, 33, 34, 36, 41, 43]
 
@@ -58,18 +58,18 @@ class B11SheraLexerTests(unittest.TestCase):
         numeric = self.tokenize("act 123invalid")
         self.assertEqual(
             [(item["kind"], item["value"]) for item in numeric],
-            [("KEYWORD", "act"), ("ERROR", "123invalid")],
+            [("keyword", "act"), ("error", "123invalid")],
         )
         unterminated = self.tokenize('act "unterminated')
         self.assertEqual(
             [(item["kind"], item["value"]) for item in unterminated],
-            [("KEYWORD", "act"), ("ERROR", '"unterminated')],
+            [("keyword", "act"), ("error", '"unterminated')],
         )
         print("B11 NEGATIVE PASS: numeric identifier and unterminated string emit ERROR")
 
     def test_columns_advance_by_utf8_codepoint_not_byte(self):
         tokens = self.tokenize("é act")
-        self.assertEqual(tokens[0]["kind"], "ERROR")
+        self.assertEqual(tokens[0]["kind"], "error")
         self.assertEqual(tokens[0]["value"], "é")
         self.assertEqual(tokens[0]["col"], 1)
         self.assertEqual(tokens[1]["value"], "act")

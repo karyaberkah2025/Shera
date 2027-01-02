@@ -44,7 +44,7 @@ act utf8_width[first_byte ~ Int] give Int {
 }
 
 act punctuation_kind[b ~ Int] give Text {
-    give flow b == 91 then "LBRACKET" else flow b == 93 then "RBRACKET" else flow b == 123 then "LBRACE" else flow b == 125 then "RBRACE" else flow b == 40 then "LPAREN" else flow b == 41 then "RPAREN" else flow b == 61 then "EQUAL" else flow b == 59 then "SEMICOLON" else flow b == 44 then "COMMA" else flow b == 46 then "DOT" else flow b == 43 then "PLUS" else flow b == 45 then "MINUS" else flow b == 60 then "LESS" else flow b == 62 then "GREATER" else flow b == 33 then "BANG" else "ERROR"
+    give flow b == 91 then "left_bracket" else flow b == 93 then "right_bracket" else flow b == 123 then "left_brace" else flow b == 125 then "right_brace" else flow b == 40 then "left_parenthesis" else flow b == 41 then "right_parenthesis" else flow b == 61 then "assignment" else flow b == 59 then "semicolon" else flow b == 44 then "comma" else flow b == 46 then "dot" else flow b == 43 then "plus" else flow b == 45 then "minus" else flow b == 60 then "less_than" else flow b == 62 then "greater_than" else flow b == 33 then "bang" else "error"
 }
 
 act tokenize[source ~ Text] give List<Token> {
@@ -83,7 +83,7 @@ act tokenize[source ~ Text] give List<Token> {
                     col = col + 1
                 }
                 hold word ~ Text = slice[source, start, index]
-                hold token_kind ~ Text = flow is_keyword[word] then "KEYWORD" else "IDENT"
+                hold token_kind ~ Text = flow is_keyword[word] then "keyword" else "identifier"
                 tokens = push[tokens, Token { kind = token_kind, value = word, line = line, col = start_col }]
             }
             | _ -> {
@@ -102,11 +102,11 @@ act tokenize[source ~ Text] give List<Token> {
                             col = col + 1
                         }
                         hold invalid_word ~ Text = slice[source, start, index]
-                        tokens = push[tokens, Token { kind = "ERROR", value = invalid_word, line = line, col = start_col }]
+                        tokens = push[tokens, Token { kind = "error", value = invalid_word, line = line, col = start_col }]
                     }
                     | _ -> {
                         hold number_text ~ Text = slice[source, start, index]
-                        tokens = push[tokens, Token { kind = "NUMBER", value = number_text, line = line, col = start_col }]
+                        tokens = push[tokens, Token { kind = "integer", value = number_text, line = line, col = start_col }]
                     }
                 }
                 | _ -> {
@@ -125,11 +125,11 @@ act tokenize[source ~ Text] give List<Token> {
                             hold string_value ~ Text = slice[source, string_start, index]
                             index = index + 1
                             col = col + 1
-                            tokens = push[tokens, Token { kind = "STRING", value = string_value, line = line, col = start_col }]
+                            tokens = push[tokens, Token { kind = "string", value = string_value, line = line, col = start_col }]
                         }
                         | _ -> {
                             hold invalid_string ~ Text = slice[source, start, index]
-                            tokens = push[tokens, Token { kind = "ERROR", value = invalid_string, line = line, col = start_col }]
+                            tokens = push[tokens, Token { kind = "error", value = invalid_string, line = line, col = start_col }]
                         }
                     }
                     | _ -> {
@@ -148,7 +148,7 @@ act tokenize[source ~ Text] give List<Token> {
 }
 
 act token_list_cow[] give Bool {
-    hold token ~ Token = Token { kind = "IDENT", value = "x", line = 1, col = 1 }
+    hold token ~ Token = Token { kind = "identifier", value = "x", line = 1, col = 1 }
     hold source ~ List<Token> = empty_list_of[Token]
     hold first ~ List<Token> = push[source, token]
     hold alias ~ List<Token> = first
