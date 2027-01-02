@@ -341,4 +341,285 @@ act skip_braces[src ~ Text, first ~ Tok] give Tok {
         flow t.kind == "eof"
         | true -> {
             hold bad ~ Int = err[t, "unterminated block"]
-   
+        }
+        | _ -> {}
+        flow is_sym[t, "{"]
+        | true -> { depth = depth + 1 }
+        | _ -> {}
+        flow is_sym[t, "}"]
+        | true -> { depth = depth - 1 }
+        | _ -> {}
+    }
+    give adv[src, t]
+}
+
+act skip_realm[src ~ Text] give Tok {
+    hold t ~ Tok = lex[src, 0, 1]
+    flow is_word[t, "realm"]
+    | true -> {}
+    | _ -> {
+        hold bad ~ Int = err[t, "expected realm"]
+    }
+    t = adv[src, adv[src, t]]
+    flow is_sym[t, "."] {
+        t = adv[src, adv[src, t]]
+    }
+    give t
+}
+
+act new_type_name[c ~ Ctx, t ~ Tok] give Text {
+    hold name ~ Text = ident[t]
+    flow find_form[c, name] >= 0 || find_shape[c, name] >= 0
+    | true -> {
+        hold bad ~ Int = err[t, "duplicate type"]
+    }
+    | _ -> {}
+    give name
+}
+
+## Pass 1: collect every signature so declaration order does not matter.
+act collect[src ~ Text] give Ctx {
+    hold forms ~ List<FormSig> = empty_list_of[FormSig]
+    hold shapes ~ List<Text> = empty_list_of[Text]
+    hold variants ~ List<VarSig> = empty_list_of[VarSig]
+    hold acts ~ List<ActSig> = empty_list_of[ActSig]
+    hold t ~ Tok = skip_realm[src]
+    flow t.kind != "eof" {
+        hold c ~ Ctx = Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
+        flow is_word[t, "form"]
+        | true -> {
+            hold at ~ Tok = adv[src, t]
+            hold name ~ Text = new_type_name[c, at]
+            hold fs ~ Fields = parse_fields[src, expect[src, adv[src, at], "{"], "}"]
+            forms = push[forms, FormSig { name = name, fields = fs.items }]
+            t = fs.tok
+        }
+        | _ -> {
+            flow is_word[t, "shape"]
+            | true -> {
+                hold at ~ Tok = adv[src, t]
+                hold owner ~ Text = new_type_name[c, at]
+                shapes = push[shapes, owner]
+                t = expect[src, adv[src, at], "{"]
+                hold tag ~ Int = 0
+                flow !is_sym[t, "}"] {
+                    hold vname ~ Text = ident[t]
+                    hold seen ~ Ctx = Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
+                    flow find_variant[seen, vname] >= 0
+                    | true -> {
+                        hold bad ~ Int = err[t, "duplicate variant"]
+                    }
+                    | _ -> {}
+                    t = adv[src, t]
+                    hold payload ~ List<Bind> = empty_list_of[Bind]
+                    flow is_sym[t, "["]
+                    | true -> {
+                        hold fs ~ Fields = parse_fields[src, adv[src, t], "]"]
+                        payload = fs.items
+                        t = fs.tok
+                    }
+                    | _ -> {}
+                    variants = push[variants, VarSig { name = vname, owner = owner, tag = tag, fields = payload }]
+                    tag = tag + 1
+                    flow is_sym[t, ","]
+                    | true -> { t = adv[src, t] }
+                    | _ -> {}
+                }
+                t = adv[src, t]
+            }
+            | _ -> {
+                flow is_word[t, "act"]
+                | true -> {
+                    hold at ~ Tok = adv[src, t]
+                    hold name ~ Text = ident[at]
+                    flow find_act[c, name] >= 0 || name == "byte_at" || name == "slice" || name == "text_from_byte" || name == "push" || name == "empty_list_of"
+                    | true -> {
+                        hold bad ~ Int = err[at, "duplicate or builtin act name"]
+                    }
+                    | _ -> {}
+                    hold fs ~ Fields = parse_fields[src, expect[src, adv[src, at], "["], "]"]
+                    flow is_word[fs.tok, "give"]
+                    | true -> {}
+                    | _ -> {
+                        hold bad ~ Int = err[fs.tok, "expected give"]
+                    }
+                    hold ret ~ R = parse_type[src, adv[src, fs.tok]]
+                    acts = push[acts, ActSig { name = name, params = fs.items, ret = ret.ty }]
+                    t = skip_braces[src, ret.tok]
+                }
+                | _ -> {
+                    hold bad ~ Int = err[t, "unsupported top-level declaration"]
+                }
+            }
+        }
+    }
+    give Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
+}
+
+## ---------- expressions ----------
+
+act prec[t ~ Tok] give Int {
+    flow t.kind != "sym"
+    | true -> { give 0 }
+    | _ -> {}
+    hold o ~ Text = t.val
+    flow o == "||"
+    | true -> { give 2 }
+    | _ -> {}
+    flow o == "&&"
+    | true -> { give 3 }
+    | _ -> {}
+    flow o == "==" || o == "!=" || o == "<" || o == "<=" || o == ">" || o == ">="
+    | true -> { give 4 }
+    | _ -> {}
+    flow o == "+" || o == text_from_byte[45]
+    | true -> { give 5 }
+    | _ -> {}
+    flow o == "*" || o == "/" || o == "%"
+    | true -> { give 6 }
+    | _ -> {}
+    give 0
+}
+
+act binary_code[op ~ Text, a ~ R, b ~ R, t ~ Tok] give R {
+    flow op == "&&" || op == "||"
+    | true -> {
+        hold x ~ Int = need["Bool", a.ty, t]
+        hold y ~ Int = need["Bool", b.ty, t]
+        give R { ty = "Bool", code = "((V)(" + a.code + " " + op + " " + b.code + "))", tok = b.tok }
+    }
+    | _ -> {}
+    hold same ~ Int = need[a.ty, b.ty, t]
+    flow op == "==" || op == "!="
+    | true -> {
+        flow a.ty == "Text"
+        | true -> {
+            hold neg ~ Text = flow op == "!=" then text_from_byte[33] else ""
+            give R { ty = "Bool", code = "((V)" + neg + "sh_eq(" + a.code + ", " + b.code + "))", tok = b.tok }
+        }
+        | _ -> {}
+        flow a.ty == "Int" || a.ty == "Bool"
+        | true -> { give R { ty = "Bool", code = "((V)(" + a.code + " " + op + " " + b.code + "))", tok = b.tok } }
+        | _ -> {
+            hold bad ~ Int = err[t, "== supports Int, Bool, Text"]
+        }
+    }
+    | _ -> {}
+    flow op == "+" && a.ty == "Text"
+    | true -> { give R { ty = "Text", code = "sh_concat(" + a.code + ", " + b.code + ")", tok = b.tok } }
+    | _ -> {}
+    hold num_only ~ Int = need["Int", a.ty, t]
+    flow op == "<" || op == "<=" || op == ">" || op == ">="
+    | true -> { give R { ty = "Bool", code = "((V)(" + a.code + " " + op + " " + b.code + "))", tok = b.tok } }
+    | _ -> {}
+    hold fn ~ Text = "sh_mod"
+    flow op == "+"
+    | true -> { fn = "sh_add" }
+    | _ -> {}
+    flow op == text_from_byte[45]
+    | true -> { fn = "sh_sub" }
+    | _ -> {}
+    flow op == "*"
+    | true -> { fn = "sh_mul" }
+    | _ -> {}
+    flow op == "/"
+    | true -> { fn = "sh_div" }
+    | _ -> {}
+    give R { ty = "Int", code = fn + "(" + a.code + ", " + b.code + ")", tok = b.tok }
+}
+
+act expr[src ~ Text, c ~ Ctx, env ~ List<Bind>, first ~ Tok, min ~ Int] give R {
+    hold left ~ R = unary[src, c, env, first]
+    flow prec[left.tok] >= min {
+        hold op ~ Tok = left.tok
+        hold right ~ R = expr[src, c, env, adv[src, op], prec[op] + 1]
+        left = binary_code[op.val, left, right, op]
+    }
+    give left
+}
+
+act unary[src ~ Text, c ~ Ctx, env ~ List<Bind>, t ~ Tok] give R {
+    flow is_sym[t, text_from_byte[45]]
+    | true -> {
+        hold a ~ R = unary[src, c, env, adv[src, t]]
+        hold x ~ Int = need["Int", a.ty, t]
+        give R { ty = "Int", code = "sh_sub((V)0, " + a.code + ")", tok = a.tok }
+    }
+    | _ -> {}
+    flow is_sym[t, text_from_byte[33]]
+    | true -> {
+        hold a ~ R = unary[src, c, env, adv[src, t]]
+        hold x ~ Int = need["Bool", a.ty, t]
+        give R { ty = "Bool", code = "((V)!" + a.code + ")", tok = a.tok }
+    }
+    | _ -> {}
+    give postfix[src, c, env, t]
+}
+
+act postfix[src ~ Text, c ~ Ctx, env ~ List<Bind>, first ~ Tok] give R {
+    hold x ~ R = primary[src, c, env, first]
+    flow is_sym[x.tok, "."] || is_sym[x.tok, "["] {
+        flow is_sym[x.tok, "."]
+        | true -> {
+            hold at ~ Tok = adv[src, x.tok]
+            flow is_word[at, "len"] && (x.ty == "Text" || is_list[x.ty])
+            | true -> {
+                hold fn ~ Text = flow x.ty == "Text" then "sh_text_len(" else "sh_list_len("
+                x = R { ty = "Int", code = fn + x.code + ")", tok = adv[src, at] }
+            }
+            | _ -> {
+                hold k ~ Int = find_form[c, x.ty]
+                flow k < 0
+                | true -> {
+                    hold bad ~ Int = err[at, "no fields on type " + x.ty]
+                }
+                | _ -> {}
+                hold fields ~ List<Bind> = c.forms[k].fields
+                hold j ~ Int = find_bind[fields, at.val]
+                flow j < 0
+                | true -> {
+                    hold bad ~ Int = err[at, "unknown field"]
+                }
+                | _ -> {}
+                x = R { ty = fields[j].ty, code = "SH_F(" + x.code + ", " + num[j] + ")", tok = adv[src, at] }
+            }
+        }
+        | _ -> {
+            flow is_list[x.ty]
+            | true -> {}
+            | _ -> {
+                hold bad ~ Int = err[x.tok, "only a List can be indexed"]
+            }
+            hold i ~ R = expr[src, c, env, adv[src, x.tok], 1]
+            hold y ~ Int = need["Int", i.ty, x.tok]
+            x = R { ty = elem_of[x.ty], code = "sh_list_get(" + x.code + ", " + i.code + ")", tok = expect[src, i.tok, "]"] }
+        }
+    }
+    give x
+}
+
+## Parses `a, b]` where first is the token after `[`.
+act args[src ~ Text, c ~ Ctx, env ~ List<Bind>, first ~ Tok] give Args {
+    hold codes ~ List<Text> = empty_list_of[Text]
+    hold tys ~ List<Text> = empty_list_of[Text]
+    hold t ~ Tok = first
+    flow !is_sym[t, "]"] {
+        hold a ~ R = expr[src, c, env, t, 1]
+        codes = push[codes, a.code]
+        tys = push[tys, a.ty]
+        t = a.tok
+        flow is_sym[t, ","]
+        | true -> { t = adv[src, t] }
+        | _ -> {
+            flow is_sym[t, "]"]
+            | true -> {}
+            | _ -> {
+                hold bad ~ Int = err[t, "expected , or ]"]
+            }
+        }
+    }
+    give Args { codes = codes, tys = tys, tok = adv[src, t] }
+}
+
+act join[items ~ List<Text>] give Text {
+    hold out
