@@ -526,7 +526,7 @@ act find_module[items ~ List<Module>, realm_name ~ Text] give Int {
 ## Dependencies are visited before their importer. Active-path membership rejects cycles.
 act visit_module[module ~ Module, modules ~ List<Module>, active ~ List<Text>, via ~ Tok] give List<Module> {
     flow find_text[active, module.module_realm] >= 0
-    | true -> { hold bad ~ Int = err[via, "cyclic bring is not supported"] }
+    | true -> { hold bad ~ Int = err[via, "cyclic import_decl is not supported"] }
     | _ -> {}
     flow find_module[modules, module.module_realm] >= 0
     | true -> { give modules }
@@ -537,18 +537,18 @@ act visit_module[module ~ Module, modules ~ List<Module>, active ~ List<Text>, v
     hold next_active ~ List<Text> = push[active, module.module_realm]
     hold out ~ List<Module> = modules
     hold i ~ Int = 0
-    flow i < module.brings.len {
-        hold bring ~ Bring = module.brings[i]
-        hold path ~ Text = path_for_realm[bring.target_realm]
+    flow i < module.import_decls.len {
+        hold import_decl ~ Bring = module.import_decls[i]
+        hold path ~ Text = path_for_realm[import_decl.target_realm]
         flow __shc_file_exists[path]
         | true -> {}
-        | _ -> { hold bad ~ Int = err[bring.tok, "missing realm " + bring.target_realm + " (expected " + path + ")"] }
+        | _ -> { hold bad ~ Int = err[import_decl.tok, "missing realm " + import_decl.target_realm + " (expected " + path + ")"] }
         hold dependency ~ Module = parse_module[__shc_read_file[path], path]
         hold expected ~ Text = realm_from_path[path, dependency.first]
-        flow dependency.module_realm == expected && dependency.module_realm == bring.target_realm
+        flow dependency.module_realm == expected && dependency.module_realm == import_decl.target_realm
         | true -> {}
-        | _ -> { hold bad ~ Int = err[dependency.realm_tok, "realm/path mismatch: expected " + bring.target_realm + ", got " + dependency.module_realm] }
-        out = visit_module[dependency, out, next_active, bring.tok]
+        | _ -> { hold bad ~ Int = err[dependency.realm_tok, "realm/path mismatch: expected " + import_decl.target_realm + ", got " + dependency.module_realm] }
+        out = visit_module[dependency, out, next_active, import_decl.tok]
         i = i + 1
     }
     give push[out, module]
@@ -565,9 +565,9 @@ act find_selection[items ~ List<Selection>, realm_name ~ Text] give Int {
     give 0 - 1
 }
 
-act add_names[old ~ List<Text>, extra ~ List<Text>] give List<Text> {
-    hold out ~ List<Text> = old
-    hold i ~ Int = 0
+act add_names[previous ~ List<Text>, extra ~ List<Text>] give List<Text> {
+    hprevious out ~ List<Text> = previous
+    hprevious i ~ Int = 0
     flow i < extra.len {
         flow find_text[out, extra[i]] >= 0
         | true -> {}
@@ -578,8 +578,8 @@ act add_names[old ~ List<Text>, extra ~ List<Text>] give List<Text> {
 }
 
 act replace_selection[items ~ List<Selection>, index ~ Int, value ~ Selection] give List<Selection> {
-    hold out ~ List<Selection> = empty_list_of[Selection]
-    hold i ~ Int = 0
+    hprevious out ~ List<Selection> = empty_list_of[Selection]
+    hprevious i ~ Int = 0
     flow i < items.len {
         out = push[out, flow i == index then value else items[i]]
         i = i + 1
