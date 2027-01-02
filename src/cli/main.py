@@ -1662,7 +1662,7 @@ def cmd_build_native(args):
         "compiler_sha256": hashlib.sha256(Path(compiler).resolve().read_bytes()).hexdigest(),
         "flags": flags,
         "artifact_profile": artifact_profile,
-        "post_link": ["strip --strip-all"] if target == "native" and exe_mode and artifact_profile == "optimized" else (["linker --strip-debug"] if target == "native" and not exe_mode else []),
+        "post_link": ["strip --strip-all"] if target == "native" and exe_mode and artifact_profile == "optimized" else [],
         "source_date_epoch": int(source_date_epoch),
         "policy": "strict" if strict_policy else "development",
         "binary_label": "unverified" if getattr(args, "tier", 2) == 1 else "verified-partial",
