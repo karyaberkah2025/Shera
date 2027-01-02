@@ -30,3 +30,35 @@ This entry records source inspection and planning only. No compiler, parser, run
 ### Next
 
 Reconcile pending work with the current main branch, inventory the canonical grammar and parser/AST acceptance corpus, then propose the smallest SIP-1 native front-end slice with measurable parity gates.
+
+
+## 2027-01-02 — SIP-1A native lexer first implementation slice
+
+**Status:** IMPLEMENTED IN BRANCH; awaiting CI and differential review. Not a completed SIP-1 milestone.
+
+### Implementation
+- Added a C lexer API in `native/shera_lexer.h` and implementation in `native/shera_lexer.c`.
+- Added the native `shera lex <source.sx>` command to the standalone binary entry point.
+- Added native lexer unit acceptance at `native/tests/test_lexer.c`, covering keywords, token positions, comments, string tokens, invalid characters, unterminated strings, and unterminated block comments.
+- Added the native lexer source to the standalone binary build and a dedicated CI step.
+
+### Explicit compatibility boundary
+- This is a first bounded ASCII-identifier lexer slice, not full parity with the Python lexer.
+- The Python lexer currently uses Unicode-aware `isalpha/is alnum` behavior. This native slice accepts ASCII identifiers only; Unicode identifier parity remains OPEN.
+- String token payloads preserve their escaped source bytes; Python lexer token values decode escapes. Escape-decoding parity remains OPEN.
+- Native token columns count source bytes. Unicode code-point column parity remains OPEN.
+- The lexer does not yet establish full source UTF-8 validation or complete grammar parity.
+- No parser, checker, DSA, or self-hosted compiler capability is claimed.
+
+### Evidence
+- Implementation commit: `f98ac36b6220e9abea5ba2cbec5b225ae50e076f` (initial PR head; corrective commit pending).
+- GitHub Actions Runner: #946 — FAILED in the unified acceptance pack; lexer-specific gate passed.
+- Unit assertions: lexer-specific CI step passed; two downstream integration regressions identified (F3-CD manifest hash expectation and F4 C-source domain placement).
+- This history entry is intentionally not marked GREEN until Runner API confirms a successful run whose `head_sha` matches the final commit.
+
+
+### CI diagnosis and corrective work — 2027-01-02
+- Runner #946 completed with `conclusion=failure`; the native lexer acceptance step itself passed.
+- F3-CD exposed a stale assertion: adding `native/shera_lexer.h` correctly caused its digest to enter `header_hashes` and the aggregate signed `source_files_hash`. The test is being corrected to verify the aggregate hash formula and the exact lexer-header digest, rather than incorrectly requiring aggregate and Shera-source-only hashes to be identical.
+- F4 hygiene exposed that a C test fixture was placed under `tests/`, outside the repository's permitted native implementation domains. The fixture is moved under `native/tests/`; the test policy itself is not weakened.
+- This correction preserves the trust boundary: native headers remain included in signed provenance, and the F4 source-domain restriction remains intact.

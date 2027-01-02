@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from src.cli.main import _execute_native_fd
 from src.ledger.native_auth import NativeAuthenticationError
+from src.ledger.trust import sha256_payload
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,7 +87,23 @@ class F3CDAuthenticityAndReproducibilityTests(unittest.TestCase):
     def test_signed_sidecar_covers_artifact_sources_proofs_toolchain_and_c_inputs(self):
         manifest = self.manifest
         self.assertEqual(manifest["signature"]["algorithm"], "Ed25519")
-        self.assertEqual(manifest["source_files_hash"], manifest["shera_source_files_hash"])
+        native_implementation_files = {
+            **manifest["link_source_hashes"],
+            **manifest["header_hashes"],
+        }
+        expected_aggregate = (
+            sha256_payload({
+                "shera_source_files_hash": manifest["shera_source_files_hash"],
+                "native_implementation_files": dict(sorted(native_implementation_files.items())),
+            })
+            if native_implementation_files
+            else manifest["shera_source_files_hash"]
+        )
+        self.assertEqual(manifest["source_files_hash"], expected_aggregate)
+        self.assertEqual(
+            manifest["header_hashes"]["native/shera_lexer.h"],
+            hashlib.sha256((ROOT / "native/shera_lexer.h").read_bytes()).hexdigest(),
+        )
         self.assertTrue(manifest["dsa_semantics"])
         self.assertTrue(manifest["lowering_semantics"])
         self.assertTrue(manifest["toolchain"])
