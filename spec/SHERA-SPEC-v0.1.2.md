@@ -115,11 +115,16 @@ M2 menjawab pertanyaan terbatas: seberapa baik model yang diuji mengerjakan task
 
 ## 5. STRUKTUR LEKSIKAL
 
-- Encoding: UTF-8. **ASCII-first**: seluruh konstruk inti dapat diketik dengan ASCII.
-- Komentar: `-- satu baris`, `--[[ blok ]]`.
-- Identifier: `[A-Za-z_][A-Za-z0-9_]*`. Case-sensitive.
-- Literal: angka desimal (`42`, `-7`), teks (`"halo"`), boolean (`true`, `false`).
-- Pemisah pernyataan: baris baru **atau** `;` (opsional). Blok memakai `{ }`.
+Ketentuan pada bagian ini adalah kontrak leksikal kanonik bagi seluruh implementasi Shera. Lexer Python dan lexer native wajib menghasilkan stream token yang sama: `(kind, value, line, column)`. Posisi baris dan kolom dimulai dari 1.
+
+- **Encoding:** seluruh berkas sumber wajib UTF-8 yang valid. Input UTF-8 malformed, overlong encoding, surrogate, dan code point di atas U+10FFFF ditolak sebelum tokenisasi dengan kategori kesalahan `invalid UTF-8 input`. **ASCII-first** berarti seluruh konstruk inti ditulis dengan ASCII; teks dan komentar boleh memuat Unicode yang valid.
+- **Identifier:** pola tepat `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive. Huruf dan digit non-ASCII bukan bagian identifier dan tidak boleh diterima sebagai identifier.
+- **Number:** literal bilangan desimal memakai digit ASCII `[0-9]+` saja. Digit Unicode/non-ASCII ditolak sebagai karakter yang tidak sah.
+- **Text:** literal teks dibuka dan ditutup dengan tanda kutip ganda (`"`). Nilai token `TEXT` adalah **nilai terdekode**, bukan ejaan sumber: escape diubah menjadi karakter hasilnya. Hanya escape berikut yang sah: `\\n` (LF), `\\r` (CR), `\\t` (TAB), `\\"` (kutip ganda), dan `\\\\` (backslash). Escape lain ditolak. LF atau CR mentah di dalam literal teks ditolak; newline hanya boleh direpresentasikan melalui escape yang sah.
+- **Komentar:** `///` dan `##` adalah komentar dokumentasi satu baris; `--` adalah komentar satu baris; `--[[ ... ]]` adalah komentar blok. Keempat bentuk sah dan dibuang oleh lexer (tidak menghasilkan token).
+- **Posisi:** `line` dan `column` adalah posisi awal token, 1-based. Kolom menghitung **Unicode code point**, bukan byte UTF-8. Setiap code point menambah kolom satu; LF menambah baris dan mengatur kolom kembali ke 1. Byte UTF-8 dalam satu code point tidak menambah kolom lebih dari satu.
+- **Literal lain:** boolean adalah `true` dan `false`; tanda minus adalah operator unary, bukan bagian dari token `NUMBER`.
+- **Pemisah pernyataan:** baris baru atau `;` (opsional). Blok memakai `{ }`.
 
 ### 5.1 Kata Kunci Final v0.1
 | Keyword | Fungsi | Alasan Pemilihan |

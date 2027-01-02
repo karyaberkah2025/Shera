@@ -142,3 +142,37 @@ The parser constructs owned ASTs for the compilation unit and declared top-level
 
 ### Next
 SIP-1D: parse native act-body statements into a structured statement AST, beginning with hold/assignment/give/assumed/proof and expression statements, then add flow/loop/iter/match in a separate bounded slice with differential tests against the Python parser. Do not route build/check/verify through the native parser until the required syntax and semantic parity gates pass.
+
+
+## 2027-01-02 — SIP-1A-P canonical lexical contract and differential gate
+
+**Status:** IMPLEMENTED; acceptance is conditional on the matching-head GitHub Actions run recorded by this change.
+
+### Locked contract — spec §5
+- UTF-8 input is validated strictly; malformed UTF-8 fails closed.
+- Identifiers are ASCII `[A-Za-z_][A-Za-z0-9_]*`; decimal digits are ASCII `[0-9]` only.
+- Text token values are decoded. The only accepted escapes are `\\n`, `\\r`, `\\t`, `\\"`, and `\\\\`; raw LF/CR inside text is rejected.
+- Token positions are 1-based and columns count Unicode code points, not UTF-8 bytes.
+- Documentation comments `///` and `##`, line comments `--`, and block comments `--[[ ... ]]` are all valid and discarded.
+
+### Implementation changes
+- Python lexer now enforces ASCII identifiers and decimal digits, rejects raw newlines in text, and enforces strict UTF-8 scalar/1 MiB input bounds.
+- Native C lexer validates UTF-8 before scanning, reports the invalid-UTF-8 category, counts columns by code point, decodes the five permitted text escapes before emitting `TEXT`, rejects raw LF/CR, and preserves the 1 MiB limit.
+- Native TSV serialization remains lossless: decoded backslash, TAB, LF, and CR are escaped in the transport representation and can be reconstructed without ambiguity.
+- CI runs the differential harness after the standalone binary build against every repository `.sx` file and 84 deterministic adversarial cases (fixed seed `0x51A1C0DE`), comparing token kind, decoded value, line, and code-point column. Rejection parity is checked for malformed input.
+
+### Framing correction
+The earlier SIP-1A history described ASCII-only identifiers as a native limitation and Unicode acceptance as a Python feature gap. That framing is corrected: **ASCII-only identifiers and ASCII decimal digits are the canonical spec rule; C was already aligned on those rules, while Python was over-accepting Unicode.** This entry does not claim complete parser/AST parity, does not route build/check/verify through native parsing, and does not advance SIP-1D.
+
+### Evidence
+The differential case count, full regression result, B8 budget result, and SIP-1A/1B/1C gate status are recorded only from the GitHub Actions run whose `head_sha` matches the final commit for this entry.
+
+
+## 2027-01-02 — SIP-1A-P implementation verification evidence
+
+- Verified implementation head: `103b6b197b16ff9a7867398a897fdd563eba8fc5`.
+- Runner #965: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53276429070), run ID `53276429070`, `status=completed`, `conclusion=success`, exact matching `head_sha=103b6b197b16ff9a7867398a897fdd563eba8fc5`.
+- Differential gate: 169 cases = 85 repository `.sx` files + 84 seeded adversarial cases (`0x51A1C0DE)); **0 divergences**. No existing repository `.sx` file was reported as a lexical contract violation; no fixture was changed.
+- Native lexer acceptance: 8 assertion groups passed. Unified regression: 660 tests passed. The full suite's later repeated invocation also reported 660 tests passed.
+- Same Runner: B8 hard gate passed (F1/F2 executable ceilings 17,408 bytes; WASM ceilings 2,048 bytes; measured executable 14,376 bytes each, WASM 294/323 bytes); SIP-1A native, SIP-1B expression parser, SIP-1C program declaration parser, and the remaining validation jobs all completed successfully.
+- The runner validates the implementation commit above. A documentation-only follow-up commit is separately subjected to the same required workflow before this mission is declared complete.
