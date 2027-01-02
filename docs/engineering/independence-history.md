@@ -240,7 +240,7 @@ The differential case count, full regression result, B8 budget result, and SIP-1
 ### GitHub evidence
 - PR: [#91](https://github.com/karyaberkah2025/Shera/pull/91).
 - Verified implementation head: `d2f62899455b8a853a37725b173b272642fed329`.
-- Runner #1: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53311147531), run ID `53311147531`, event `pull_request`, `status=completed`, `conclusion=success`, exact matching `head_sha=d2f62899455b8a853a37725b173b272642fed329`.
+- GitHub Actions run #3: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53311147531), run ID `53311147531`, event `pull_request`, `status=completed`, `conclusion=success`, exact matching `head_sha=d2f62899455b8a853a37725b173b272642fed329`.
 - The Alpine `no-python` job passed all stages: Python absence assertion, compiler bootstrap/fixed-point check, and behavioral/negative test pack.
 - The behavioral pack passed shape construction/matching, List and loop behavior, pact ask/vow guards, overflow and bounds guards, plus rejection of type mismatch, unknown name, duplicate binding, untyped hold, unsupported touch/bond/bring declarations, and unterminated blocks.
 - The separate seed audit passed: the Python reference implementation regenerated `seed.c`, and the result matched the committed compressed seed after decompression.
