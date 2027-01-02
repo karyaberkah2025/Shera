@@ -30,3 +30,28 @@ This entry records source inspection and planning only. No compiler, parser, run
 ### Next
 
 Reconcile pending work with the current main branch, inventory the canonical grammar and parser/AST acceptance corpus, then propose the smallest SIP-1 native front-end slice with measurable parity gates.
+
+
+## 2027-01-02 — SIP-1A native lexer first implementation slice
+
+**Status:** IMPLEMENTED IN BRANCH; awaiting CI and differential review. Not a completed SIP-1 milestone.
+
+### Implementation
+- Added a C lexer API in `native/shera_lexer.h` and implementation in `native/shera_lexer.c`.
+- Added the native `shera lex <source.sx>` command to the standalone binary entry point.
+- Added native lexer unit acceptance covering keywords, token positions, comments, string tokens, invalid characters, unterminated strings, and unterminated block comments.
+- Added the native lexer source to the standalone binary build and a dedicated CI step.
+
+### Explicit compatibility boundary
+- This is a first bounded ASCII-identifier lexer slice, not full parity with the Python lexer.
+- The Python lexer currently uses Unicode-aware `isalpha/is alnum` behavior. This native slice accepts ASCII identifiers only; Unicode identifier parity remains OPEN.
+- String token payloads preserve their escaped source bytes; Python lexer token values decode escapes. Escape-decoding parity remains OPEN.
+- Native token columns count source bytes. Unicode code-point column parity remains OPEN.
+- The lexer does not yet establish full source UTF-8 validation or complete grammar parity.
+- No parser, checker, DSA, or self-hosted compiler capability is claimed.
+
+### Evidence
+- Implementation commit: pending.
+- GitHub Actions Runner: pending.
+- Unit assertions: pending CI.
+- This history entry is intentionally not marked GREEN until Runner API confirms a successful run whose `head_sha` matches the final commit.

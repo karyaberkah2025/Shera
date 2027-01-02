@@ -46,6 +46,7 @@ done
   -ffunction-sections -fdata-sections \
   -I"$ROOT/third_party" -I"$INCLUDE" \
   "$ROOT/native/shera_main.c" \
+  "$ROOT/native/shera_lexer.c" \
   "$ROOT/native/shera_pkg_verify.c" \
   "$ROOT/native/shera_acceptance_runner.c" \
   "${JSON_OBJECTS[@]}" \
