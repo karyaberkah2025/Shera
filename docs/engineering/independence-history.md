@@ -214,3 +214,14 @@ The differential case count, full regression result, B8 budget result, and SIP-1
 - The positive integration fixture parses and lowers a two-parameter add act and verifies generated native code returns 42.
 - The ultimate compiler_v1 -> compiler.sx -> compiler_v2 litmus is BLOCKED: parse_program cannot yet parse helper-call/control-flow syntax in compiler.sx. No self-hosting or Python-removal claim is made.
 - No DSA/lowering/Text-lowering semantic identifier is bumped; B8 hard ceilings remain unchanged.
+
+
+### B12 W1-W3 CI verification evidence
+
+- Final implementation head: `9d0283ed2937b916be871fcf10bdd29292d27c81`.
+- Runner #983: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53288287387), run ID `53288287387`, `status=completed`, `conclusion=success`, exact matching `head_sha=9d0283ed2937b916be871fcf10bdd29292d27c81`.
+- Unified regression pack: 673 tests, `OK`; repeat full discovery under E6: 673 tests, `OK`.
+- B8 hard gate: PASS; F1/F2 executable budgets 17,408 bytes, WASM budgets 2,048 bytes.
+- Dedicated B12 gate: Shera lexer -> Shera parser -> Shera lowerer emitted C for an add act; `cc` compiled it and the generated program returned 42.
+- The separate self-hosting litmus explicitly reported BLOCKED: the current parser cannot yet parse `compiler.sx` helper-call/control-flow syntax. No v1/v2 self-recompile or Python-removal claim is made.
+- PR #90 remains open and unmerged at the time of this record.

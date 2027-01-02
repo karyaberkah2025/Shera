@@ -60,9 +60,11 @@ See [B10 List building contract](rfc/list-building.md). DSA, lowering, and Text-
 
 B12 adds a pure-Shera recursive tagged AST, a bounded recursive-descent parser, and a C text lowerer. The supported grammar currently covers act declarations with Int parameters, Int/Text literals, identifiers, left-associative + and - expressions, hold, and give. Source modules are examples/compiler/ast.sx, parser.sx, lowering.sx, and the compiler.sx module graph that imports them with the B11 lexer.
 
-The Python harness invokes Shera acts for lexing, parsing, and lowering, then uses cc to compile and execute the generated C artifact. It does not implement parsing or lowering logic.
+**Acceptance evidence:** Runner #983 for implementation head `9d0283ed2937b916be871fcf10bdd29292d27c81` completed with `conclusion=success`. Its B8 hard budget passed, the unified suite reported 673 tests / OK, and the dedicated B10, B11, and B12 gates passed. The B12 integration emitted C for a two-parameter add act, compiled it with `cc`, and executed it to return 42.
 
-**Self-hosting is NOT achieved.** The B12 parser cannot yet parse compiler.sx itself: helper calls and control-flow statements in the compiler source are outside the current parser grammar. The v1 -> compiler.sx -> v2 litmus therefore remains BLOCKED; no compiler_v1/compiler_v2 success or Python-removal claim is made. The Python parser/checker/DSA/lowering/CLI remain part of the bootstrap toolchain.
+The Python harness invokes the current Shera acts through the existing bootstrap module loader/type checker/interpreter, then uses cc to compile and execute the generated C. It does not implement parsing or lowering algorithms, but those host-side bootstrap components are still Python.
+
+**Self-hosting is NOT achieved.** The B12 parser cannot yet parse compiler.sx itself: helper calls and control-flow statements in the compiler source are outside the current parser grammar. The v1 -> compiler.sx -> v2 litmus therefore remains BLOCKED; compiler_v1/compiler_v2 were not built and their outputs were not compared. No Python-removal claim is made. The Python parser/checker/DSA/lowering/CLI remain part of the bootstrap toolchain.
 
 AST recursive variants use `shape` (the language construct for tagged unions) and data records use `form`. Recursive DSA obligations may remain UNKNOWN; runtime guards are not elided. No DSA/lowering/Text-lowering semantic identifier is bumped and B8 budgets are unchanged.
 
