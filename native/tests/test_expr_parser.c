@@ -34,6 +34,9 @@ int main(void) {
   char err[256]={0}; SheraExpr *x=NULL;
   assert(shera_parse_expression((const unsigned char*)deep,strlen(deep),&x,err,sizeof(err))!=0);
   assert(x==NULL && strstr(err,"nesting limit"));
-  puts("native expression parser assertions: PASS (7 groups)");
+  char one='x'; char size_err[256]={0}; SheraExpr *oversized=NULL;
+  assert(shera_parse_expression((const unsigned char*)&one,1024u*1024u+1u,&oversized,size_err,sizeof(size_err))!=0);
+  assert(oversized==NULL && strstr(size_err,"1 MiB limit"));
+  puts("native expression parser assertions: PASS (8 groups)");
   return 0;
 }

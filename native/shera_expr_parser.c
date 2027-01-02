@@ -190,6 +190,7 @@ int shera_expr_main(int argc,char **argv) {
   if (argc!=2) { fprintf(stderr,"usage: shera expr <expression.sx>\n"); return 2; }
   f=fopen(argv[1],"rb"); if (!f) { perror(argv[1]); return 2; }
   if (fseek(f,0,SEEK_END)||(n=ftell(f))<0||fseek(f,0,SEEK_SET)) { fclose(f); return 2; }
+  if (n > 1024L*1024L) { fclose(f); fprintf(stderr,"PARSE ERROR: expression source exceeds 1 MiB limit\\n"); return 1; }
   src=malloc((size_t)n+1); if (!src) { fclose(f); return 2; }
   if (fread(src,1,(size_t)n,f)!=(size_t)n) { free(src); fclose(f); return 2; }
   fclose(f); int rc=shera_parse_expression(src,(size_t)n,&ast,error,sizeof(error)); free(src);

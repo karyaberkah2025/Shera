@@ -119,7 +119,7 @@ jobs:
           set -euo pipefail
           tools="$(mktemp -d)"
           trap 'rm -rf "$tools"' EXIT
-          for tool in bash env realpath mktemp sha256sum cut openssl jq base64 tail sed grep cmp diff rm mv basename cat; do
+          for tool in bash env realpath mktemp sha256sum cut openssl jq base64 head tail sed grep cmp diff rm mv basename cat; do
             target="$(command -v "$tool")"
             ln -s "$target" "$tools/$tool"
           done
@@ -145,6 +145,12 @@ jobs:
             exit 1
           fi
           grep -Fq "PARSE ERROR:" /tmp/shera-expr-invalid.err
+          head -c 1048577 /dev/zero >/tmp/shera-expr-oversized.expr
+          if ./dist/shera expr /tmp/shera-expr-oversized.expr >/tmp/shera-expr-large.out 2>/tmp/shera-expr-large.err; then
+            echo "native expression parser accepted oversized input" >&2
+            exit 1
+          fi
+          grep -Fq "1 MiB limit" /tmp/shera-expr-large.err
           echo "B7 STANDALONE STATIC NATIVE ACCEPTANCE: PASS (binary-only; no Python/compiler available)"
       - name: Publish standalone static native binary
         uses: actions/upload-artifact@v4
