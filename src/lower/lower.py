@@ -470,6 +470,8 @@ def _text_expr_type(expr, env):
         op = expr.value
         if op in ("+",) and left == right == "Text":
             return "Text"
+        if op in ("+", "-", "*") and left == right == "Int":
+            return "Int"
         if op in ("==", "!=") and left == right and left in ("Text", "Bool", "Int"):
             return "Bool"
         if op in ("<", "<=", ">", ">=") and left == right and left in ("Int", "Text"):
@@ -580,6 +582,10 @@ def _text_c_expr(expr, env, expected, state):
         op = expr.value
         left_type = _text_expr_type(expr.children[0], env)
         right_type = _text_expr_type(expr.children[1], env)
+        if op in ("+", "-", "*") and left_type == right_type == expected == "Int":
+            left = _text_c_expr(expr.children[0], env, "Int", state)
+            right = _text_c_expr(expr.children[1], env, "Int", state)
+            return f"(({left}) {op} ({right}))"
         if op == "+" and left_type == right_type == expected == "Text":
             left = _text_c_expr(expr.children[0], env, "Text", state)
             right = _text_c_expr(expr.children[1], env, "Text", state)
