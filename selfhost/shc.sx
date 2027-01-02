@@ -9,11 +9,11 @@ form FormSig { name ~ Text, fields ~ List<Bind> }
 form VarSig { name ~ Text, owner ~ Text, tag ~ Int, fields ~ List<Bind> }
 form ActSig { name ~ Text, params ~ List<Bind>, ret ~ Text }
 form Ctx { forms ~ List<FormSig>, shapes ~ List<Text>, variants ~ List<VarSig>, acts ~ List<ActSig> }
-form Bring { realm ~ Text, names ~ List<Text>, all ~ Bool, tok ~ Tok }
-form Module { realm ~ Text, realm_tok ~ Tok, file ~ Text, text ~ Text, brings ~ List<Bring>, first ~ Tok }
+form Bring { target_realm ~ Text, names ~ List<Text>, all ~ Bool, tok ~ Tok }
+form Module { module_realm ~ Text, realm_tok ~ Tok, file ~ Text, text ~ Text, brings ~ List<Bring>, first ~ Tok }
 form Name { value ~ Text, tok ~ Tok }
-form Selection { realm ~ Text, names ~ List<Text>, all ~ Bool, tok ~ Tok }
-form Export { realm ~ Text, name ~ Text, kind ~ Text, owner ~ Text, tok ~ Tok }
+form Selection { target_realm ~ Text, names ~ List<Text>, all ~ Bool, tok ~ Tok }
+form Export { source_realm ~ Text, name ~ Text, kind ~ Text, owner ~ Text, tok ~ Tok }
 form Corpus { ctx ~ Ctx, exports ~ List<Export> }
 form R { ty ~ Text, code ~ Text, tok ~ Tok }
 form S { code ~ Text, tok ~ Tok, env ~ List<Bind> }
@@ -452,9 +452,9 @@ act parse_module[src ~ Text, file ~ Text] give Module {
             t = adv[src, t]
         }
         | _ -> {}
-        brings = push[brings, Bring { realm = target.value, names = names, all = all, tok = at }]
+        brings = push[brings, Bring { target_realm = target.value, names = names, all = all, tok = at }]
     }
-    give Module { realm = realm, realm_tok = realm_tok, file = file, text = src, brings = brings, first = t }
+    give Module { module_realm = realm, realm_tok = realm_tok, file = file, text = src, brings = brings, first = t }
 }
 
 act path_for_realm[realm ~ Text] give Text {
@@ -515,7 +515,7 @@ act find_text[items ~ List<Text>, value ~ Text] give Int {
 act find_module[items ~ List<Module>, realm ~ Text] give Int {
     hold i ~ Int = 0
     flow i < items.len {
-        flow items[i].realm == realm
+        flow items[i].module_realm == realm
         | true -> { give i }
         | _ -> {}
         i = i + 1
@@ -525,29 +525,29 @@ act find_module[items ~ List<Module>, realm ~ Text] give Int {
 
 ## Dependencies are visited before their importer. Active-path membership rejects cycles.
 act visit_module[module ~ Module, modules ~ List<Module>, active ~ List<Text>, via ~ Tok] give List<Module> {
-    flow find_text[active, module.realm] >= 0
+    flow find_text[active, module.module_realm] >= 0
     | true -> { hold bad ~ Int = err[via, "cyclic bring is not supported"] }
     | _ -> {}
-    flow find_module[modules, module.realm] >= 0
+    flow find_module[modules, module.module_realm] >= 0
     | true -> { give modules }
     | _ -> {}
     flow active.len < 64 && modules.len < 128
     | true -> {}
     | _ -> { hold bad ~ Int = err[module.first, "module graph limit exceeded"] }
-    hold next_active ~ List<Text> = push[active, module.realm]
+    hold next_active ~ List<Text> = push[active, module.module_realm]
     hold out ~ List<Module> = modules
     hold i ~ Int = 0
     flow i < module.brings.len {
         hold bring ~ Bring = module.brings[i]
-        hold path ~ Text = path_for_realm[bring.realm]
+        hold path ~ Text = path_for_realm[bring.target_realm]
         flow __shc_file_exists[path]
         | true -> {}
-        | _ -> { hold bad ~ Int = err[bring.tok, "missing realm " + bring.realm + " (expected " + path + ")"] }
+        | _ -> { hold bad ~ Int = err[bring.tok, "missing realm " + bring.target_realm + " (expected " + path + ")"] }
         hold dependency ~ Module = parse_module[__shc_read_file[path], path]
         hold expected ~ Text = realm_from_path[path, dependency.first]
-        flow dependency.realm == expected && dependency.realm == bring.realm
+        flow dependency.module_realm == expected && dependency.module_realm == bring.target_realm
         | true -> {}
-        | _ -> { hold bad ~ Int = err[dependency.realm_tok, "realm/path mismatch: expected " + bring.realm + ", got " + dependency.realm] }
+        | _ -> { hold bad ~ Int = err[dependency.realm_tok, "realm/path mismatch: expected " + bring.target_realm + ", got " + dependency.module_realm] }
         out = visit_module[dependency, out, next_active, bring.tok]
         i = i + 1
     }
@@ -557,7 +557,7 @@ act visit_module[module ~ Module, modules ~ List<Module>, active ~ List<Text>, v
 act find_selection[items ~ List<Selection>, realm ~ Text] give Int {
     hold i ~ Int = 0
     flow i < items.len {
-        flow items[i].realm == realm
+        flow items[i].target_realm == realm
         | true -> { give i }
         | _ -> {}
         i = i + 1
@@ -588,23 +588,23 @@ act replace_selection[items ~ List<Selection>, index ~ Int, value ~ Selection] g
 }
 
 act make_selections[modules ~ List<Module>, entry ~ Text] give List<Selection> {
-    hold out ~ List<Selection> = push[empty_list_of[Selection], Selection { realm = entry, names = empty_list_of[Text], all = true, tok = modules[modules.len - 1].first }]
+    hold out ~ List<Selection> = push[empty_list_of[Selection], Selection { target_realm = entry, names = empty_list_of[Text], all = true, tok = modules[modules.len - 1].first }]
     hold i ~ Int = 0
     flow i < modules.len {
         hold j ~ Int = 0
         flow j < modules[i].brings.len {
             hold b ~ Bring = modules[i].brings[j]
-            hold k ~ Int = find_selection[out, b.realm]
+            hold k ~ Int = find_selection[out, b.target_realm]
             flow k < 0
             | true -> {
-                out = push[out, Selection { realm = b.realm, names = b.names, all = b.all, tok = b.tok }]
+                out = push[out, Selection { target_realm = b.target_realm, names = b.names, all = b.all, tok = b.tok }]
             }
             | _ -> {
                 flow b.all
-                | true -> { out = replace_selection[out, k, Selection { realm = b.realm, names = out[k].names, all = true, tok = out[k].tok }] }
+                | true -> { out = replace_selection[out, k, Selection { target_realm = b.target_realm, names = out[k].names, all = true, tok = out[k].tok }] }
                 | _ -> {
                     flow !out[k].all
-                    | true -> { out = replace_selection[out, k, Selection { realm = b.realm, names = add_names[out[k].names, b.names], all = false, tok = out[k].tok }] }
+                    | true -> { out = replace_selection[out, k, Selection { target_realm = b.target_realm, names = add_names[out[k].names, b.names], all = false, tok = out[k].tok }] }
                     | _ -> {}
                 }
             }
@@ -640,7 +640,7 @@ act selected_shape[selections ~ List<Selection>, realm ~ Text, owner ~ Text, var
 act find_export[items ~ List<Export>, realm ~ Text, name ~ Text] give Int {
     hold i ~ Int = 0
     flow i < items.len {
-        flow items[i].realm == realm && items[i].name == name
+        flow items[i].source_realm == realm && items[i].name == name
         | true -> { give i }
         | _ -> {}
         i = i + 1
@@ -651,19 +651,19 @@ act find_export[items ~ List<Export>, realm ~ Text, name ~ Text] give Int {
 act export_selected[exports ~ List<Export>, selections ~ List<Selection>, item ~ Export] give Bool {
     flow item.kind == "variant"
     | true -> {
-        flow selected[selections, item.realm, item.owner]
+        flow selected[selections, item.source_realm, item.owner]
         | true -> { give true }
         | _ -> {}
         hold i ~ Int = 0
         flow i < exports.len {
-            flow exports[i].kind == "variant" && exports[i].realm == item.realm && exports[i].owner == item.owner && selected[selections, item.realm, exports[i].name]
+            flow exports[i].kind == "variant" && exports[i].source_realm == item.source_realm && exports[i].owner == item.owner && selected[selections, item.source_realm, exports[i].name]
             | true -> { give true }
             | _ -> {}
             i = i + 1
         }
         give false
     }
-    | _ -> { give selected[selections, item.realm, item.name] }
+    | _ -> { give selected[selections, item.source_realm, item.name] }
 }
 
 act validate_exports[corpus ~ Corpus, selections ~ List<Selection>] give Int {
@@ -676,7 +676,7 @@ act validate_exports[corpus ~ Corpus, selections ~ List<Selection>] give Int {
             flow j < i {
                 flow export_selected[corpus.exports, selections, corpus.exports[j]] && corpus.exports[j].name == item.name
                 | true -> {
-                    flow corpus.exports[j].realm == item.realm
+                    flow corpus.exports[j].source_realm == item.source_realm
                     | true -> { hold bad ~ Int = err[item.tok, "duplicate module symbol " + item.name] }
                     | _ -> { hold bad ~ Int = err[item.tok, "ambiguous imported symbol " + item.name] }
                 }
@@ -692,9 +692,9 @@ act validate_exports[corpus ~ Corpus, selections ~ List<Selection>] give Int {
         flow !selections[s].all {
             hold n ~ Int = 0
             flow n < selections[s].names.len {
-                flow find_export[corpus.exports, selections[s].realm, selections[s].names[n]] >= 0
+                flow find_export[corpus.exports, selections[s].target_realm, selections[s].names[n]] >= 0
                 | true -> {}
-                | _ -> { hold bad ~ Int = err[selections[s].tok, "realm " + selections[s].realm + " does not export " + selections[s].names[n]] }
+                | _ -> { hold bad ~ Int = err[selections[s].tok, "realm " + selections[s].target_realm + " does not export " + selections[s].names[n]] }
                 n = n + 1
             }
         }
@@ -732,8 +732,8 @@ act collect[modules ~ List<Module>, selections ~ List<Selection>] give Corpus {
                 hold at ~ Tok = adv[src, t]
                 hold name ~ Text = ident[at]
                 hold fs ~ Fields = parse_fields[src, expect[src, adv[src, at], "{"], "}"]
-                exports = push[exports, Export { realm = module.realm, name = name, kind = "symbol", owner = "", tok = at }]
-                flow selected[selections, module.realm, name]
+                exports = push[exports, Export { source_realm = module.module_realm, name = name, kind = "symbol", owner = "", tok = at }]
+                flow selected[selections, module.module_realm, name]
                 | true -> {
                     hold unique ~ Text = new_type_name[c, at]
                     forms = push[forms, FormSig { name = unique, fields = fs.items }]
@@ -746,7 +746,7 @@ act collect[modules ~ List<Module>, selections ~ List<Selection>] give Corpus {
                 | true -> {
                     hold at ~ Tok = adv[src, t]
                     hold owner ~ Text = ident[at]
-                    exports = push[exports, Export { realm = module.realm, name = owner, kind = "symbol", owner = "", tok = at }]
+                    exports = push[exports, Export { source_realm = module.module_realm, name = owner, kind = "symbol", owner = "", tok = at }]
                     hold local_variants ~ List<VarSig> = empty_list_of[VarSig]
                     hold variant_names ~ List<Text> = empty_list_of[Text]
                     t = expect[src, adv[src, at], "{"]
@@ -754,7 +754,7 @@ act collect[modules ~ List<Module>, selections ~ List<Selection>] give Corpus {
                     flow !is_sym[t, "}"] {
                         hold vname ~ Tok = t
                         hold variant_name ~ Text = ident[vname]
-                        exports = push[exports, Export { realm = module.realm, name = variant_name, kind = "variant", owner = owner, tok = vname }]
+                        exports = push[exports, Export { source_realm = module.module_realm, name = variant_name, kind = "variant", owner = owner, tok = vname }]
                         variant_names = push[variant_names, variant_name]
                         t = adv[src, t]
                         hold payload ~ List<Bind> = empty_list_of[Bind]
@@ -772,7 +772,7 @@ act collect[modules ~ List<Module>, selections ~ List<Selection>] give Corpus {
                         | _ -> {}
                     }
                     t = adv[src, t]
-                    hold chosen ~ Bool = selected_shape[selections, module.realm, owner, variant_names]
+                    hold chosen ~ Bool = selected_shape[selections, module.module_realm, owner, variant_names]
                     flow chosen
                     | true -> {
                         hold unique ~ Text = new_type_name[c, at]
@@ -795,8 +795,8 @@ act collect[modules ~ List<Module>, selections ~ List<Selection>] give Corpus {
                         | true -> {}
                         | _ -> { hold bad ~ Int = err[fs.tok, "expected give"] }
                         hold ret ~ R = parse_type[src, adv[src, fs.tok]]
-                        exports = push[exports, Export { realm = module.realm, name = name, kind = "symbol", owner = "", tok = at }]
-                        flow selected[selections, module.realm, name]
+                        exports = push[exports, Export { source_realm = module.module_realm, name = name, kind = "symbol", owner = "", tok = at }]
+                        flow selected[selections, module.module_realm, name]
                         | true -> {
                             hold current ~ Ctx = Ctx { forms = forms, shapes = shapes, variants = variants, acts = acts }
                             flow find_act[current, name] >= 0
@@ -1423,13 +1423,13 @@ act main[src ~ Text] give Text {
         | true -> {}
         | _ -> { hold bad ~ Int = err[entry_module.brings[0].tok, "bring requires path-based compilation (shc entry.sx)"] }
         hold expected ~ Text = realm_from_path[file, entry_module.first]
-        flow expected == entry_module.realm
+        flow expected == entry_module.module_realm
         | true -> {}
-        | _ -> { hold bad ~ Int = err[entry_module.realm_tok, "realm/path mismatch: expected " + expected + ", got " + entry_module.realm] }
+        | _ -> { hold bad ~ Int = err[entry_module.realm_tok, "realm/path mismatch: expected " + expected + ", got " + entry_module.module_realm] }
     }
     | _ -> {}
     hold modules ~ List<Module> = visit_module[entry_module, empty_list_of[Module], empty_list_of[Text], entry_module.first]
-    hold selections ~ List<Selection> = make_selections[modules, entry_module.realm]
+    hold selections ~ List<Selection> = make_selections[modules, entry_module.module_realm]
     hold corpus ~ Corpus = collect[modules, selections]
     hold valid ~ Int = validate_exports[corpus, selections]
     hold c ~ Ctx = corpus.ctx
@@ -1447,7 +1447,7 @@ act main[src ~ Text] give Text {
             | true -> {
                 hold at ~ Tok = adv[src, t]
                 hold name ~ Text = ident[at]
-                flow selected[selections, module.realm, name]
+                flow selected[selections, module.module_realm, name]
                 | true -> {
                     hold sig ~ ActSig = c.acts[k]
                     k = k + 1
@@ -1467,7 +1467,7 @@ act main[src ~ Text] give Text {
                     hold head ~ Text = "static V f_" + sig.name + "(" + c_params[sig.params] + ")"
                     protos = protos + head + ";\n"
                     defs = defs + "#define SH_GIVE(x) do { V v_result = (x); " + g.vows + "return v_result; } while (0)\n" + head + " {\n" + g.asks + body.code + "sh_panic(\"missing give\");\nreturn 0;\n}\n#undef SH_GIVE\n"
-                    flow module.realm == entry_module.realm && sig.name == "main" && sig.params.len == 1 && sig.ret == "Text"
+                    flow module.module_realm == entry_module.module_realm && sig.name == "main" && sig.params.len == 1 && sig.ret == "Text"
                     | true -> {
                         flow sig.params[0].ty == "Text"
                         | true -> { entry = true }
