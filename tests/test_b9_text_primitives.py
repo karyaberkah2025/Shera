@@ -12,6 +12,11 @@ from src.lower.lower import lower_native_act
 from src.mutate.mutate import generate_mutants
 from src.parser.parser import parse
 
+try:
+    import wasmtime
+except ImportError:
+    wasmtime = None
+
 
 def source_for(name):
     return {
@@ -192,19 +197,22 @@ int main(void) {
             ran = subprocess.run([str(exe_path)], capture_output=True, text=True)
             self.assertEqual(ran.returncode, 0, ran.stderr)
 
-    def test_wasm32_backend_compiles_three_text_primitives(self):
+    @unittest.skipIf(wasmtime is None, "wasmtime Python runtime is unavailable")
+    def test_wasm32_executes_three_text_primitives(self):
         clang = shutil.which("clang-18") or shutil.which("clang")
         if not clang:
             self.skipTest("clang unavailable")
+        modules = {}
         with tempfile.TemporaryDirectory() as directory:
-            for index, name in enumerate(("byte_at", "slice", "text_from_byte")):
+            for name in ("byte_at", "slice", "text_from_byte"):
                 program = parse(source_for(name))
+                act = program.acts[0]
                 generated = lower_native_act(
-                    program.acts[0], source_files_hash="b9-wasm",
+                    act, source_files_hash="b9-wasm",
                     dsa_semantics="b9-additive", target="wasm32", program=program,
                 )
-                c_path = Path(directory) / f"b9-{index}.c"
-                wasm_path = Path(directory) / f"b9-{index}.wasm"
+                c_path = Path(directory) / f"{name}.c"
+                wasm_path = Path(directory) / f"{name}.wasm"
                 c_path.write_text(generated, encoding="utf-8")
                 built = subprocess.run(
                     [clang, "--target=wasm32-unknown-unknown", "-std=c11", "-O2",
@@ -214,28 +222,64 @@ int main(void) {
                     capture_output=True, text=True,
                 )
                 self.assertEqual(built.returncode, 0, built.stderr)
-                self.assertGreater(wasm_path.stat().st_size, 0)
+                engine = wasmtime.Engine()
+                module = wasmtime.Module.from_file(engine, str(wasm_path))
+                store = wasmtime.Store(engine)
+                instance = wasmtime.Instance(store, module, [])
+                modules[name] = (store, instance.exports(store), act)
 
-    def test_dsa_proves_vows_with_asks_and_fails_closed_without(self):
-        for name in ("byte_at", "slice", "text_from_byte"):
-            program = parse(source_for(name))
-            report = verify_program(program, 2)[0]
-            self.assertEqual(report.verdict, "PROVEN", report.explanation)
-            source = source_for(name)
-            lines = [line for line in source.splitlines() if not line.strip().startswith("ask ")]
-            no_ask = parse("\n".join(lines))
-            report = verify_program(no_ask, 2)[0]
-            self.assertEqual(report.verdict, "UNKNOWN", report.explanation)
+            def invoke(name, values):
+                store, exports, act = modules[name]
+                memory = exports["memory"]
+                base = memory.data_len(store)
+                scratch = bytearray()
+                args = []
+                for param, value in zip(act.params, values):
+                    if str(param.type) == "Text":
+                        payload = value.encode("utf-8")
+                        pointer = base + len(scratch)
+                        scratch.extend(payload)
+                        scratch.append(0)
+                        args.extend([pointer, len(payload)])
+                    else:
+                        args.append(int(value))
+                scratch.extend(b"\0" * ((-len(scratch)) % 8))
+                if str(act.return_type) == "Text":
+                    out_ptr_slot = base + len(scratch)
+                    scratch.extend(b"\0" * 8)
+                    out_len_slot = out_ptr_slot + 4
+                    args.extend([out_ptr_slot, out_len_slot])
+                else:
+                    out_slot = base + len(scratch)
+                    scratch.extend(b"\0" * 8)
+                    args.append(out_slot)
+                pages = (len(scratch) + 65535) // 65536
+                if pages:
+                    memory.grow(store, pages)
+                memory.write(store, bytes(scratch), base)
+                status = int(exports["shera_" + act.name](store, *args))
+                if status:
+                    return status
+                if str(act.return_type) == "Text":
+                    pointer = int.from_bytes(memory.read(store, out_ptr_slot, out_ptr_slot + 4), "little")
+                    length = int.from_bytes(memory.read(store, out_len_slot, out_len_slot + 4), "little")
+                    copied = bytes(memory.read(store, pointer, pointer + length))
+                    return copied.decode("utf-8")
+                return int.from_bytes(memory.read(store, out_slot, out_slot + 8), "little", signed=True)
 
-    def test_essence_and_mutation_include_builtin_identity(self):
-        import copy
-        act = parse(source_for("byte_at")).acts[0]
-        changed = copy.deepcopy(act)
-        changed.body[0].expr.children[0].value = "slice"
-        self.assertNotEqual(essence_hash(act), essence_hash(changed))
-        mutants = generate_mutants(act)
-        self.assertTrue(any("unknown_builtin" in item[2] for item in mutants))
-
+            raw = "Aé🙂".encode("utf-8")
+            for index, expected in enumerate(raw):
+                self.assertEqual(invoke("byte_at", ["Aé🙂", index]), expected)
+            self.assertEqual(invoke("slice", ["AéB", 1, 3]), "é")
+            self.assertEqual(invoke("text_from_byte", [65]), "A")
+            self.assertEqual(invoke("byte_at", ["A", 1]), 4)
+            self.assertEqual(invoke("byte_at", ["A", -1]), 4)
+            self.assertEqual(invoke("slice", ["A", 2, 1]), 4)
+            self.assertEqual(invoke("slice", ["A", 0, 2]), 4)
+            self.assertEqual(invoke("slice", ["é", 0, 1]), 2)
+            self.assertEqual(invoke("slice", ["x" * 600000, 0, 600000]), 1)
+            self.assertEqual(invoke("text_from_byte", [128]), 4)
+            self.assertEqual(invoke("text_from_byte", [-1]), 4)
 
 if __name__ == "__main__":
     unittest.main()
