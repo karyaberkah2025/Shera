@@ -71,6 +71,26 @@ class CanonicalDifferentialFuzzTests(unittest.TestCase):
                 self.assertEqual(python_accepts, accepted, raw)
                 self.assertEqual(result.returncode == 0, python_accepts, raw)
 
+            # Canonical JSON permits every JSON value at the document root.
+            root_values = [
+                ("1.0", 1.0),
+                ("null", None),
+                ("true", True),
+                ("false", False),
+                ('"root text"', "root text"),
+                ("[]", []),
+                ("[null,1.0,{},[true]]", [None, 1.0, {}, [True]]),
+            ]
+            for index, (raw, value) in enumerate(root_values):
+                path = Path(directory) / f"root-{index}.json"
+                path.write_text(raw, encoding="utf-8")
+                result = subprocess.run(
+                    [str(binary), "--canonicalize", str(path)],
+                    capture_output=True, timeout=1,
+                )
+                self.assertEqual(result.returncode, 0, (raw, result.stderr))
+                self.assertEqual(result.stdout, canonical_native_json(value), raw)
+
             # Duplicate policy is separate from syntax and compares decoded keys.
             for index, raw in enumerate((
                 '{"a":1,"a":2}',
