@@ -55,7 +55,7 @@ act parse_expression[tokens ~ List<Token>, start ~ Int] give ParsedExpr {
     hold first ~ ParsedExpr = parse_atom[tokens, start]
     hold left ~ Expr = first.node
     hold index ~ Int = first.next
-    flow index < tokens.len && (tokens[index].value == "+" || tokens[index].value == "-") {
+    flow index < tokens.len && (tokens[index].kind == "plus" || tokens[index].kind == "minus") {
         hold op ~ Text = tokens[index].value
         hold right_part ~ ParsedExpr = parse_atom[tokens, index + 1]
         left = Binary[op, left, right_part.node]
@@ -68,7 +68,7 @@ act parse_statement[tokens ~ List<Token>, start ~ Int] give ParsedStmt {
     hold current ~ Token = tokens[start]
     hold node ~ Stmt = Give[IntLit[0]]
     hold index ~ Int = start + 1
-    flow current.value == "hold"
+    flow current.kind == "keyword" && current.value == "hold"
     | true -> {
         hold name ~ Text = tokens[index].value
         index = index + 1
@@ -87,7 +87,7 @@ act parse_statement[tokens ~ List<Token>, start ~ Int] give ParsedStmt {
         index = parsed.next
     }
     | _ -> {
-        flow current.value == "give"
+        flow current.kind == "keyword" && current.value == "give"
         | true -> {
             hold parsed ~ ParsedExpr = parse_expression[tokens, index]
             node = Give[parsed.node]
@@ -122,7 +122,7 @@ act parse_act[tokens ~ List<Token>, start ~ Int] give ParsedAct {
         }
     }
     hold ret ~ Text = tokens[index + 2].value
-    flow tokens[index + 1].value == "give" && tokens[index + 3].value == "{"
+    flow tokens[index + 1].kind == "keyword" && tokens[index + 1].value == "give" && tokens[index + 3].value == "{"
     | true -> {}
     | _ -> {
         hold rejected ~ Int = parser_error[]
@@ -152,11 +152,11 @@ act parse_act[tokens ~ List<Token>, start ~ Int] give ParsedAct {
 act parse_program[tokens ~ List<Token>] give Program {
     hold acts ~ List<Act> = empty_list_of[Act]
     hold index ~ Int = 0
-    flow index < tokens.len && tokens[index].value != "act" {
+    flow index < tokens.len && !(tokens[index].kind == "keyword" && tokens[index].value == "act") {
         index = index + 1
     }
     flow index < tokens.len {
-        flow tokens[index].value == "act"
+        flow tokens[index].kind == "keyword" && tokens[index].value == "act"
         | true -> {
             hold parsed ~ ParsedAct = parse_act[tokens, index]
             acts = push[acts, parsed.node]
