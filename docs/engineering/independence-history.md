@@ -176,3 +176,16 @@ The differential case count, full regression result, B8 budget result, and SIP-1
 - Native lexer acceptance: 8 assertion groups passed. Unified regression: 660 tests passed. The full suite's later repeated invocation also reported 660 tests passed.
 - Same Runner: B8 hard gate passed (F1/F2 executable ceilings 17,408 bytes; WASM ceilings 2,048 bytes; measured executable 14,376 bytes each, WASM 294/323 bytes); SIP-1A native, SIP-1B expression parser, SIP-1C program declaration parser, and the remaining validation jobs all completed successfully.
 - The runner validates the implementation commit above. A documentation-only follow-up commit is separately subjected to the same required workflow before this mission is declared complete.
+
+
+## 2027-01-02 — B10 bounded List building and recursive runtime aggregates
+
+**Status:** Implementation slice recorded; acceptance is determined by the matching-head CI run.
+
+- Adds `empty_list[]` and `push[l, v]` for bounded `List<Int>` values with capacity 1024.
+- List values are immutable by observation: interpreter append returns a fresh list; native/WASM lowering clones into bounded owned value storage before append and does not mutate source or aliases.
+- Adds interpreter/native/WASM List<Int> indexing and iteration parity for the bounded subset. Native capacity and index breaches use exit code 6; WASM uses a trap.
+- DSA models List<Int> length and array updates. The push-length obligation requires the explicit `ask l.len < 1024`; non-Int List instantiations remain outside the DSA fragment.
+- Finite recursive form/shape values are runtime-accepted. Recursive DSA obligations return UNKNOWN and retain runtime pact guards.
+- No DSA/lowering/Text-lowering semantic identifier is bumped. B8 artifact ceilings are unchanged.
+- B10 is a foundation for compiler representation work; it does not claim self-hosting or complete List<T>/recursive DSA support.

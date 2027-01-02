@@ -4,7 +4,8 @@ from src.ast.nodes import *
 
 BUILTIN_TYPE_NAMES = {"List", "Option", "Result"}
 BUILTIN_VARIANT_NAMES = {"OptionNone", "OptionSome", "ResultOk", "ResultErr"}
-BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map", "byte_at", "slice", "text_from_byte"}
+BUILTIN_FUNCTION_NAMES = {"unwrap_or", "map", "byte_at", "slice", "text_from_byte", "empty_list", "push"}
+LIST_CAPACITY = 1024
 
 
 def split_generic_type(type_name):
@@ -1009,6 +1010,23 @@ class Checker:
             self.error(f"unknown field {e.value} on {base}"); return "Unknown"
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="empty_list":
+                if len(e.children)!=1:
+                    self.error(f"empty_list: expected 0 argument(s), got {len(e.children)-1}")
+                    return "Unknown"
+                return "List<Int>"
+            if target.kind=="ident" and target.value=="push":
+                if len(e.children)!=3:
+                    self.error(f"push: expected 2 argument(s), got {len(e.children)-1}")
+                    return "Unknown"
+                list_type=self.infer(e.children[1],env,allow_result,allow_old)
+                value_type=self.infer(e.children[2],env,allow_result,allow_old)
+                if list_type!="List<Int>":
+                    self.error(f"push: first argument must be List<Int>, got {list_type}")
+                    return "Unknown"
+                if value_type and not compatible(value_type,"Int"):
+                    self.error(f"push: second argument must be Int, got {value_type}")
+                return "List<Int>"
             if target.kind=="ident" and target.value in ("byte_at","slice","text_from_byte"):
                 name=target.value
                 arity={"byte_at":2,"slice":3,"text_from_byte":1}[name]

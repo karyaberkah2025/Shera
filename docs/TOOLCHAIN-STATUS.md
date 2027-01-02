@@ -46,6 +46,20 @@ F2's `strict_ledger` build uses the P5 sequence: temporary project, development 
 
 B9 adds `byte_at[t, i]`, `slice[t, a, b]`, and `text_from_byte[v]` as additive builtins. Offsets are UTF-8 byte offsets. Interpreter and native Text results use the existing 1 MiB arena; UTF-8 validity remains a runtime arena invariant, not a DSA vow. The DSA fragment requires explicit range asks and remains fail-closed for unconstrained symbolic Text. Existing DSA/lowering/Text-lowering semantic identifiers and the B8 artifact-budget thresholds are unchanged. List building remains OPEN for B10. This work does not claim a self-hosted compiler or a completed lexer.
 
+## B10 — bounded List building and recursive runtime aggregates
+
+B10 adds `empty_list[]` and immutable `push[l, v]` for bounded `List<Int>` values with a 1024-element capacity. List values use copy-on-write/clone semantics in the interpreter and native/WASM lowering; a push never mutates its source or aliases. Index and capacity failures remain controlled runtime breaches.
+
+The symbolic DSA fragment is deliberately limited to `List<Int>`. It can prove the append-length vow when the explicit `ask l.len < 1024` is present. `List<Text>` and other non-Int instantiations remain outside the symbolic fragment and produce UNKNOWN with guards retained. Finite recursive form/shape values are accepted and runtime-validated; DSA reports UNKNOWN for a recursive aggregate and retains its ask/vow guards.
+
+See [B10 List building contract](rfc/list-building.md). DSA, lowering, and Text-lowering semantic identifiers and B8 artifact ceilings are unchanged.
+
+## Path to Self-Hosting
+
+B10 and B11 are foundations for eventually writing Shera's own compiler in Shera. B10 supplies bounded List values and permits finite recursive form/shape data at runtime, which are prerequisites for representing syntax trees and compiler work queues. B11 and later milestones still need to implement and verify the language-level compiler front end, type checking, lowering, bootstrap chain, and reproducible compiler artifacts.
+
+**Self-hosting is not complete.** The existing Python parser/checker/DSA/lowering and CLI remain part of the current toolchain. Native SIP lexer/parser slices do not yet replace the Python compiler path. Recursive form/shape values are runtime-valid, but their symbolic DSA proof status is UNKNOWN and their runtime guards remain active. Non-Int List instantiations are likewise outside the current DSA fragment.
+
 ## OPEN boundaries
 
 - The complete compiler toolchain is **not zero-Python** and **not self-hosting**. Parser, checker, DSA/proof, lowering, and general CLI orchestration remain Python-based.

@@ -825,7 +825,7 @@ def lower_native_act(
         if expr.kind == "call" and expr.children:
             target = expr.children[0]
             if target.kind == "ident" and target.value in {
-                "map", "OptionSome", "ResultOk", "ResultErr"
+                "map", "OptionSome", "ResultOk", "ResultErr", "empty_list", "push"
             }:
                 return True
         return any(has_advanced_expr(child) for child in expr.children)
@@ -955,8 +955,93 @@ def lower_native_act(
             )
         if range_proof.act_name != act.name:
             raise NativeLoweringError("Int range proof obligation identity does not match this act")
-    if target == "wasm32" and has_advanced and not wasm_result_abi_only:
-        raise NativeLoweringError("wasm32 currently admits only the scalar F3-A1 emitter subset; aggregate F3-A2 constructs are explicitly excluded")
+    def wasm_list_building_subset():
+        if target != "wasm32":
+            return False
+        if getattr(program, "forms", []) or getattr(program, "shapes", []):
+            return False
+        allowed_types={"Bool","Int","Int8","Int16","Int32","Int64","List<Int>"}
+        if any(str(param.type) not in allowed_types for param in act.params):
+            return False
+        if str(act.return_type) not in allowed_types - {"List<Int>"}:
+            return False
+        found_list_operation=False
+
+        def expression_supported(expr, env):
+            nonlocal found_list_operation
+            if expr is None:
+                return True
+            if expr.kind not in {
+                "number","bool","ident","old","result","list","member",
+                "call","unary","binary","ite"
+            }:
+                return False
+            if expr.kind=="list":
+                found_list_operation=True
+            if expr.kind=="member" and expr.value!="len":
+                return False
+            if expr.kind=="call":
+                if not expr.children:
+                    return False
+                target_expr=expr.children[0]
+                if target_expr.kind!="ident":
+                    return False
+                if target_expr.value in ("empty_list","push"):
+                    found_list_operation=True
+                elif target_expr.value not in env or env[target_expr.value]!="List<Int>":
+                    return False
+            return all(expression_supported(child,env) for child in expr.children)
+
+        def block_supported(statements, env):
+            nonlocal found_list_operation
+            local=dict(env)
+            for stmt in statements:
+                if stmt.kind not in ("hold","assign","give","iter","expr"):
+                    return False
+                if stmt.type is not None and str(stmt.type) not in allowed_types:
+                    return False
+                if stmt.kind=="iter":
+                    found_list_operation=True
+                    if not expression_supported(stmt.expr,local):
+                        return False
+                    if not stmt.name or stmt.name in local:
+                        return False
+                    nested=dict(local)
+                    nested[stmt.name]="Int"
+                    if not block_supported(stmt.body,nested):
+                        return False
+                    continue
+                if not expression_supported(stmt.expr,local):
+                    return False
+                if stmt.kind=="hold":
+                    if stmt.type is None:
+                        return False
+                    typ=str(stmt.type)
+                    if typ not in allowed_types or not stmt.name or stmt.name in local:
+                        return False
+                    local[stmt.name]=typ
+                elif stmt.kind=="assign":
+                    if stmt.name not in local:
+                        return False
+                elif stmt.kind=="give" and str(act.return_type)=="List<Int>":
+                    return False
+            return True
+
+        env={param.name:str(param.type) for param in act.params}
+        return (
+            block_supported(act.body,env)
+            and all(expression_supported(expr,env) for expr in [*act.asks,*act.vows])
+            and found_list_operation
+        )
+
+    wasm_list_building=wasm_list_building_subset()
+    if (
+        target == "wasm32" and has_advanced
+        and not wasm_result_abi_only and not wasm_list_building
+    ):
+        raise NativeLoweringError(
+            "wasm32 aggregate lowering admits only the bounded B10 List<Int> value subset"
+        )
     if has_advanced:
         from src.lower.parity import lower_native_parity_act
         return lower_native_parity_act(

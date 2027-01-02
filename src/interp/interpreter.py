@@ -7,6 +7,8 @@ from src.runtime.capabilities import HostFunctionRegistry
 from src.runtime.filesystem import FileReadCapability, FileWriteCapability
 from src.runtime.text_abi import TextArena, TextABIError
 
+LIST_CAPACITY = 1024
+
 def split_generic_type(type_name):
     if not isinstance(type_name,str) or "<" not in type_name or not type_name.endswith(">"):
         return None
@@ -175,6 +177,10 @@ class Interpreter:
                 raise RuntimeGuardError(f"{context}: invalid List type arity")
             if not isinstance(value,list):
                 raise RuntimeGuardError(f"{context}: expected {name} value")
+            if len(value)>LIST_CAPACITY:
+                raise RuntimeGuardError(
+                    f"PACT_GUARD_BREACH: List capacity {LIST_CAPACITY} exceeded"
+                )
             return [
                 self.validate_runtime_value(item,type_ref.args[0],f"{context}[{index}]")
                 for index,item in enumerate(value)
@@ -277,6 +283,10 @@ class Interpreter:
             return self.numeric_operand_type(e.children[1],e.children[2],types,hint)
         if e.kind=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="empty_list" and len(e.children)==1:
+                return "List<Int>"
+            if target.kind=="ident" and target.value=="push" and len(e.children)==3:
+                return "List<Int>"
             if target.kind=="ident" and target.value=="byte_at" and len(e.children)==3: return "Int"
             if target.kind=="ident" and target.value in ("slice","text_from_byte"): return "Text"
             if target.kind=="member" and target.value=="contains" and len(e.children)==2:
@@ -536,7 +546,15 @@ class Interpreter:
             condition=self.eval_expr(e.children[0],env,types,"Bool")
             branch=e.children[1] if condition else e.children[2]
             return self.eval_expr(branch,env,types,branch_type)
-        if k=="list": return [self.eval_expr(x,env,types) for x in e.children]
+        if k=="list":
+            values=[self.eval_expr(x,env,types,"Int") for x in e.children]
+            if len(values)>LIST_CAPACITY:
+                raise RuntimeGuardError(
+                    f"PACT_GUARD_BREACH: List capacity {LIST_CAPACITY} exceeded"
+                )
+            if any(isinstance(value,bool) or not isinstance(value,int) for value in values):
+                raise RuntimeGuardError("List<Int> literal requires Int elements")
+            return values
         if k=="member":
             obj=self.eval_expr(e.children[0],env,types)
             if e.value=="len":
@@ -545,6 +563,29 @@ class Interpreter:
             raise RuntimeGuardError(f"member {e.value} not available")
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="empty_list":
+                if len(e.children)!=1:
+                    raise RuntimeGuardError("empty_list expects no arguments")
+                return []
+            if target.kind=="ident" and target.value=="push":
+                if len(e.children)!=3:
+                    raise RuntimeGuardError("push expects List<Int> and Int")
+                source=self.eval_expr(e.children[1],env,types,"List<Int>")
+                value=self.eval_expr(e.children[2],env,types,"Int")
+                if not isinstance(source,list) or any(
+                    isinstance(item,bool) or not isinstance(item,int) for item in source
+                ):
+                    raise RuntimeGuardError("push requires List<Int>")
+                if isinstance(value,bool) or not isinstance(value,int):
+                    raise RuntimeGuardError("push value must be Int")
+                if len(source)>=LIST_CAPACITY:
+                    raise RuntimeGuardError(
+                        f"PACT_GUARD_BREACH: List<Int> capacity {LIST_CAPACITY} exceeded"
+                    )
+                # List is a value: append creates a new list and never mutates aliases.
+                result=list(source)
+                result.append(value)
+                return result
             if target.kind=="ident" and target.value in ("byte_at","slice","text_from_byte"):
                 name=target.value
                 arity={"byte_at":2,"slice":3,"text_from_byte":1}[name]

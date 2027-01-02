@@ -408,6 +408,10 @@ class SMTEncoder:
         if e.kind=="result": return env.get("result",fallback)
         if e.kind=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="empty_list" and len(e.children)==1:
+                return "List<Int>"
+            if target.kind=="ident" and target.value=="push" and len(e.children)==3:
+                return "List<Int>"
             if target.kind=="ident" and target.value=="byte_at" and len(e.children)==3:
                 return "Int"
             if target.kind=="ident" and target.value in ("slice","text_from_byte"):
@@ -447,15 +451,77 @@ class SMTEncoder:
             return self.expr_type(e.children[0],env,fallback)
         return fallback
 
+    def _recursive_aggregate(self, type_name):
+        """Detect recursive form/shape graphs even when recursion crosses List<T>."""
+        done=set()
+        active=set()
+
+        def fields_for(name):
+            if name in self.forms:
+                return list(self.forms[name].values())
+            if name in self.shapes:
+                return [
+                    field_type
+                    for variants in self.shapes[name].values()
+                    for field_type in variants.values()
+                ]
+            return []
+
+        def visit(name):
+            if name in active:
+                return True
+            if name in done:
+                return False
+            active.add(name)
+            for field_type in fields_for(name):
+                refs=[
+                    token for token in re.findall(r"[A-Za-z_][A-Za-z0-9_]*",str(field_type))
+                    if token in self.forms or token in self.shapes
+                ]
+                for child in refs:
+                    if visit(child):
+                        return True
+            active.remove(name)
+            done.add(name)
+            return False
+
+        return visit(type_name)
+
+    def _require_list_primitive_asks(self, name, args):
+        """DSA admits push only when its capacity precondition is explicit."""
+        found={
+            self._text_ask_signature(node)
+            for node in self._ask_conjuncts(self.act.asks)
+        }
+        if name=="push":
+            source=args[0]
+            if source.kind!="ident":
+                raise UnsupportedFragment(
+                    "push DSA requires an explicit ask l.len < 1024 on a named List<Int> binding"
+                )
+            required=("<",("len",source.value),("num",1024))
+            if required not in found:
+                raise UnsupportedFragment(
+                    "push requires its explicit ask l.len < 1024; runtime guard must remain"
+                )
+
     def symbolic_value(self,name,typ,strict=False,seen=None):
-        """Create a symbolic scalar, field-wise record, closed-shape, or List<Int> value."""
+        """Create a symbolic scalar, field-wise record, closed-shape, or bounded List<Int> value."""
         seen=set() if seen is None else set(seen)
+        if typ in self.forms or typ in self.shapes:
+            if self._recursive_aggregate(typ):
+                kind="form" if typ in self.forms else "shape"
+                raise UnsupportedFragment(
+                    f"recursive {kind} {typ} is outside the DSA recursive-aggregate fragment; "
+                    "runtime pact guards must remain"
+                )
         if typ.startswith("List<") and typ.endswith(">"):
             if typ!="List<Int>":
                 raise UnsupportedFragment(f"symbolic {typ} is outside the F2-B List<Int> fragment")
             length=self.var(f"{name}__len","Int")
             nonnegative=self.backend.mk_ge(self.ctx,length,self.num(0,"Int"))
-            self.list_domain_constraints.append(nonnegative)
+            bounded=self.backend.mk_le(self.ctx,length,self.num(1024,"Int"))
+            self.list_domain_constraints.extend([nonnegative,bounded])
             return {
                 "__list__":typ,
                 "__len__":length,
@@ -763,6 +829,38 @@ class SMTEncoder:
             }
         if k=="call":
             target=e.children[0]
+            if target.kind=="ident" and target.value=="empty_list":
+                if len(e.children)!=1:
+                    raise UnsupportedFragment("empty_list arity mismatch")
+                return {
+                    "__list__":"List<Int>",
+                    "__len__":self.num(0,"Int"),
+                    "__data__":self.backend.mk_const_array(
+                        self.ctx,self.int_sort,self.num(0,"Int")
+                    ),
+                }
+            if target.kind=="ident" and target.value=="push":
+                if len(e.children)!=3:
+                    raise UnsupportedFragment("push arity mismatch")
+                source_expr,value_expr=e.children[1:]
+                if self.expr_type(source_expr,env,"Int")!="List<Int>":
+                    raise UnsupportedFragment("DSA push supports only List<Int>")
+                if self.expr_type(value_expr,env,"Int")!="Int":
+                    raise UnsupportedFragment("DSA push value must be Int")
+                self._require_list_primitive_asks("push",(source_expr,value_expr))
+                source=self.translate(
+                    source_expr,env,"List<Int>",symbolic_env,old_env
+                )
+                value=self.translate(value_expr,env,"Int",symbolic_env,old_env)
+                return {
+                    "__list__":"List<Int>",
+                    "__len__":self.args(
+                        self.backend.mk_add,[source["__len__"],self.num(1,"Int")]
+                    ),
+                    "__data__":self.backend.mk_store(
+                        self.ctx,source["__data__"],source["__len__"],value
+                    ),
+                }
             if target.kind=="ident" and target.value in ("byte_at","slice","text_from_byte"):
                 name=target.value
                 arity={"byte_at":2,"slice":3,"text_from_byte":1}[name]
@@ -1682,9 +1780,16 @@ class SMTEncoder:
         if not paths or any(state["body_value"] is None for state in paths):
             raise UnsupportedFragment("no reachable give in the supported straight-line/match DSA fragment")
 
-        if str(self.act.return_type).startswith("List<"):
-            raise UnsupportedFragment("List-valued act returns are outside the F2-B proof fragment")
+        if (
+            str(self.act.return_type).startswith("List<")
+            and str(self.act.return_type)!="List<Int>"
+        ):
+            raise UnsupportedFragment(
+                f"symbolic {self.act.return_type} return is outside the F2-B List<Int> fragment"
+            )
+        result_domain_start=len(self.list_domain_constraints)
         result=self.symbolic_value("result",str(self.act.return_type),strict=True)
+        result_domain_constraints=self.list_domain_constraints[result_domain_start:]
         result_symbols=self.typed_symbols("result",result)
         for state in paths:
             final_types=dict(state["types"])
@@ -1814,7 +1919,16 @@ class SMTEncoder:
             ) or (
                 isinstance(right,dict) and "__list__" in right
             ):
-                raise UnsupportedFragment(f"List-valued equality is outside the F2-B proof fragment at {path}")
+                if (
+                    not isinstance(left,dict) or not isinstance(right,dict)
+                    or left.get("__list__")!="List<Int>"
+                    or right.get("__list__")!="List<Int>"
+                ):
+                    raise UnsupportedFragment(f"List type mismatch at {path}")
+                return [
+                    self.backend.mk_eq(self.ctx,left["__len__"],right["__len__"]),
+                    self.backend.mk_eq(self.ctx,left["__data__"],right["__data__"]),
+                ]
             if (
                 isinstance(left,dict) and "__shape__" in left
             ) or (
@@ -1893,6 +2007,7 @@ class SMTEncoder:
             equality_terms=record_equalities(result,state["body_value"])
             path_assumptions=(
                 ([] if state.get("loop_exit_invariant") else assumptions)
+                +result_domain_constraints
                 +state["branch_constraints"]+equality_terms
             )
             if state["path_unknown"]:
