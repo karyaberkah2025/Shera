@@ -13,9 +13,6 @@ act lower_expression[expr ~ Expr] give Text {
     | Binary[op, left, right] -> {
         give "(" + lower_expression[left] + " " + op + " " + lower_expression[right] + ")"
     }
-    | _ -> {
-        give "0"
-    }
 }
 
 act lower_statement[stmt ~ Stmt] give Text {
@@ -26,7 +23,6 @@ act lower_statement[stmt ~ Stmt] give Text {
     | Give[value] -> {
         give "return " + lower_expression[value] + ";\n"
     }
-    | _ -> { give "" }
 }
 
 act lower_parameters[params ~ List<Parameter>] give Text {
