@@ -62,7 +62,7 @@ The work is staged to control risk, but all stages belong to this single program
 
 ### SIP-0 — Baseline and architecture contract
 
-**Status:** CHARTERED; source inventory recorded.  
+**Status:** SIP-0 CHARTERED; SIP-1 implementation in progress.  
 **Deliverables:** this program, append-only history, explicit dependency taxonomy, baseline capability matrix, acceptance protocol.  
 **Exit criteria:** architecture decisions and the first bounded implementation slice are reviewed against the actual source tree; no unsupported self-hosting claims.
 

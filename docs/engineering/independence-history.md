@@ -62,3 +62,21 @@ Reconcile pending work with the current main branch, inventory the canonical gra
 - F3-CD exposed a stale assertion: adding `native/shera_lexer.h` correctly caused its digest to enter `header_hashes` and the aggregate signed `source_files_hash`. The test is being corrected to verify the aggregate hash formula and the exact lexer-header digest, rather than incorrectly requiring aggregate and Shera-source-only hashes to be identical.
 - F4 hygiene exposed that a C test fixture was placed under `tests/`, outside the repository's permitted native implementation domains. The fixture is moved under `native/tests/`; the test policy itself is not weakened.
 - This correction preserves the trust boundary: native headers remain included in signed provenance, and the F4 source-domain restriction remains intact.
+
+
+## 2027-01-02 — SIP-1A native lexer merged and verified
+
+**Status:** MERGED; bounded lexer slice accepted.
+
+- PR: [#84](https://github.com/karyaberkah2025/Shera/pull/84).
+- Final implementation commit before merge: `48ab1b8868803ceae2fdaba638c98a010b097e11`.
+- Squash merge commit: `334cc1b735f2b8b96fe05934719a36e29c2c9da0`.
+- Runner #947: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53269278473), run ID `53269278473`, `status=completed`, `conclusion=success`, matching `head_sha=48ab1b8868803ceae2fdaba638c98a010b097e11`.
+- Both required jobs completed successfully. The native lexer acceptance, B8/B9 gates, unified acceptance, F3 provenance, F4 hygiene, and remaining validation steps passed.
+- The corrective change retained native header provenance in the signed aggregate source hash and moved the C test fixture into `native/tests/`; F4's source-domain policy was not weakened.
+
+### SIP-1A boundary retained
+ASCII identifiers only; no decoded escape parity, full UTF-8 validation, Unicode code-point column parity, parser, checker, DSA, or self-hosted compiler is claimed.
+
+### Next
+SIP-1B native expression parser and AST for a declared subset of Shera expressions, with positive precedence/associativity cases and malformed/trailing-token negative controls. The Python parser remains the compatibility reference, not a runtime dependency for the native expression parser.
