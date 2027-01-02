@@ -207,7 +207,7 @@ The differential case count, full regression result, B8 budget result, and SIP-1
 
 **Status:** B12 W1-W3 subset accepted only when matching-head CI confirms it. Self-hosting is NOT achieved.
 
-- Adds recursive tagged AST shapes for IntLit, TextLit, Ident, Binary, Hold, and Give, with forms for Parameter, Act, Program, and parser cursor results.
+- Adds recursive tagged AST shapes for IntLit, TextLit, Ident, Binary, Hold, and Give, with forms for Act, Program, and parser cursor results. Act.params is List<Text>; the current parser subset accepts Int parameters.
 - Adds a Shera recursive-descent parser for a deliberately bounded grammar and a Shera C text lowerer.
 - Adds a compiler module graph bringing together the B11 lexer, AST, parser, and lowerer.
 - Python harness code invokes Shera acts, runs cc on generated C, and executes the resulting test program; it does not implement parser or lowering logic.
