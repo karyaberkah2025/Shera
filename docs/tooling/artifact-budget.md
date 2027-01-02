@@ -2,7 +2,7 @@
 
 ## Measurement protocol
 
-Measurements below come from the CI discovery run for PR #81, not estimates. The executable baseline reproduces the pre-B8 native executable flags (`-std=c11 -O2 -Wl,--build-id=none`) without section garbage collection or post-link stripping. The optimized candidate uses the B8 executable flags and strips before manifest hashing. Startup is the arithmetic mean over **50 direct process invocations** per artifact; each invocation's JSON output and exit status are checked.
+Measurements below come from the enforcing CI run for PR #81, not estimates. The executable baseline reproduces the pre-B8 native executable flags (`-std=c11 -O2 -Wl,--build-id=none`) without section garbage collection or post-link stripping. The optimized candidate uses the B8 executable flags and strips before manifest hashing. Startup is the arithmetic mean over **50 direct process invocations** per artifact; each invocation's JSON output and exit status are checked.
 
 F1 is the original `suite/native_e4_max.sx` fixture, act `max_Int`, invoked with `7 3`. F2 is the original `examples/sssv_phase3/main.sx` fixture, act `main`, invoked with `417 true` and returning `Result<Int,Int>`. For F2, CI copies the module project to a temporary directory, runs `shera build --tier=2 --policy=development` to create the module ledger, then performs `build-native --exe --policy=strict`. The strict bring gate is not weakened.
 
@@ -10,19 +10,19 @@ F1 is the original `suite/native_e4_max.sx` fixture, act `max_Int`, invoked with
 
 | Fixture | Executable before (bytes) | Executable after (bytes) | Delta (bytes) | Delta (%) | Startup before (ms) | Startup after (ms) | WASM (bytes) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| F1 `max_Int` | 16,272 | 14,376 | -1,896 | -11.65% | 0.676441 | 0.674512 | 294 |
-| F2 `main` | 16,544 | 14,376 | -2,168 | -13.10% | 0.682048 | 0.683979 | 323 |
+| F1 `max_Int` | 16,272 | 14,376 | -1,896 | -11.65% | 0.568155 | 0.577521 | 294 |
+| F2 `main` | 16,544 | 14,376 | -2,168 | -13.10% | 0.560737 | 0.570376 | 323 |
 
-CI output identifiers: `B8_METRIC F1` and `B8_METRIC F2`. These numbers were produced by Runner #926 (run ID `53260204662`) at head `0e02a6dc5bb8954300f2ad975d27e37a2e94f199`.
+CI output identifiers: `B8_METRIC F1` and `B8_METRIC F2`. These numbers were produced by Runner #934 (run ID `53260709293`) at head `12b14765509ac40ec475b8d70193aa86f6c24e41`.
 
 ## `-O2` versus `-Os` selection
 
 | Fixture | `-O2` bytes | `-Os` bytes | `-O2` startup (ms) | `-Os` startup (ms) |
 |---|---:|---:|---:|---:|
-| F1 | 14,376 | 14,376 | 0.670892 | 0.683636 |
-| F2 | 14,376 | 14,376 | 0.673598 | 0.672706 |
+| F1 | 14,376 | 14,376 | 0.554390 | 0.563922 |
+| F2 | 14,376 | 14,376 | 0.560160 | 0.559837 |
 
-Both optimization levels produced identical measured sizes. Across the two fixtures, mean candidate startup was 0.672245 ms for `-O2` and 0.678171 ms for `-Os`. **B8 selects `-O2`**: `-Os` delivered no size reduction and was slower in the aggregate. The normal `build-native` default remains `-O2`.
+Both optimization levels produced identical measured sizes. Across the two fixtures, mean candidate startup was 0.557275 ms for `-O2` and 0.561880 ms for `-Os`. **B8 selects `-O2`**: `-Os` delivered no size reduction and was slower in the aggregate. The normal `build-native` default remains `-O2`.
 
 ## Final per-target flags
 

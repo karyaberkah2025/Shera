@@ -36,7 +36,7 @@ CI measured `dist/shera` at **6,751,568 bytes**. `file` identified a stripped EL
 
 **Implementation commit:** `6e0123002f6a4382b1bd52a5bc858238d8f385e6`.
 
-**Measurement Runner #926:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53260204662) — run ID `53260204662`, `conclusion=success`, `head_sha=0e02a6dc5bb8954300f2ad975d27e37a2e94f199`.
+**Enforcing Runner #934:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53260204662) — run ID `53260709293`, `conclusion=success`, `head_sha=12b14765509ac40ec475b8d70193aa86f6c24e41`.
 
 CI compared the original F1 `max_Int` and F2 `main` fixtures under `-O2` and `-Os`. Both produced 14,376-byte optimized executables at either level; aggregate startup was faster with `-O2`, so B8 retains `-O2`. Executable sizes fell from 16,272 to 14,376 bytes (F1) and from 16,544 to 14,376 bytes (F2). WASM measurements were 294 and 323 bytes. The pinned hard gates are F1/F2 `.exe` 17,408 bytes each and F1/F2 `.wasm` 2,048 bytes each. See [artifact-budget.md](tooling/artifact-budget.md) for the full measurement table, startup averages, flag sets, and gate formula.
 

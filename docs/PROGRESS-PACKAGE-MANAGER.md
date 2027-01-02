@@ -29,10 +29,10 @@
 
 **Implementation commit:** `6e0123002f6a4382b1bd52a5bc858238d8f385e6`.
 
-**Measurement Runner #926:** run ID `53260204662`, `conclusion=success`, head `0e02a6dc5bb8954300f2ad975d27e37a2e94f199`.
+**Enforcing Runner #934:** run ID `53260204662`, `conclusion=success`, head `0e02a6dc5bb8954300f2ad975d27e37a2e94f199`.
 
-- F1 `suite/native_e4_max.sx` / `max_Int`: executable 16,272 → 14,376 bytes; startup average 0.676441 → 0.674512 ms; WASM 294 bytes.
-- F2 `examples/sssv_phase3/main.sx` / `main`: executable 16,544 → 14,376 bytes; startup average 0.682048 → 0.683979 ms; WASM 323 bytes.
+- F1 `suite/native_e4_max.sx` / `max_Int`: executable 16,272 → 14,376 bytes; startup average 0.568155 → 0.577521 ms; WASM 294 bytes.
+- F2 `examples/sssv_phase3/main.sx` / `main`: executable 16,544 → 14,376 bytes; startup average 0.560737 → 0.570376 ms; WASM 323 bytes.
 - `-O2` and `-Os` both produced 14,376-byte executables for both fixtures. Aggregate startup favored `-O2`; that is the selected optimization level.
 - Hard byte budgets: F1/F2 `.exe` 17,408 each; F1/F2 `.wasm` 2,048 each. `tools/artifact_budget.py --enforce` is the blocking CI gate.
 - F2 follows P5: temporary project, `shera build --policy=development` to create module ledger, then `build-native --exe --policy=strict`. The strict trust gate is preserved.
