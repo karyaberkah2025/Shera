@@ -84,17 +84,40 @@ SIP-1B native expression parser and AST for a declared subset of Shera expressio
 
 ## 2027-01-02 — SIP-1B native expression parser and AST CI-verified
 
-**Status:** IMPLEMENTED; final CI GREEN; PR open pending explicit merge authorization.
+**Status:** MERGED; bounded native expression parser/AST accepted.
 
 - PR: [#85](https://github.com/karyaberkah2025/Shera/pull/85).
-- Final head commit: `87833365b333bbb2e108163b9bcebfdab6e34bb8`.
-- Runner #953: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53270415571), run ID `53270415571`, `status=completed`, `conclusion=success`, matching `head_sha=87833365b333bbb2e108163b9bcebfdab6e34bb8`.
+- Final implementation head: `2186962ecf741fa649f04652b796d52a8f03346c`.
+- Squash merge commit: `11857c181961ca17999484470166ad3c5d47f010`.
+- Runner #956: [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53271243277), run ID `53271243277`, `status=completed`, `conclusion=success`, matching `head_sha=2186962ecf741fa649f04652b796d52a8f03346c`.
 - Both required jobs completed successfully; no failed steps.
-- Native parser unit acceptance: 7 assertion groups passed, including precedence, associativity, unary operators, lists, member access, bracket calls/indexing, old-state references, malformed input, and nesting-limit rejection.
+- Native parser acceptance: 8 assertion groups passed, including precedence, associativity, unary operators, lists, member access, bracket calls/indexing, old-state references, malformed input, nesting-limit and 1 MiB rejection.
 - Unified v0.1.1: 660 tests passed.
-- B7 standalone static native build passed; the standalone binary-only acceptance (Python and compiler unavailable in PATH) passed positive and negative `shera expr` cases.
-- F3 authenticity, F4 hygiene, all existing validation gates, and the advisory M2 archival job completed successfully.
-- Parser input is capped at 1 MiB and recursive expression nesting at 256 levels. Fixtures use `.expr`, not `.sx`, so repository-wide Shera source validation remains strict.
+- B7 standalone static binary-only acceptance passed positive/negative `shera expr` cases and the 1 MiB CLI guard with Python/compiler unavailable in PATH.
+- F3 authenticity, F4 hygiene, existing validation gates, and the advisory M2 archival job completed successfully.
 
 ### SIP-1B boundary retained
 This is an expression parser, not a complete program parser. Declarations, statements, flow/channel constructs, match patterns, full AST/source-span parity, Unicode lexer parity, and decoded string-escape parity remain unimplemented. The Python program parser remains in place.
+
+
+## 2027-01-02 — SIP-1C native program declaration parser and AST
+
+**Status:** IMPLEMENTED IN BRANCH; awaiting native acceptance, full CI, and audit. Not a completed milestone.
+
+### Pre-implementation contract
+- Branch: `feat/sip1c-native-program-parser`, based on merged SIP-1B commit `11857c181961ca17999484470166ad3c5d47f010`.
+- Canonical grammar inspected directly: `grammar/shera.ebnf`; compatibility parser and AST inspected: `src/parser/parser.py`, `src/ast/nodes.py`.
+- Scope: parse the compilation unit header and top-level `realm`, `bring`, `form`, `bond`, `shape`, `seal`, and `act` declarations. Build owned native AST nodes for names, imports, generic types, record fields, shape variants, seal expressions, generic parameters, act parameters, and return types.
+- Act bodies are preserved as copied source spans only after balanced-brace validation. They are deliberately not represented as statement ASTs in SIP-1C.
+- CLI: `shera parse <program.sx>`; standalone native build includes the new parser.
+- Resource limits: 1 MiB source, 65,536 tokens, and 256 nested type/block levels.
+- Acceptance: positive and malformed declaration corpus, nested generic type and declaration AST assertions, full CI, standalone positive/negative CLI checks, and existing F3/F4 trust gates.
+- Non-goals: statement/flow/match AST, semantic/type checking, full Python AST parity, Unicode lexer parity, and removal of the Python compiler path.
+
+### Implementation
+- Added `native/shera_program_parser.h/.c` and `native/tests/test_program_parser.c`.
+- Added `tests/native_program_parser/run.sh` and positive/negative `.program` fixtures.
+- Integrated `shera parse` into `native/shera_main.c` and `native/build.sh`.
+- Added dedicated CI and binary-only standalone acceptance.
+
+**Evidence pending:** this entry will be extended only after the final Runner API reports completed/success with a matching final branch head SHA.

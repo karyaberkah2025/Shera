@@ -37,6 +37,8 @@ jobs:
         run: bash tests/native_lexer/run.sh
       - name: SIP-1B native expression parser and AST acceptance
         run: bash tests/native_expr_parser/run.sh
+      - name: SIP-1C native program declaration parser and AST acceptance
+        run: bash tests/native_program_parser/run.sh
       - name: E4 bounded generic syntax and trait-checking foundation
         run: python -m unittest tests.test_e4_generics -v
       - name: E4 bounded generic monomorphization acceptance
@@ -151,6 +153,12 @@ jobs:
             exit 1
           fi
           grep -Fq "1 MiB limit" /tmp/shera-expr-large.err
+          ./dist/shera parse examples/hello.sx
+          if ./dist/shera parse tests/native_program_parser/fixtures/malformed.program >/tmp/shera-program-invalid.out 2>/tmp/shera-program-invalid.err; then
+            echo "native program parser accepted malformed declaration body" >&2
+            exit 1
+          fi
+          grep -Fq "unterminated declaration body" /tmp/shera-program-invalid.err
           echo "B7 STANDALONE STATIC NATIVE ACCEPTANCE: PASS (binary-only; no Python/compiler available)"
       - name: Publish standalone static native binary
         uses: actions/upload-artifact@v4
