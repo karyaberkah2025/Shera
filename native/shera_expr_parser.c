@@ -155,8 +155,14 @@ static SheraExpr *expr(Parser *p, int min_prec) {
     if (!*op && !strcmp(t->kind,"IMPLIES")) { free(op); op=copy_n("implies",7); }
     p->at++; SheraExpr *rhs=expr(p,prec+(right?0:1));
     SheraExpr *combined=node(SHERA_EXPR_BINARY,op); free(op);
-    if (!rhs||!combined||child(combined,left)||child(combined,rhs)) {
+    if (!rhs||!combined) {
       shera_expr_free(combined); shera_expr_free(left); shera_expr_free(rhs); return NULL;
+    }
+    if (child(combined,left)) {
+      shera_expr_free(combined); shera_expr_free(left); shera_expr_free(rhs); return NULL;
+    }
+    if (child(combined,rhs)) {
+      shera_expr_free(combined); shera_expr_free(rhs); return NULL;
     }
     left=combined;
   }

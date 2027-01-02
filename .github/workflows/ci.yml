@@ -139,6 +139,12 @@ jobs:
           fi
           grep -Fq "duplicate or invalid keys" /tmp/shera-duplicate-suite.log
           bash tests/native_package_trust/run_native_shell.sh "$PWD/dist/shera" standalone
+          ./dist/shera expr tests/native_expr_parser/fixtures/precedence.expr.sx
+          if ./dist/shera expr tests/native_expr_parser/fixtures/malformed.expr.sx >/tmp/shera-expr-invalid.out 2>/tmp/shera-expr-invalid.err; then
+            echo "native expression parser accepted malformed input" >&2
+            exit 1
+          fi
+          grep -Fq "PARSE ERROR:" /tmp/shera-expr-invalid.err
           echo "B7 STANDALONE STATIC NATIVE ACCEPTANCE: PASS (binary-only; no Python/compiler available)"
       - name: Publish standalone static native binary
         uses: actions/upload-artifact@v4
