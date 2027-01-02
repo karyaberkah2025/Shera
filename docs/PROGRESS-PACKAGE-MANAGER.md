@@ -29,7 +29,7 @@
 
 **Implementation commit:** `6e0123002f6a4382b1bd52a5bc858238d8f385e6`.
 
-**Enforcing Runner #934:** run ID `53260204662`, `conclusion=success`, head `0e02a6dc5bb8954300f2ad975d27e37a2e94f199`.
+**Enforcing Runner #934:** [GitHub Actions](https://github.com/karyaberkah2025/Shera/actions/runs/53260709293) — run ID `53260709293`, `conclusion=success`, head `12b14765509ac40ec475b8d70193aa86f6c24e41`.
 
 - F1 `suite/native_e4_max.sx` / `max_Int`: executable 16,272 → 14,376 bytes; startup average 0.568155 → 0.577521 ms; WASM 294 bytes.
 - F2 `examples/sssv_phase3/main.sx` / `main`: executable 16,544 → 14,376 bytes; startup average 0.560737 → 0.570376 ms; WASM 323 bytes.
