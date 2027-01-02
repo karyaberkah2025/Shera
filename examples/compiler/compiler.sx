@@ -1,0 +1,15 @@
+realm examples.compiler.compiler
+bring examples.compiler.lexer
+bring examples.compiler.ast
+bring examples.compiler.parser
+bring examples.compiler.lowering
+
+act compile_source[source ~ Text] give Text {
+    hold tokens ~ List<Token> = tokenize[source]
+    hold prog ~ Program = parse_program[tokens]
+    give lower_to_c[prog]
+}
+
+act compiler_version[] give Text {
+    give "B12-SHERA-COMPILER-SUBSET-1"
+}
